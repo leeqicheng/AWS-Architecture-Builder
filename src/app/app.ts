@@ -1,0 +1,715 @@
+/** Application controller: state, toolbar, icon library panel, properties panel. */
+import { IconLibrary, TABS, type CatalogItem, type CustomIcon, type InstalledLibrary, type TabId } from '../icon-library/library.ts';
+import { inspectSvg, sanitizeSvg, bytesToBase64, pngSize } from '../icon-library/core/svg.ts';
+import { Editor, DRAG_MIME } from './editor.ts';
+import { byId, deleteNodes, groupAt, moveNodes, emptyDiagram, newId, reparentAll, usedIconRefs, validateDiagram, type Diagram, type DiagramNode } from './model.ts';
+import { esc, exportHtml, exportJson, exportSvg } from './render.ts';
+import { prefs, loadCustomIcons, saveCustomIcons } from './store.ts';
+import { openAdmin } from './admin.ts';
+
+const DEFAULT_SIZE: Record<string, number> = { service: 64, resource: 48, general: 48, category: 64, group: 40, shape: 64, enterprise: 56, custom: 64 };
+
+export class App {
+  lib: IconLibrary;
+  diagram: Diagram;
+  selection = new Set<string>();
+  editor!: Editor;
+  private undoStack: string[] = [];
+  private redoStack: string[] = [];
+  private last: string;
+  tab: TabId = 'all';
+  query = '';
+  category = '';
+  showLegacy = false;
+  private observer?: IntersectionObserver;
+  private el: Record<string, HTMLElement> = {};
+
+  constructor(installed: InstalledLibrary, custom: CustomIcon[]) {
+    this.lib = new IconLibrary(installed, custom);
+    let d: Diagram;
+    try {
+      const saved = prefs.diagram();
+      d = saved ? validateDiagram(saved) : emptyDiagram();
+    } catch {
+      d = emptyDiagram();
+    }
+    this.diagram = d;
+    this.last = JSON.stringify(d);
+  }
+
+  mount(root: HTMLElement): void {
+    root.innerHTML = `
+<header class="toolbar">
+  <div class="brand" title="AWS Architecture Builder">AWS Architecture Builder</div>
+  <input id="diagram-name" class="name" aria-label="Diagram name" maxlength="200">
+  <div class="tb-group">
+    <button data-act="new" title="New diagram">New</button>
+    <button data-act="open" title="Open diagram (.json)">Open</button>
+    <button data-act="save" title="Save self-contained diagram (.json)">Save</button>
+    <div class="menu"><button data-act="export-menu" aria-haspopup="true">Export ▾</button>
+      <div class="menu-list" hidden>
+        <button data-act="export-svg">SVG (self-contained)</button>
+        <button data-act="export-png">PNG</button>
+        <button data-act="export-html">HTML page</button>
+        <button data-act="save">Diagram JSON (with icons)</button>
+      </div></div>
+  </div>
+  <div class="tb-group">
+    <button data-act="undo" title="Undo (Ctrl+Z)">↶</button>
+    <button data-act="redo" title="Redo (Ctrl+Y)">↷</button>
+    <button data-act="zoom-out" title="Zoom out">−</button>
+    <span id="zoom" class="zoom">100%</span>
+    <button data-act="zoom-in" title="Zoom in">+</button>
+    <button data-act="fit" title="Fit diagram">Fit</button>
+  </div>
+  <div class="tb-group right">
+    <button data-act="admin" title="Manage the offline AWS icon library">Icon Library</button>
+  </div>
+  <input type="file" id="open-file" accept=".json,application/json" hidden>
+  <input type="file" id="custom-file" accept=".svg,.png,image/svg+xml,image/png" multiple hidden>
+</header>
+<main class="layout">
+  <aside class="library" aria-label="Icon library">
+    <div class="tabs" role="tablist">${TABS.map((t) => `<button role="tab" data-tab="${t.id}">${esc(t.label)}</button>`).join('')}</div>
+    <div class="lib-controls">
+      <input id="search" type="search" placeholder="Search icons (e.g. Lattice, TGW, VPCE, SG)…" aria-label="Search icons" autocomplete="off">
+      <div class="row">
+        <select id="category" aria-label="Category"></select>
+        <label class="chk"><input type="checkbox" id="legacy"> Legacy</label>
+      </div>
+      <button id="add-custom" class="small" hidden>+ Add custom icon (SVG/PNG)</button>
+    </div>
+    <div id="count" class="count"></div>
+    <div id="grid" class="grid" role="listbox" aria-label="Icons"></div>
+  </aside>
+  <section class="canvas-wrap">
+    <div id="canvas-host" class="canvas-host"></div>
+    <div id="status" class="status"></div>
+  </section>
+  <aside id="props" class="props" aria-label="Properties"></aside>
+</main>`;
+    for (const id of ['diagram-name', 'search', 'category', 'legacy', 'grid', 'count', 'props', 'status', 'zoom', 'open-file', 'custom-file', 'add-custom']) {
+      this.el[id] = root.querySelector(`#${id}`)!;
+    }
+    this.editor = new Editor(this, root.querySelector('#canvas-host')!);
+    this.bindToolbar(root);
+    this.bindLibrary(root);
+    this.bindKeys();
+    (this.el['diagram-name'] as HTMLInputElement).value = this.diagram.name;
+    this.refreshCategories();
+    this.renderLibrary();
+    this.renderProps();
+    requestAnimationFrame(() => this.editor.fit());
+  }
+
+  /* ------------------------------------------------------------------ state */
+
+  commit(): void {
+    const now = JSON.stringify(this.diagram);
+    if (now !== this.last) {
+      this.undoStack.push(this.last);
+      if (this.undoStack.length > 200) this.undoStack.shift();
+      this.redoStack = [];
+      this.last = now;
+      prefs.setDiagram(this.diagram);
+    }
+    this.editor.render();
+    this.renderProps();
+    this.updateStatus();
+  }
+
+  private restore(json: string): void {
+    this.diagram = JSON.parse(json);
+    this.last = json;
+    for (const id of [...this.selection]) if (!byId(this.diagram, id) && !this.diagram.edges.some((e) => e.id === id)) this.selection.delete(id);
+    prefs.setDiagram(this.diagram);
+    (this.el['diagram-name'] as HTMLInputElement).value = this.diagram.name;
+    this.editor.render();
+    this.renderProps();
+    this.updateStatus();
+  }
+
+  undo(): void {
+    const prev = this.undoStack.pop();
+    if (prev === undefined) return;
+    this.redoStack.push(this.last);
+    this.restore(prev);
+  }
+
+  redo(): void {
+    const next = this.redoStack.pop();
+    if (next === undefined) return;
+    this.undoStack.push(this.last);
+    this.restore(next);
+  }
+
+  setDiagram(d: Diagram): void {
+    this.undoStack.push(this.last);
+    this.diagram = d;
+    this.selection.clear();
+    this.last = JSON.stringify(d);
+    prefs.setDiagram(d);
+    (this.el['diagram-name'] as HTMLInputElement).value = d.name;
+    this.editor.fit();
+    this.renderProps();
+  }
+
+  /** Replace the icon library (after an offline update) without touching diagrams. */
+  setLibrary(installed: InstalledLibrary): void {
+    this.lib = new IconLibrary(installed, this.lib.custom);
+    this.refreshCategories();
+    this.renderLibrary();
+    this.editor.render();
+    this.renderProps();
+    this.updateStatus();
+  }
+
+  selectionChanged(): void {
+    this.editor.render();
+    this.renderProps();
+  }
+
+  /* -------------------------------------------------------------- adding */
+
+  /** Adds a catalogue item to the canvas, centred at world (x, y). Returns the node id. */
+  addItem(itemId: string, x: number, y: number): string | undefined {
+    const item = this.lib.resolve(itemId);
+    if (!item) return undefined;
+    let node: DiagramNode;
+    const boundary = item.boundary ?? (item.source === 'aws' && item.kind === 'group' ? this.lib.byId.get(`boundary/${item.id.split('/').pop()}`)?.boundary : undefined);
+    if (boundary) {
+      let { w, h } = boundary.defaultSize;
+      // Dropped inside an existing boundary: fit within it so it nests (e.g. subnet in VPC).
+      const container = groupAt(this.diagram, x, y);
+      if (container && (w >= container.w * 0.9 || h >= container.h * 0.9)) {
+        w = Math.max(160, Math.round(container.w * 0.7));
+        h = Math.max(120, Math.round(container.h * 0.7));
+        x = Math.min(Math.max(x, container.x + w / 2 + 10), container.x + container.w - w / 2 - 10);
+        y = Math.min(Math.max(y, container.y + h / 2 + 30), container.y + container.h - h / 2 - 10);
+      }
+      node = {
+        id: newId('g'),
+        type: 'group',
+        x: Math.round(x - w / 2),
+        y: Math.round(y - h / 2),
+        w,
+        h,
+        label: boundary.label,
+        preset: boundary.id,
+        style: { ...boundary.style },
+        ...(boundary.iconId ? { iconRef: boundary.iconId } : {}),
+        parentId: null,
+      };
+    } else {
+      const base = DEFAULT_SIZE[item.kind] ?? 48;
+      const meta = this.lib.installed.manifest.assets[item.assets.light];
+      const ratio = meta && meta.width && meta.height ? meta.width / meta.height : 1;
+      const w = ratio >= 1 ? base : Math.round(base * ratio);
+      const h = ratio >= 1 ? Math.round(base / ratio) : base;
+      node = { id: newId('n'), type: 'icon', x: Math.round(x - w / 2), y: Math.round(y - h / 2), w, h, label: item.name, iconRef: item.id, parentId: null };
+    }
+    this.diagram.nodes.push(node);
+    reparentAll(this.diagram);
+    prefs.pushRecent(item.id);
+    this.selection = new Set([node.id]);
+    this.commit();
+    if (this.tab === 'recent') this.renderLibrary();
+    return node.id;
+  }
+
+  /* -------------------------------------------------------------- toolbar */
+
+  private bindToolbar(root: HTMLElement): void {
+    const menu = root.querySelector('.menu-list') as HTMLElement;
+    root.querySelector('.toolbar')!.addEventListener('click', (e) => {
+      const act = (e.target as Element).closest('[data-act]')?.getAttribute('data-act');
+      if (!act) return;
+      if (act !== 'export-menu') menu.hidden = true;
+      switch (act) {
+        case 'export-menu':
+          menu.hidden = !menu.hidden;
+          break;
+        case 'new':
+          if (!this.diagram.nodes.length || confirm('Start a new diagram? Unsaved changes are kept in undo history.')) this.setDiagram(emptyDiagram());
+          break;
+        case 'open':
+          (this.el['open-file'] as HTMLInputElement).click();
+          break;
+        case 'save':
+          download(`${fileStem(this.diagram.name)}.awsarch.json`, 'application/json', exportJson(this.lib, this.diagram));
+          break;
+        case 'export-svg':
+          download(`${fileStem(this.diagram.name)}.svg`, 'image/svg+xml', exportSvg(this.lib, this.diagram));
+          break;
+        case 'export-html':
+          download(`${fileStem(this.diagram.name)}.html`, 'text/html', exportHtml(this.lib, this.diagram));
+          break;
+        case 'export-png':
+          void this.exportPng();
+          break;
+        case 'undo':
+          this.undo();
+          break;
+        case 'redo':
+          this.redo();
+          break;
+        case 'zoom-in':
+          this.editor.zoomBy(1.2);
+          break;
+        case 'zoom-out':
+          this.editor.zoomBy(1 / 1.2);
+          break;
+        case 'fit':
+          this.editor.fit();
+          break;
+        case 'admin':
+          openAdmin(this);
+          break;
+      }
+    });
+    document.addEventListener('click', (e) => {
+      if (!(e.target as Element).closest('.menu')) menu.hidden = true;
+    });
+    const name = this.el['diagram-name'] as HTMLInputElement;
+    name.addEventListener('change', () => {
+      this.diagram.name = name.value.trim() || 'Untitled architecture';
+      this.commit();
+    });
+    const file = this.el['open-file'] as HTMLInputElement;
+    file.addEventListener('change', async () => {
+      const f = file.files?.[0];
+      file.value = '';
+      if (!f) return;
+      try {
+        if (f.size > 64 * 1024 * 1024) throw new Error('File too large');
+        this.setDiagram(validateDiagram(JSON.parse(await f.text())));
+      } catch (err) {
+        alert(`Could not open diagram: ${(err as Error).message}`);
+      }
+    });
+  }
+
+  async exportPng(): Promise<void> {
+    const svg = exportSvg(this.lib, this.diagram);
+    const blob = await svgToPng(svg, 2);
+    downloadBlob(`${fileStem(this.diagram.name)}.png`, blob);
+  }
+
+  /* -------------------------------------------------------------- library */
+
+  private bindLibrary(root: HTMLElement): void {
+    root.querySelector('.tabs')!.addEventListener('click', (e) => {
+      const tab = (e.target as Element).closest('[data-tab]')?.getAttribute('data-tab') as TabId | null;
+      if (!tab) return;
+      this.tab = tab;
+      this.renderLibrary();
+    });
+    let timer = 0;
+    this.el.search.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        this.query = (this.el.search as HTMLInputElement).value;
+        this.renderLibrary();
+      }, 80);
+    });
+    this.el.category.addEventListener('change', () => {
+      this.category = (this.el.category as HTMLSelectElement).value;
+      this.renderLibrary();
+    });
+    this.el.legacy.addEventListener('change', () => {
+      this.showLegacy = (this.el.legacy as HTMLInputElement).checked;
+      this.renderLibrary();
+    });
+    const grid = this.el.grid;
+    grid.addEventListener('dragstart', (e) => {
+      const id = (e.target as Element).closest('[data-item]')?.getAttribute('data-item');
+      if (!id || !e.dataTransfer) return;
+      e.dataTransfer.setData(DRAG_MIME, id);
+      e.dataTransfer.setData('text/plain', id);
+      e.dataTransfer.effectAllowed = 'copy';
+    });
+    grid.addEventListener('click', (e) => {
+      const t = e.target as Element;
+      const tile = t.closest('[data-item]');
+      if (!tile) return;
+      const id = tile.getAttribute('data-item')!;
+      if (t.closest('.fav')) {
+        const favs = prefs.favourites();
+        prefs.setFavourites(favs.includes(id) ? favs.filter((f) => f !== id) : [...favs, id]);
+        this.renderLibrary();
+        return;
+      }
+      if (t.closest('.remove')) {
+        void this.removeCustom(id);
+        return;
+      }
+      const c = this.editor.centre();
+      this.addItem(id, c.x, c.y);
+    });
+    grid.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const id = (e.target as Element).closest('[data-item]')?.getAttribute('data-item');
+      if (id) {
+        const c = this.editor.centre();
+        this.addItem(id, c.x, c.y);
+      }
+    });
+    this.el['add-custom'].addEventListener('click', () => (this.el['custom-file'] as HTMLInputElement).click());
+    const cf = this.el['custom-file'] as HTMLInputElement;
+    cf.addEventListener('change', async () => {
+      const files = [...(cf.files ?? [])];
+      cf.value = '';
+      await this.addCustomFiles(files);
+    });
+  }
+
+  refreshCategories(): void {
+    const sel = this.el.category as HTMLSelectElement;
+    const cats = [...this.lib.categories].sort((a, b) => a.name.localeCompare(b.name));
+    sel.innerHTML =
+      `<option value="">All categories</option>` +
+      cats.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('') +
+      `<option value="enterprise">Enterprise Infrastructure</option>`;
+    if (this.category && !cats.some((c) => c.id === this.category) && this.category !== 'enterprise') this.category = '';
+    sel.value = this.category;
+  }
+
+  renderLibrary(): void {
+    document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.getAttribute('data-tab') === this.tab)));
+    (this.el['add-custom'] as HTMLButtonElement).hidden = this.tab !== 'custom';
+    const favs = prefs.favourites();
+    const items = this.lib.query({ tab: this.tab, query: this.query, category: this.category, favourites: favs, recent: prefs.recent(), showLegacy: this.showLegacy });
+    this.el.count.textContent = `${items.length} item${items.length === 1 ? '' : 's'}${this.tab === 'all' && !this.query && !this.category ? ` · official package ${this.lib.installed.manifest.package.version}` : ''}`;
+    const favSet = new Set(favs);
+    this.el.grid.innerHTML = items.map((i) => tileHtml(i, favSet.has(i.id))).join('') || `<p class="empty">${this.emptyText()}</p>`;
+    this.observer?.disconnect();
+    this.observer = new IntersectionObserver(
+      (entries) => {
+        for (const en of entries) {
+          if (!en.isIntersecting) continue;
+          const img = en.target as HTMLImageElement;
+          const item = this.lib.byId.get(img.dataset.src!);
+          if (item) img.src = this.lib.itemImage(item) ?? '';
+          this.observer!.unobserve(img);
+        }
+      },
+      { root: this.el.grid, rootMargin: '400px' },
+    );
+    this.el.grid.querySelectorAll('img[data-src]').forEach((img) => this.observer!.observe(img));
+  }
+
+  private emptyText(): string {
+    if (this.tab === 'favourites') return 'No favourites yet. Click ☆ on any icon.';
+    if (this.tab === 'recent') return 'Icons you add to the canvas appear here.';
+    if (this.tab === 'custom') return 'No custom icons. Add your own SVG or PNG icons.';
+    return 'No icons match your search.';
+  }
+
+  private async addCustomFiles(files: File[]): Promise<void> {
+    const custom = [...this.lib.custom];
+    for (const f of files) {
+      if (f.size > 2 * 1024 * 1024) {
+        alert(`${f.name}: larger than 2 MB`);
+        continue;
+      }
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      let mime: CustomIcon['mime'];
+      let payload: string;
+      if (/\.svg$/i.test(f.name) || f.type === 'image/svg+xml') {
+        const text = new TextDecoder().decode(bytes);
+        const clean = inspectSvg(text).ok ? text : sanitizeSvg(text);
+        if (!inspectSvg(clean).ok) {
+          alert(`${f.name}: SVG could not be made safe and was rejected`);
+          continue;
+        }
+        mime = 'image/svg+xml';
+        payload = clean;
+      } else if (pngSize(bytes).width > 0) {
+        mime = 'image/png';
+        payload = bytesToBase64(bytes);
+      } else {
+        alert(`${f.name}: not a valid SVG or PNG`);
+        continue;
+      }
+      custom.push({ id: `custom/${crypto.randomUUID()}`, name: f.name.replace(/\.(svg|png)$/i, '').replace(/[_-]+/g, ' '), mime, payload, aliases: [], createdAt: new Date().toISOString() });
+    }
+    await saveCustomIcons(custom);
+    this.lib = new IconLibrary(this.lib.installed, custom);
+    this.renderLibrary();
+  }
+
+  private async removeCustom(id: string): Promise<void> {
+    if (usedIconRefs(this.diagram).includes(id) && !confirm('This icon is used in the current diagram. It stays embedded in saved files. Remove from library?')) return;
+    const custom = this.lib.custom.filter((c) => c.id !== id);
+    await saveCustomIcons(custom);
+    this.lib = new IconLibrary(this.lib.installed, custom);
+    this.renderLibrary();
+    this.editor.render();
+  }
+
+  /* ----------------------------------------------------------- properties */
+
+  focusLabel(): void {
+    (this.el.props.querySelector('#p-label') as HTMLInputElement | null)?.focus();
+  }
+
+  renderProps(): void {
+    const p = this.el.props;
+    const sel = [...this.selection];
+    const d = this.diagram;
+    if (sel.length === 0) {
+      const m = this.lib.installed.manifest;
+      p.innerHTML = `<h3>Diagram</h3>
+        <dl><dt>Nodes</dt><dd>${d.nodes.length}</dd><dt>Connections</dt><dd>${d.edges.length}</dd>
+        <dt>AWS icon package</dt><dd>${esc(m.package.version)} (${m.icons.filter((i) => i.status !== 'legacy').length} icons)</dd></dl>
+        <p class="hint">Drag icons from the library onto the canvas, or click an icon to add it at the centre.
+        Drop resources inside a boundary to nest them; moving a boundary moves its contents.
+        Select a node and drag the blue dot to connect it.</p>
+        <p class="legend"><span class="badge official">AWS</span> official AWS icon
+        <span class="badge shape">SHAPE</span> resource shape (not AWS artwork)
+        <span class="badge generic">GENERIC</span> non-AWS symbol</p>`;
+      return;
+    }
+    const edge = sel.length === 1 ? d.edges.find((e) => e.id === sel[0]) : undefined;
+    if (edge) {
+      p.innerHTML = `<h3>Connection</h3>
+        <label>Label<input id="p-elabel" value="${esc(edge.label ?? '')}" maxlength="200"></label>
+        <label class="chk"><input type="checkbox" id="p-dashed" ${edge.dashed ? 'checked' : ''}> Dashed</label>
+        <div class="btns"><button id="p-reverse">Reverse</button><button id="p-delete" class="danger">Delete</button></div>`;
+      p.querySelector('#p-elabel')!.addEventListener('change', (e) => {
+        edge.label = (e.target as HTMLInputElement).value;
+        this.commit();
+      });
+      p.querySelector('#p-dashed')!.addEventListener('change', (e) => {
+        edge.dashed = (e.target as HTMLInputElement).checked;
+        this.commit();
+      });
+      p.querySelector('#p-reverse')!.addEventListener('click', () => {
+        [edge.from, edge.to] = [edge.to, edge.from];
+        this.commit();
+      });
+      p.querySelector('#p-delete')!.addEventListener('click', () => this.deleteSelection());
+      return;
+    }
+    const nodes = sel.map((id) => byId(d, id)).filter((n): n is DiagramNode => !!n);
+    if (nodes.length !== 1) {
+      p.innerHTML = `<h3>${nodes.length} selected</h3>
+        <div class="btns"><button id="p-lockall">Lock all</button><button id="p-unlockall">Unlock all</button><button id="p-delete" class="danger">Delete</button></div>`;
+      p.querySelector('#p-lockall')!.addEventListener('click', () => (nodes.forEach((n) => (n.locked = true)), this.commit()));
+      p.querySelector('#p-unlockall')!.addEventListener('click', () => (nodes.forEach((n) => (n.locked = false)), this.commit()));
+      p.querySelector('#p-delete')!.addEventListener('click', () => this.deleteSelection());
+      return;
+    }
+    const n = nodes[0];
+    const item = n.iconRef ? this.lib.resolve(n.iconRef) : undefined;
+    const embedded = n.iconRef && !item ? d.embeddedIcons?.[n.iconRef] : undefined;
+    const prov = item ? item.provenance : embedded ? `${embedded.provenance} (embedded in diagram; not in installed library)` : n.iconRef ? 'Missing icon' : 'No icon';
+    const parent = byId(d, n.parentId);
+    const num = (id: string, v: number, label: string) => `<label>${label}<input id="${id}" type="number" value="${Math.round(v)}" ${n.locked ? 'disabled' : ''}></label>`;
+    p.innerHTML = `<h3>${n.type === 'group' ? 'Boundary' : 'Resource'}</h3>
+      <label>Label<input id="p-label" value="${esc(n.label)}" maxlength="500"></label>
+      <p class="prov">${esc(prov)}${item?.icon ? `<br><code>${esc(item.icon.sourceName)}</code>` : ''}</p>
+      <div class="grid4">${num('p-x', n.x, 'X')}${num('p-y', n.y, 'Y')}${num('p-w', n.w, 'W')}${num('p-h', n.h, 'H')}</div>
+      <label class="chk"><input type="checkbox" id="p-lock" ${n.locked ? 'checked' : ''}> Locked</label>
+      ${item?.assets.dark && n.type === 'icon' ? `<label>Variant<select id="p-theme"><option value="light">Light</option><option value="dark" ${n.theme === 'dark' ? 'selected' : ''}>Dark</option></select></label>` : ''}
+      ${n.type === 'group' ? groupStyleHtml(n) : ''}
+      <p class="muted">Parent: ${parent ? esc(parent.label) : 'canvas'}</p>
+      <div class="btns">
+        <button id="p-front">To front</button><button id="p-back">To back</button>
+        <button id="p-dup">Duplicate</button><button id="p-delete" class="danger" ${n.locked ? 'disabled' : ''}>Delete</button>
+      </div>`;
+    const on = (id: string, ev: string, fn: (el: HTMLInputElement) => void) => p.querySelector(`#${id}`)?.addEventListener(ev, (e) => fn(e.target as HTMLInputElement));
+    on('p-label', 'input', (el) => {
+      n.label = el.value;
+      this.editor.scheduleRender();
+    });
+    on('p-label', 'change', () => this.commit());
+    for (const [id, key] of [['p-x', 'x'], ['p-y', 'y'], ['p-w', 'w'], ['p-h', 'h']] as const) {
+      on(id, 'change', (el) => {
+        const v = Number(el.value);
+        if (!Number.isFinite(v)) return;
+        if (key === 'x' || key === 'y') {
+          const delta = v - n[key];
+          moveNodes(d, [n.id], key === 'x' ? delta : 0, key === 'y' ? delta : 0);
+          reparentAll(d);
+          this.commit();
+        } else {
+          n[key] = Math.max(n.type === 'group' ? 80 : 16, v);
+          reparentAll(d);
+          this.commit();
+        }
+      });
+    }
+    on('p-lock', 'change', (el) => {
+      n.locked = el.checked;
+      this.commit();
+    });
+    on('p-theme', 'change', (el) => {
+      n.theme = el.value === 'dark' ? 'dark' : undefined;
+      if (!n.theme) delete n.theme;
+      this.commit();
+    });
+    if (n.type === 'group') {
+      const st = n.style!;
+      on('p-stroke', 'input', (el) => ((st.stroke = el.value), (st.labelColor = el.value), this.editor.scheduleRender()));
+      on('p-stroke', 'change', () => this.commit());
+      on('p-fillon', 'change', (el) => ((st.fill = el.checked ? (p.querySelector('#p-fill') as HTMLInputElement).value : 'none'), this.commit()));
+      on('p-fill', 'change', (el) => {
+        if ((p.querySelector('#p-fillon') as HTMLInputElement).checked) st.fill = el.value;
+        this.commit();
+      });
+      on('p-dash', 'change', (el) => ((st.dash = el.value), this.commit()));
+      on('p-noicon', 'click', () => (delete n.iconRef, this.commit()));
+    }
+    on('p-front', 'click', () => this.reorder(n, 'front'));
+    on('p-back', 'click', () => this.reorder(n, 'back'));
+    on('p-dup', 'click', () => this.duplicate());
+    on('p-delete', 'click', () => this.deleteSelection());
+  }
+
+  private reorder(n: DiagramNode, where: 'front' | 'back'): void {
+    const arr = this.diagram.nodes.filter((x) => x !== n);
+    this.diagram.nodes = where === 'front' ? [...arr, n] : [n, ...arr];
+    this.commit();
+  }
+
+  deleteSelection(): void {
+    const ids = [...this.selection];
+    const edgeIds = new Set(ids.filter((id) => this.diagram.edges.some((e) => e.id === id)));
+    this.diagram.edges = this.diagram.edges.filter((e) => !edgeIds.has(e.id));
+    deleteNodes(this.diagram, ids.filter((id) => !edgeIds.has(id)));
+    this.selection = new Set([...this.selection].filter((id) => byId(this.diagram, id)));
+    this.commit();
+  }
+
+  duplicate(): void {
+    const ids = [...this.selection].filter((id) => byId(this.diagram, id));
+    const map = new Map<string, string>();
+    const clones: DiagramNode[] = [];
+    const all = new Set<string>();
+    const collect = (id: string) => {
+      all.add(id);
+      this.diagram.nodes.filter((x) => x.parentId === id).forEach((c) => collect(c.id));
+    };
+    ids.forEach(collect);
+    for (const id of all) map.set(id, newId('n'));
+    for (const id of all) {
+      const n = byId(this.diagram, id)!;
+      clones.push({ ...structuredClone(n), id: map.get(id)!, x: n.x + 30, y: n.y + 30, locked: false, parentId: n.parentId && map.has(n.parentId) ? map.get(n.parentId)! : n.parentId });
+    }
+    this.diagram.nodes.push(...clones);
+    for (const e of [...this.diagram.edges]) if (map.has(e.from) && map.has(e.to)) this.diagram.edges.push({ ...e, id: newId('e'), from: map.get(e.from)!, to: map.get(e.to)! });
+    reparentAll(this.diagram);
+    this.selection = new Set(ids.map((id) => map.get(id)!));
+    this.commit();
+  }
+
+  private bindKeys(): void {
+    document.addEventListener('keydown', (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('input, textarea, select, dialog')) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) this.redo();
+        else this.undo();
+      } else if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        this.redo();
+      } else if (mod && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        this.duplicate();
+      } else if (mod && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        this.selection = new Set(this.diagram.nodes.map((n) => n.id));
+        this.selectionChanged();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (this.selection.size) {
+          e.preventDefault();
+          this.deleteSelection();
+        }
+      } else if (e.key === 'Escape') {
+        this.selection.clear();
+        this.selectionChanged();
+      } else if (e.key.startsWith('Arrow') && this.selection.size) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+        moveNodes(this.diagram, [...this.selection], dx, dy);
+        reparentAll(this.diagram);
+        this.commit();
+      }
+    });
+  }
+
+  updateStatus(): void {
+    this.el.zoom.textContent = `${Math.round(this.editor.view.zoom * 100)}%`;
+    const missing = this.diagram.nodes.filter((n) => n.iconRef && !this.lib.resolve(n.iconRef) && !this.diagram.embeddedIcons?.[n.iconRef]).length;
+    this.el.status.textContent =
+      `${this.diagram.nodes.length} nodes · ${this.diagram.edges.length} connections · AWS icons ${this.lib.installed.manifest.package.version} (offline)` +
+      (missing ? ` · ⚠ ${missing} missing icon reference(s)` : '');
+  }
+}
+
+function groupStyleHtml(n: DiagramNode): string {
+  const st = n.style!;
+  const dashes: Array<[string, string]> = [['', 'Solid'], ['6 4', 'Dashed'], ['3 3', 'Dotted'], ['10 4 2 4', 'Dash-dot']];
+  const hex = (c: string, dflt: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : dflt);
+  return `<fieldset><legend>Boundary style</legend>
+    <label>Border<input type="color" id="p-stroke" value="${hex(st.stroke, '#7d8998')}"></label>
+    <label class="chk"><input type="checkbox" id="p-fillon" ${st.fill !== 'none' ? 'checked' : ''}> Fill <input type="color" id="p-fill" value="${hex(st.fill, '#f2f3f3')}"></label>
+    <label>Line<select id="p-dash">${dashes.map(([v, l]) => `<option value="${v}" ${st.dash === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    ${n.iconRef ? '<button id="p-noicon" class="small">Remove header icon</button>' : ''}
+  </fieldset>`;
+}
+
+function tileHtml(i: CatalogItem, fav: boolean): string {
+  const badge = i.source === 'aws' ? (i.legacy ? '<span class="badge legacy">LEGACY</span>' : '') : i.source === 'shape' ? '<span class="badge shape">SHAPE</span>' : i.source === 'enterprise' ? '<span class="badge generic">GENERIC</span>' : i.source === 'custom' ? '<span class="badge custom">CUSTOM</span>' : '<span class="badge group">GROUP</span>';
+  return (
+    `<div class="tile" draggable="true" tabindex="0" role="option" data-item="${esc(i.id)}" data-source="${i.source}" title="${esc(i.fullName)}\n${esc(i.provenance)}">` +
+    `<img alt="" data-src="${esc(i.id)}" width="40" height="40">` +
+    `<span class="t-name">${esc(i.name)}</span><span class="t-sub">${esc(i.subtitle)}</span>${badge}` +
+    `<button class="fav" title="${fav ? 'Remove from' : 'Add to'} favourites" aria-pressed="${fav}">${fav ? '★' : '☆'}</button>` +
+    (i.source === 'custom' ? `<button class="remove" title="Remove custom icon">×</button>` : '') +
+    `</div>`
+  );
+}
+
+export function fileStem(name: string): string {
+  return name.replace(/[^a-z0-9 _-]+/gi, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'diagram';
+}
+
+export function downloadBlob(name: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+export function download(name: string, mime: string, text: string): void {
+  downloadBlob(name, new Blob([text], { type: mime }));
+}
+
+export async function svgToPng(svg: string, scale: number): Promise<Blob> {
+  const img = new Image();
+  const url = `data:image/svg+xml;base64,${bytesToBase64(new TextEncoder().encode(svg))}`;
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error('SVG could not be rendered'));
+    img.src = url;
+  });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(img.width * scale);
+  canvas.height = Math.ceil(img.height * scale);
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(scale, scale);
+  ctx.drawImage(img, 0, 0);
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG encoding failed'))), 'image/png'));
+}
+
+export { loadCustomIcons };
