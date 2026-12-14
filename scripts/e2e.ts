@@ -821,6 +821,39 @@ async function main() {
     const paths = await p3.locator('#canvas .edge polyline[marker-end]').evaluateAll((els: Element[]) => els.map((el) => el.getAttribute('points')));
     assert(paths[0].split(' ').length >= 4 && paths[1].endsWith('260,100'), JSON.stringify(paths));
   });
+  await step('flat PNG converts into editable AWS icons and a directed connector', async () => {
+    await p3.setInputFiles('#open-file', join(ROOT, 'tests', 'fixtures', 'lambda-to-s3-flat.png'));
+    await p3.getByRole('button', { name: 'Try converting image' }).click();
+    await p3.getByRole('button', { name: 'Open editable diagram' }).click();
+    await p3.waitForFunction(() => document.querySelectorAll('#canvas .node.icon image').length === 2);
+    assert(await p3.locator('#canvas .node.image').count() === 0, 'conversion retained the background by default');
+    const [download] = await Promise.all([p3.waitForEvent('download'), p3.locator('[data-act="save"]').first().click()]);
+    const saved = readFileSync(await download.path());
+    const diagram = JSON.parse(saved.toString('utf8'));
+    const node = (id: string) => diagram.nodes.find((n: any) => n.id === id);
+    assert(diagram.edges.length === 1 && node(diagram.edges[0].from).iconRef === 'aws/service/aws-lambda' &&
+      node(diagram.edges[0].to).iconRef === 'aws/service/amazon-simple-storage-service', 'incorrect icons or connector direction');
+    p3.once('dialog', (d: any) => d.accept());
+    await p3.click('[data-act="new"]');
+    await p3.setInputFiles('#open-file', { name: 'converted.awsarch.json', mimeType: 'application/json', buffer: saved });
+    await p3.waitForFunction(() => document.querySelectorAll('#canvas .node.icon image').length === 2);
+    assert(await p3.locator('#canvas .edge').count() === 1, 'saved connector did not reopen');
+
+    // The empty crop is an ordinary raster with no candidate icons.
+    const blank = await p3.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 90;
+      canvas.height = 60;
+      return canvas.toDataURL('image/png').split(',')[1];
+    });
+    const emptyPng = Buffer.from(blank, 'base64');
+    await p3.setInputFiles('#open-file', { name: 'empty.png', mimeType: 'image/png', buffer: emptyPng });
+    await p3.getByRole('button', { name: 'Try converting image' }).click();
+    await p3.getByText('No AWS icons matched confidently.', { exact: false }).waitFor();
+    await p3.getByRole('button', { name: 'Cancel', exact: true }).click();
+    assert(await p3.locator('#canvas .node.icon').count() === 2, 'failed conversion replaced the current diagram');
+  });
+
   await p3ctx.close();
 
   await step('no network requests and no page errors', async () => {

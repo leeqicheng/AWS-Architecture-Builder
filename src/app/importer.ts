@@ -4,6 +4,7 @@
  * are placed as a locked background to trace over. Shows what was imported.
  */
 import type { App } from './app.ts';
+import { convertFlatImage } from './image-convert.ts';
 import { esc } from './render.ts';
 import { validateDiagram, type Diagram } from './model.ts';
 import { bytesToBase64, inspectSvg, pngSize, sanitizeSvg, svgSize } from '../icon-library/core/svg.ts';
@@ -31,7 +32,19 @@ export async function openFile(app: App, file: File): Promise<ImportReport | nul
     const ctx = { matcher: new AwsIconMatcher(app.lib.icons.values()), presets: app.lib.items.flatMap((i) => (i.boundary ? [i.boundary] : [])) };
     result = convertPage(found.pages[index], ctx, { file: name, source: found.source, pages: names });
   } else {
-    if (pngSize(bytes).width && !(await confirmPngBackground(name))) return null;
+    if (pngSize(bytes).width || jpegSize(bytes).width) {
+      const choice = await chooseImageImport(app, file);
+      if (!choice) return null;
+      if (choice !== 'background') {
+        if (choice.keepReference) {
+          const reference = pictureDiagram(name, bytes).diagram;
+          choice.diagram.nodes.unshift(...reference.nodes);
+          choice.diagram.embeddedIcons = reference.embeddedIcons;
+        }
+        app.setDiagram(choice.diagram);
+        return null;
+      }
+    }
     result = pictureDiagram(name, bytes);
   }
   app.setDiagram(result.diagram);
@@ -65,17 +78,61 @@ function dialog(id: string): HTMLDialogElement {
   return dlg;
 }
 
-function confirmPngBackground(name: string): Promise<boolean> {
+type ImageChoice = 'background' | { diagram: Diagram; keepReference: boolean } | null;
+
+function chooseImageImport(app: App, file: File): Promise<ImageChoice> {
   const dlg = dialog('import-png');
+  if (dlg.open) return Promise.resolve(null);
   dlg.innerHTML = `<div class="admin-head"><h2>No editable diagram found</h2></div>
-    <p><strong>${esc(name)}</strong> has no embedded draw.io diagram. You can place it as a locked background.</p>
-    <p class="hint">For editable shapes and connections, open the original <code>.drawio</code> file or export from draw.io with “Include a copy of my diagram” checked. Use the original PNG download to retain the diagram data.</p>
-    <div class="btns"><button data-cancel autofocus>Cancel</button><button data-place class="primary">Use as background</button></div>`;
+    <p><strong>${esc(file.name)}</strong> has no embedded draw.io diagram. The builder can look for AWS icons and straight arrows in the image.</p>
+    <p class="hint">Best results come from sharp images with coloured AWS icons. Add original labels, boundaries, and missed connections after import.</p>
+    <div class="image-result" aria-live="polite"></div>
+    <div class="btns"><button data-cancel autofocus>Cancel</button><button data-place>Use as background</button><button data-convert class="primary">Try converting image</button></div>`;
   return new Promise((resolve) => {
-    dlg.querySelector('[data-cancel]')!.addEventListener('click', () => dlg.close());
-    dlg.querySelector('[data-place]')!.addEventListener('click', () => dlg.close('background'));
-    dlg.returnValue = '';
-    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'background'), { once: true });
+    let choice: ImageChoice = null;
+    let closed = false;
+    const finish = (result: ImageChoice) => {
+      choice = result;
+      dlg.close();
+    };
+    dlg.querySelector('[data-cancel]')!.addEventListener('click', () => finish(null));
+    const background = dlg.querySelector<HTMLButtonElement>('[data-place]')!;
+    background.addEventListener('click', () => finish('background'));
+    dlg.addEventListener('close', () => {
+      closed = true;
+      resolve(choice);
+    }, { once: true });
+    const convert = dlg.querySelector<HTMLButtonElement>('[data-convert]')!;
+    const result = dlg.querySelector('.image-result')!;
+    convert.addEventListener('click', async () => {
+      convert.disabled = true;
+      background.disabled = true;
+      result.textContent = 'Looking for AWS icons…';
+      try {
+        const diagram = await convertFlatImage(file, app.lib);
+        if (closed || !dlg.open) return;
+        if (!diagram.nodes.length) {
+          result.textContent = 'No AWS icons matched confidently. You can use the image as a background to trace over.';
+          return;
+        }
+        const count = (n: number, label: string) => `${n} ${label}${n === 1 ? '' : 's'}`;
+        const labels = [...new Set(diagram.nodes.map((n) => n.label))];
+        result.innerHTML = `<p><strong>Found ${count(diagram.nodes.length, 'editable icon')} and ${count(diagram.edges.length, 'connection')}.</strong> Review the matches after opening.</p>
+          <ul class="report-list">${labels.map((label) => `<li>${esc(label)}</li>`).join('')}</ul>
+          <label><input type="checkbox" data-keep> Keep the original image as a locked reference</label>`;
+        const open = document.createElement('button');
+        open.className = 'primary';
+        open.textContent = 'Open editable diagram';
+        open.addEventListener('click', () => finish({ diagram, keepReference: dlg.querySelector<HTMLInputElement>('[data-keep]')!.checked }));
+        convert.replaceWith(open);
+        open.focus();
+      } catch {
+        if (closed || !dlg.open) return;
+        result.textContent = 'The image could not be analysed. Try a smaller PNG or JPG.';
+      } finally {
+        if (!closed && dlg.open) background.disabled = false;
+      }
+    });
     dlg.showModal();
   });
 }
