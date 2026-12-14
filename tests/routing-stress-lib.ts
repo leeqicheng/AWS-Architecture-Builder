@@ -60,8 +60,10 @@ export interface Stats {
  */
 export function problems(d: Diagram, e: DiagramEdge, pts: Pt[] | null | undefined, stats?: Stats): string[] {
   const byId = new Map(d.nodes.map((n) => [n.id, n]));
-  const a = byId.get(e.from);
-  const b = byId.get(e.to);
+  const endpoint = (id: string, point: DiagramEdge['fromPoint'], side: string) =>
+    id ? byId.get(id) : point && box(side, point.x, point.y, 0, 0);
+  const a = endpoint(e.from, e.fromPoint, 'free source');
+  const b = endpoint(e.to, e.toPoint, 'free target');
   if (!a || !b) return pts ? ['route for an edge with a missing end'] : [];
   if (!pts) return ['no route'];
   const out: string[] = [];

@@ -251,14 +251,14 @@ export function renderNodes(lib: IconLibrary, d: Diagram, kind: 'group' | 'icon'
 export const ARROW_DEFS = `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#545B64"/></marker></defs>`;
 
 export function diagramBounds(d: Diagram): { x: number; y: number; w: number; h: number } {
-  if (!d.nodes.length) return { x: 0, y: 0, w: 400, h: 300 };
+  if (!d.nodes.length && !d.edges.length) return { x: 0, y: 0, w: 400, h: 300 };
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
-  for (const e of d.edges) {
-    for (const p of e.points ?? []) {
-      x1 = Math.min(x1, p.x);
-      y1 = Math.min(y1, p.y);
-      x2 = Math.max(x2, p.x);
-      y2 = Math.max(y2, p.y);
+  for (const points of routeAll(d).values()) {
+    for (const [x, y] of points) {
+      x1 = Math.min(x1, x);
+      y1 = Math.min(y1, y);
+      x2 = Math.max(x2, x);
+      y2 = Math.max(y2, y);
     }
   }
   for (const n of d.nodes) {
@@ -275,6 +275,7 @@ export function diagramBounds(d: Diagram): { x: number; y: number; w: number; h:
       y1 = Math.min(y1, n.y + n.h / 2 - lines.length * 7 - 4);
     }
   }
+  if (!Number.isFinite(x1)) return { x: 0, y: 0, w: 400, h: 300 };
   const pad = 30;
   return { x: x1 - pad, y: y1 - pad, w: x2 - x1 + pad * 2, h: y2 - y1 + pad * 2 };
 }

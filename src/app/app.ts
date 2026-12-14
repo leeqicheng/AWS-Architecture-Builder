@@ -4,7 +4,7 @@ import { inspectSvg, sanitizeSvg, bytesToBase64, pngSize } from '../icon-library
 import { Editor, DRAG_MIME } from './editor.ts';
 import { byId, deleteNodes, groupAt, isAnnotation, moveNodes, emptyDiagram, newId, nextStepNumber, renumberSteps, reparentAll, STEP_COLOR, STEP_SIZE, usedIconRefs, validateDiagram, type Diagram, type DiagramNode } from './model.ts';
 import { diagramBounds, esc, exportHtml, exportJson, exportSvg } from './render.ts';
-import { prefs, loadCustomIcons, saveCustomIcons } from './store.ts';
+import { prefs, loadCustomIcons, saveCustomIcons, saveDraft } from './store.ts';
 import { openAdmin } from './admin.ts';
 import { OPEN_ACCEPT, openFile } from './importer.ts';
 import { placeStep } from './steps.ts';
@@ -19,6 +19,9 @@ export class App {
   private undoStack: string[] = [];
   private redoStack: string[] = [];
   private last: string;
+  private pendingDraft?: string;
+  private savingDraft = false;
+  private draftFailed = false;
   tab: TabId = 'all';
   query = '';
   category = '';
@@ -26,16 +29,16 @@ export class App {
   private observer?: IntersectionObserver;
   private el: Record<string, HTMLElement> = {};
 
-  constructor(installed: InstalledLibrary, custom: CustomIcon[]) {
+  constructor(installed: InstalledLibrary, custom: CustomIcon[], saved?: unknown) {
     this.lib = new IconLibrary(installed, custom);
     let d: Diagram;
     try {
-      const saved = prefs.diagram();
       d = saved ? validateDiagram(saved) : emptyDiagram();
     } catch {
       d = emptyDiagram();
     }
     this.diagram = d;
+    this.embedCustomIcons(d);
     this.last = JSON.stringify(d);
   }
 
@@ -117,7 +120,7 @@ export class App {
       if (this.undoStack.length > 200) this.undoStack.shift();
       this.redoStack = [];
       this.last = now;
-      prefs.setDiagram(this.diagram);
+      void this.autosave();
     }
     this.editor.render();
     this.renderProps();
@@ -128,7 +131,7 @@ export class App {
     this.diagram = JSON.parse(json);
     this.last = json;
     for (const id of [...this.selection]) if (!byId(this.diagram, id) && !this.diagram.edges.some((e) => e.id === id)) this.selection.delete(id);
-    prefs.setDiagram(this.diagram);
+    void this.autosave();
     (this.el['diagram-name'] as HTMLInputElement).value = this.diagram.name;
     this.editor.render();
     this.renderProps();
@@ -151,13 +154,45 @@ export class App {
 
   setDiagram(d: Diagram): void {
     this.undoStack.push(this.last);
+    if (this.undoStack.length > 200) this.undoStack.shift();
+    this.redoStack = [];
     this.diagram = d;
+    this.embedCustomIcons(d);
     this.selection.clear();
     this.last = JSON.stringify(d);
-    prefs.setDiagram(d);
+    void this.autosave();
     (this.el['diagram-name'] as HTMLInputElement).value = d.name;
     this.editor.fit();
     this.renderProps();
+  }
+
+  private async autosave(): Promise<void> {
+    this.pendingDraft = this.last;
+    if (this.savingDraft) return;
+    this.savingDraft = true;
+    this.updateStatus();
+    while (this.pendingDraft !== undefined) {
+      const json = this.pendingDraft;
+      this.pendingDraft = undefined;
+      try {
+        await saveDraft(json);
+        this.draftFailed = false;
+      } catch {
+        this.draftFailed = true;
+      }
+    }
+    this.savingDraft = false;
+    this.updateStatus();
+  }
+
+  private embedCustomIcons(d: Diagram, ids = usedIconRefs(d)): void {
+    for (const id of ids) {
+      if (d.embeddedIcons?.[id]) continue;
+      const item = this.lib.resolve(id);
+      if (item?.source !== 'custom') continue;
+      const asset = this.lib.asset(item.assets.light);
+      if (asset) (d.embeddedIcons ??= {})[id] = { ...asset, name: item.name, provenance: item.provenance };
+    }
   }
 
   /** Replace the icon library (after an offline update) without touching diagrams. */
@@ -215,6 +250,7 @@ export class App {
       node = { id: newId('n'), type: 'icon', x: Math.round(x - w / 2), y: Math.round(y - h / 2), w, h, label: item.name, iconRef: item.id, parentId: null };
     }
     this.diagram.nodes.push(node);
+    if (node.iconRef) this.embedCustomIcons(this.diagram, [node.iconRef]);
     reparentAll(this.diagram);
     prefs.pushRecent(item.id);
     this.selection = new Set([node.id]);
@@ -299,7 +335,7 @@ export class App {
           menu.hidden = !menu.hidden;
           break;
         case 'new':
-          if (!this.diagram.nodes.length || confirm('Start a new diagram? Unsaved changes are kept in undo history.')) this.setDiagram(emptyDiagram());
+          if ((!this.diagram.nodes.length && !this.diagram.edges.length) || confirm('Start a new diagram? Unsaved changes are kept in undo history.')) this.setDiagram(emptyDiagram());
           break;
         case 'open':
           (this.el['open-file'] as HTMLInputElement).click();
@@ -518,12 +554,13 @@ export class App {
   }
 
   private async removeCustom(id: string): Promise<void> {
-    if (usedIconRefs(this.diagram).includes(id) && !confirm('This icon is used in the current diagram. It stays embedded in saved files. Remove from library?')) return;
+    if (usedIconRefs(this.diagram).includes(id) && !confirm('This icon is used in the current diagram, where it will remain embedded. Remove it from the library?')) return;
     const custom = this.lib.custom.filter((c) => c.id !== id);
     await saveCustomIcons(custom);
     this.lib = new IconLibrary(this.lib.installed, custom);
     this.renderLibrary();
     this.editor.render();
+    this.updateStatus();
   }
 
   /* ----------------------------------------------------------- properties */
@@ -591,6 +628,8 @@ export class App {
       });
       p.querySelector('#p-reverse')!.addEventListener('click', () => {
         [edge.from, edge.to] = [edge.to, edge.from];
+        [edge.fromPoint, edge.toPoint] = [edge.toPoint, edge.fromPoint];
+        edge.points?.reverse();
         this.commit();
       });
       p.querySelector('#p-delete')!.addEventListener('click', () => this.deleteSelection());
@@ -793,7 +832,16 @@ export class App {
       clones.push(c);
     }
     this.diagram.nodes.push(...clones);
-    for (const e of [...this.diagram.edges]) if (map.has(e.from) && map.has(e.to)) this.diagram.edges.push({ ...e, id: newId('e'), from: map.get(e.from)!, to: map.get(e.to)! });
+    for (const e of [...this.diagram.edges]) {
+      if (!map.has(e.from) || !map.has(e.to)) continue;
+      this.diagram.edges.push({
+        ...e,
+        id: newId('e'),
+        from: map.get(e.from)!,
+        to: map.get(e.to)!,
+        ...(e.points ? { points: e.points.map(({ x, y }) => ({ x: x + 30, y: y + 30 })) } : {}),
+      });
+    }
     reparentAll(this.diagram);
     this.selection = new Set(ids.map((id) => map.get(id)!).filter((id) => byId(this.diagram, id)));
     this.commit();
@@ -843,7 +891,9 @@ export class App {
     const missing = this.diagram.nodes.filter((n) => n.iconRef && !this.lib.resolve(n.iconRef) && !this.diagram.embeddedIcons?.[n.iconRef]).length;
     this.el.status.textContent =
       `${this.diagram.nodes.length} nodes · ${this.diagram.edges.length} connections · AWS icons ${this.lib.installed.manifest.package.version} (offline)` +
-      (missing ? ` · ⚠ ${missing} missing icon reference(s)` : '');
+      (missing ? ` · ⚠ ${missing} missing icon reference(s)` : '') +
+      (this.savingDraft ? ' · Autosaving…' : this.draftFailed ? ' · Autosave failed. Use Save to keep this diagram.' : '');
+    this.el.status.dataset.autosave = this.savingDraft ? 'pending' : this.draftFailed ? 'failed' : 'ready';
   }
 }
 

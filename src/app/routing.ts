@@ -438,9 +438,7 @@ export function endpointRect(n: DiagramNode): Rect {
 }
 
 /** Straight polyline from shape to shape through the manual bend points. */
-function straightPath(a: DiagramNode, b: DiagramNode, points: Pt[]): Pt[] {
-  const ra = shapeRect(a);
-  const rb = shapeRect(b);
+function straightPath(ra: Rect, rb: Rect, points: Pt[]): Pt[] {
   const first = points[0] ?? [rb.x + rb.w / 2, rb.y + rb.h / 2];
   const last = points[points.length - 1] ?? [ra.x + ra.w / 2, ra.y + ra.h / 2];
   const pts = [borderPoint(ra, first[0], first[1]), ...points, borderPoint(rb, last[0], last[1])];
@@ -478,7 +476,7 @@ function layoutKey(d: Diagram): string {
   const parts: Array<string | number> = [];
   for (const n of d.nodes) parts.push(n.id, n.type, n.x, n.y, n.w, n.h, n.type === 'group' ? `${n.label.length}:${n.iconRef ? 1 : 0}` : n.type === 'icon' ? n.label : '');
   parts.push('|');
-  for (const e of d.edges) parts.push(e.id, e.from, e.to, e.route ?? '', JSON.stringify(e.points ?? []));
+  for (const e of d.edges) parts.push(e.id, e.from, e.to, e.route ?? '', JSON.stringify([e.fromPoint, e.toPoint, e.points]));
   return JSON.stringify(parts);
 }
 
@@ -497,32 +495,38 @@ function routeAllUncached(d: Diagram): Map<string, Pt[]> {
 
 /** The polyline one connection is drawn with (lines already in `ctx.used` are avoided). */
 export function edgePath(d: Diagram, e: DiagramEdge, ctx: RouteContext = routeContext(d), byId?: Map<string, DiagramNode>): Pt[] | null {
-  const a = byId ? byId.get(e.from) : d.nodes.find((n) => n.id === e.from);
-  const b = byId ? byId.get(e.to) : d.nodes.find((n) => n.id === e.to);
-  if (!a || !b) return null;
+  const find = (id: string) => byId ? byId.get(id) : d.nodes.find((n) => n.id === id);
+  const a = e.from ? find(e.from) : undefined;
+  const b = e.to ? find(e.to) : undefined;
+  const ra = a ? shapeRect(a) : e.fromPoint && { ...e.fromPoint, w: 0, h: 0 };
+  const rb = b ? shapeRect(b) : e.toPoint && { ...e.toPoint, w: 0, h: 0 };
+  if (!ra || !rb) return null;
   const points = (e.points ?? []).map((p) => [p.x, p.y] as Pt);
-  if (e.route === 'straight') return straightPath(a, b, points);
-  // Connections between a boundary and something inside it cannot leave through a side: draw them straight.
-  if (containsRect(shapeRect(a), shapeRect(b)) || containsRect(shapeRect(b), shapeRect(a))) return straightPath(a, b, points);
-  const ra = endpointRect(a);
-  const rb = endpointRect(b);
-  const stops: Rect[] = [ra, ...points.map(([x, y]) => ({ x, y, w: 0, h: 0 })), rb];
-  // The two end shapes are walls for the legs between bend points, so a line never runs back through them.
-  const ends = [
-    { id: a.id, rect: ra },
-    { id: b.id, rect: rb },
-  ];
+  const loop = !!a && a === b;
+  if (loop && !points.length) {
+    const right = ra.x + ra.w;
+    const midX = ra.x + ra.w / 2;
+    const midY = ra.y + ra.h / 2;
+    return [[right, midY], [right + 30, midY], [right + 30, ra.y - 30], [midX, ra.y - 30], [midX, ra.y]];
+  }
+  if (e.route === 'straight' || (!loop && (containsRect(ra, rb) || containsRect(rb, ra)))) return straightPath(ra, rb, points);
+  const start = a ? endpointRect(a) : ra;
+  const end = b ? endpointRect(b) : rb;
+  const stops: Rect[] = [start, ...points.map(([x, y]) => ({ x, y, w: 0, h: 0 })), end];
+  // Attached shapes are walls for the legs between bend points.
+  const ends = [...(a ? [{ id: a.id, rect: start }] : []), ...(b && !loop ? [{ id: b.id, rect: end }] : [])];
+  const endIds = ends.map((x) => x.id);
   const out: Pt[] = [];
   for (let k = 0; k < stops.length - 1; k++) {
-    const skip = [...(k === 0 ? [a.id] : []), ...(k === stops.length - 2 ? [b.id] : [])];
+    const skip = [...(k === 0 ? [e.from] : []), ...(k === stops.length - 2 ? [e.to] : [])];
     const walls = ends.filter((x) => !skip.includes(x.id) && x.rect !== stops[k] && x.rect !== stops[k + 1]);
     const [s0, s1] = [stops[k], stops[k + 1]];
     const leg = isPoint(s1) && !isPoint(s0) && nearRect(s0, s1)
       ? attach([s1.x, s1.y], s0).reverse()
       : isPoint(s0) && !isPoint(s1) && nearRect(s1, s0)
         ? attach([s0.x, s0.y], s1)
-        : routeLeg(s0, s1, ctx, [a.id, b.id], walls, out.length >= 2 ? out[out.length - 2] : undefined);
-    if (!leg) return straightPath(a, b, points);
+        : routeLeg(s0, s1, ctx, endIds, walls, out.length >= 2 ? out[out.length - 2] : undefined);
+    if (!leg) return straightPath(ra, rb, points);
     out.push(...(out.length ? leg.slice(1) : leg));
   }
   return simplify(out, points);
