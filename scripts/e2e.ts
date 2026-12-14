@@ -11,6 +11,8 @@ import { loadPlaywright } from './lib/playwright.ts';
 import { locatePackage } from './build-icon-catalogue.ts';
 import { readZip } from '../src/icon-library/core/zip.ts';
 import { makeZip } from '../tests/helpers.ts';
+import { audit, rng } from '../tests/routing-stress-lib.ts';
+import { routeAll } from '../src/app/routing.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const OUT = join(ROOT, 'test-results');
@@ -433,6 +435,139 @@ async function main() {
     assert(route === 'straight', `route ${route}`);
     await p3.selectOption('#p-route', 'orthogonal');
     return `0 crossings; bend added at ${JSON.stringify(bent[0])} and removed; straight/orthogonal toggled`;
+  });
+
+  await step('connections under stress: shapes dragged about, bends added and removed, undo and redo', async () => {
+    const start = await p3.evaluate(() => JSON.stringify((window as any).__awsab.diagram));
+    const history0: number = await p3.evaluate(() => (window as any).__awsab.undoStack.length);
+    const problems: string[] = [];
+    // The lines on screen must be exactly the routed lines, and every route must keep the routing rules.
+    const checkLines = async (when: string) => {
+      const { d, drawn } = await p3.evaluate(() => {
+        const drawn: Record<string, string> = {};
+        document.querySelectorAll('#canvas .edge').forEach((g) => (drawn[g.getAttribute('data-edge')!] = g.querySelectorAll('polyline')[1].getAttribute('points')!));
+        return { d: (window as any).__awsab.diagram, drawn };
+      });
+      const routes = routeAll(d);
+      const r1 = (v: number) => Math.round(v * 10) / 10;
+      for (const e of d.edges) {
+        const want = routes.get(e.id)?.map((q) => `${r1(q[0])},${r1(q[1])}`).join(' ');
+        if (drawn[e.id] !== want) problems.push(`${when}: ${e.id} drawn as ${drawn[e.id]}, routed as ${want}`);
+      }
+      for (const q of audit(d)) problems.push(`${when}: ${q}`);
+    };
+    const r = rng(7);
+    // Stay inside the visible canvas: anything dragged under the side panels cannot be grabbed again.
+    const view = (await p3.locator('.canvas-wrap').boundingBox())!;
+    const visible = (x: number, y: number) => x > view.x + 40 && x < view.x + view.width - 40 && y > view.y + 40 && y < view.y + view.height - 40;
+    const clampX = (x: number) => Math.min(Math.max(x, view.x + 80), view.x + view.width - 80);
+    const clampY = (y: number) => Math.min(Math.max(y, view.y + 80), view.y + view.height - 80);
+    const icons: string[] = await p3.evaluate(() => (window as any).__awsab.diagram.nodes.filter((n: any) => n.type === 'icon').map((n: any) => n.id));
+    let drags = 0;
+    for (let round = 0; round < 8; round++) {
+      for (const id of icons) {
+        const el = p3.locator(`#canvas .node.icon[data-id="${id}"] image`).first();
+        const b = await el.boundingBox();
+        const [dx, dy] = [r.int(-160, 160), r.int(-120, 120)];
+        if (!b || !visible(b.x + b.width / 2, b.y + b.height / 2)) continue;
+        await p3.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        await p3.mouse.down();
+        await p3.mouse.move(clampX(b.x + b.width / 2 + dx), clampY(b.y + b.height / 2 + dy), { steps: 8 });
+        await p3.mouse.up();
+        drags++;
+        await checkLines(`after drag ${drags} (${id})`);
+      }
+    }
+    // Bend several lines through their handles, and take the bends out again.
+    const edges: string[] = await p3.evaluate(() => (window as any).__awsab.diagram.edges.map((e: any) => e.id));
+    let bends = 0;
+    for (const id of edges) {
+      await p3.evaluate((eid: string) => {
+        const a = (window as any).__awsab;
+        a.selection = new Set([eid]);
+        a.selectionChanged();
+      }, id);
+      const handle = p3.locator('#canvas .bend-add').first();
+      const hb = await handle.boundingBox();
+      const [dx, dy] = [r.int(-80, 80), r.int(-80, 80)];
+      if (!hb || !visible(hb.x + hb.width / 2, hb.y + hb.height / 2)) continue;
+      await p3.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+      await p3.mouse.down();
+      await p3.mouse.move(clampX(hb.x + hb.width / 2 + dx), clampY(hb.y + hb.height / 2 + dy), { steps: 5 });
+      await p3.mouse.up();
+      bends++;
+      await checkLines(`after bending ${id}`);
+    }
+    // Every move and bend can be undone, back to the starting diagram, and redone.
+    const end = await p3.evaluate(() => JSON.stringify((window as any).__awsab.diagram));
+    const steps: number = await p3.evaluate((h0: number) => (window as any).__awsab.undoStack.length - h0, history0);
+    const undoAll = () =>
+      p3.evaluate((n: number) => {
+        const a = (window as any).__awsab;
+        for (let k = 0; k < n; k++) a.undo();
+        return JSON.stringify(a.diagram);
+      }, steps);
+    const undone = await undoAll();
+    await checkLines('after undo');
+    const redone = await p3.evaluate((n: number) => {
+      const a = (window as any).__awsab;
+      for (let k = 0; k < n; k++) a.redo();
+      return JSON.stringify(a.diagram);
+    }, steps);
+    await checkLines('after redo');
+    await undoAll(); // leave the diagram as it was for the next steps
+    // Redrawing while dragging stays quick: time 30 re-routes in the browser.
+    const ms = await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      const n = a.diagram.nodes.find((x: any) => x.type === 'icon');
+      const t = performance.now();
+      for (let k = 0; k < 30; k++) {
+        n.x += 3;
+        a.editor.render();
+      }
+      n.x -= 90;
+      a.editor.render();
+      return (performance.now() - t) / 31;
+    });
+    // The routes must not depend on the order things were done in: the start layout routes as before.
+    await checkLines('back at the start');
+    // A busy diagram (60 icons, about 100 connections) still redraws fast enough to drag smoothly.
+    const busy = await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      const saved = a.diagram;
+      const ref = saved.nodes.find((n: any) => n.type === 'icon').iconRef;
+      const nodes: any[] = [];
+      const edges: any[] = [];
+      for (let i = 0; i < 10; i++) for (let j = 0; j < 6; j++) nodes.push({ id: `n${i}_${j}`, type: 'icon', x: i * 140, y: j * 130, w: 48, h: 48, label: `n${i}_${j}`, iconRef: ref, parentId: null });
+      let seed = 3;
+      const rnd = (k: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % k);
+      for (let i = 0; i < 10; i++)
+        for (let j = 0; j < 6; j++)
+          for (let t = 0; t < 2; t++) {
+            const to = `n${Math.min(9, Math.max(0, i + rnd(5) - 2))}_${Math.min(5, Math.max(0, j + rnd(5) - 2))}`;
+            if (to !== `n${i}_${j}`) edges.push({ id: `e${edges.length}`, from: `n${i}_${j}`, to });
+          }
+      a.diagram = { ...saved, nodes, edges };
+      const n = nodes[27];
+      const t = performance.now();
+      for (let k = 0; k < 20; k++) {
+        n.x += 4;
+        a.editor.render();
+      }
+      const ms = (performance.now() - t) / 20;
+      a.diagram = saved;
+      a.editor.render();
+      return { ms, edges: edges.length };
+    });
+
+    assert(problems.length === 0, problems.slice(0, 8).join(' | '));
+    assert(drags >= 30, `only ${drags} drags`);
+    assert(steps === drags + bends, `${steps} undo steps for ${drags} drags and ${bends} bends`);
+    assert(undone === start, `undo did not return to the start after ${steps} steps`);
+    assert(redone === end, 'redo did not return to the end');
+    assert(ms < 50, `${ms.toFixed(1)} ms per redraw`);
+    assert(busy.ms < 80, `${busy.ms.toFixed(1)} ms per redraw with ${busy.edges} connections`);
+    return `${drags} drags and ${bends} bends, every line checked after each; undo/redo of ${steps} steps; redraw ${ms.toFixed(1)} ms, ${busy.ms.toFixed(1)} ms with 60 icons and ${busy.edges} connections`;
   });
 
   await step('draw.io import: imported shapes can be edited, moved with their boundary and exported', async () => {

@@ -7,6 +7,7 @@ import type { IconLibrary } from '../icon-library/library.ts';
 import { toDataUrl } from '../icon-library/library.ts';
 import { drawOrder, layerOf, type Diagram, type DiagramNode } from './model.ts';
 import { midpoint, routeAll } from './routing.ts';
+import { iconLabelLines, wrapLabel } from './labels.ts';
 
 export function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -33,20 +34,6 @@ export function resolveImage(lib: IconLibrary, d: Diagram, ref: string | undefin
 }
 
 const FONT = "font-family=\"'Amazon Ember', 'Helvetica Neue', Arial, sans-serif\"";
-
-function wrapLabel(text: string, maxChars: number, maxLines = 60): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let cur = '';
-  for (const w of words) {
-    if ((cur + ' ' + w).trim().length > maxChars && cur) {
-      lines.push(cur);
-      cur = w;
-    } else cur = (cur + ' ' + w).trim();
-  }
-  if (cur) lines.push(cur);
-  return lines.slice(0, maxLines);
-}
 
 function lockGlyph(x: number, y: number): string {
   return `<g class="lock" transform="translate(${x},${y})"><rect x="0" y="5" width="10" height="8" rx="1" fill="#5F6B7A"/><path d="M2.5 5V3.5a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="#5F6B7A" stroke-width="1.5"/></g>`;
@@ -76,7 +63,7 @@ function renderIcon(lib: IconLibrary, d: Diagram, n: DiagramNode): string {
     s += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" fill="#FFF5F5" stroke="#D13212" stroke-dasharray="4 3"/>`;
     s += `<text x="${n.x + n.w / 2}" y="${n.y + n.h / 2}" ${FONT} font-size="10" fill="#D13212" text-anchor="middle">missing icon</text>`;
   }
-  const lines = n.label.split('\n').flatMap((l) => wrapLabel(l, Math.max(14, Math.round(n.w / 4.2)))).slice(0, 4);
+  const lines = iconLabelLines(n);
   lines.forEach((line, i) => {
     s += `<text x="${n.x + n.w / 2}" y="${n.y + n.h + 15 + i * 14}" ${FONT} font-size="12" fill="#232F3E" text-anchor="middle">${esc(line)}</text>`;
   });
