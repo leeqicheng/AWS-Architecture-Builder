@@ -887,6 +887,70 @@ async function main() {
     return 'Public Clients → Internet → Web Server, with the SVGs embedded in the saved file';
   });
 
+  await step('copy and paste keep nested items, artwork and bends within and across tabs', async () => {
+    const fixture = {
+      format: 'aws-architecture-builder', version: 1, name: 'Clipboard fixture',
+      nodes: [
+        { id: 'group', type: 'group', x: 0, y: 0, w: 420, h: 280, label: 'Network', style: { stroke: '#545b64' } },
+        { id: 'a', type: 'icon', x: 40, y: 55, w: 60, h: 60, label: 'Embedded server', iconRef: 'import/clipboard-server', parentId: 'group' },
+        { id: 'b', type: 'icon', x: 270, y: 55, w: 60, h: 60, label: 'Browser', iconRef: 'enterprise/browser-client', parentId: 'group' },
+      ],
+      edges: [{ id: 'connection', from: 'a', to: 'b', route: 'straight', points: [{ x: 170, y: 150 }] }],
+      embeddedIcons: {
+        'import/clipboard-server': {
+          name: 'Embedded server', mime: 'image/svg+xml', provenance: 'Test artwork',
+          payload: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="blue"/></svg>',
+        },
+      },
+    };
+    const openJson = (p: any, value: typeof fixture | object) =>
+      p.setInputFiles('#open-file', { name: 'clipboard.awsarch.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(value)) });
+    await openJson(p3, fixture);
+    await p3.waitForFunction(() => (window as any).__awsab.diagram.name === 'Clipboard fixture');
+    const other = await p3ctx.newPage();
+    try {
+      await other.goto(url);
+      await other.waitForSelector('.tile');
+      await openJson(other, { format: fixture.format, version: 1, name: 'Paste destination', nodes: [], edges: [] });
+      await other.waitForFunction(() => (window as any).__awsab.diagram.name === 'Paste destination');
+      await p3.bringToFront();
+      await p3.locator('#canvas').focus();
+      await p3.evaluate(() => {
+        const app = (window as any).__awsab;
+        app.selection = new Set(['group']);
+        app.selectionChanged();
+      });
+      await p3.keyboard.press('Control+c');
+      await p3.keyboard.press('Control+v');
+      await p3.waitForFunction(() => (window as any).__awsab.diagram.nodes.length === 6);
+      await p3.keyboard.press('Control+z');
+      await p3.waitForFunction(() => (window as any).__awsab.diagram.nodes.length === 3);
+
+      await other.bringToFront();
+      await other.locator('#canvas').focus();
+      await other.keyboard.press('Control+v');
+      await other.waitForFunction(() => (window as any).__awsab.diagram.nodes.length === 3);
+      const pasted = await other.evaluate(() => (window as any).__awsab.diagram);
+      const group = pasted.nodes.find((n: any) => n.type === 'group');
+      const server = pasted.nodes.find((n: any) => n.label === 'Embedded server');
+      const client = pasted.nodes.find((n: any) => n.label === 'Browser');
+      const edge = pasted.edges[0];
+      assert(group.id !== 'group' && server.parentId === group.id && client.parentId === group.id, 'nested items did not get independent IDs');
+      assert(edge.from === server.id && edge.to === client.id && edge.points[0].x - server.x === 130 && edge.points[0].y - server.y === 95, 'connection or bend did not travel with its nodes');
+      assert(await other.locator('#canvas [data-via="embedded"] image').count() === 1, 'embedded icon did not render in the destination');
+
+      const name = other.locator('#diagram-name');
+      await name.selectText();
+      await other.keyboard.press('Control+c');
+      await name.press('End');
+      await other.keyboard.press('Control+v');
+      assert(await name.inputValue() === 'Paste destinationPaste destination', 'diagram clipboard intercepted text editing');
+      assert(pasted.name === 'Paste destination', 'paste replaced the destination diagram');
+    } finally {
+      await other.close();
+    }
+  });
+
   await p3ctx.close();
 
   await step('no network requests and no page errors', async () => {
