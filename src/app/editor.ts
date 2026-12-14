@@ -2,7 +2,7 @@
 import type { App } from './app.ts';
 import { ARROW_DEFS, esc, renderEdges, renderNodes, syncLegends } from './render.ts';
 import { byId, descendants, isAnnotation, moveNodes, nearestSide, reparentAll, resizeNode, newId, type DiagramNode } from './model.ts';
-import { routeAll } from './routing.ts';
+import { routeAll, setQuickRouting } from './routing.ts';
 
 type Drag =
   | { mode: 'move'; ids: string[]; lastX: number; lastY: number; moved: boolean }
@@ -326,6 +326,8 @@ export class Editor {
     if (!d) return;
     const app = this.app;
     const p = this.toWorld(e.clientX, e.clientY);
+    // Big diagrams re-route only the lines a drag affects until it ends.
+    if (d.mode === 'move' || d.mode === 'resize' || d.mode === 'bend') setQuickRouting(true);
     if (d.mode === 'pan') {
       this.view.x = d.vx + (e.clientX - d.sx);
       this.view.y = d.vy + (e.clientY - d.sy);
@@ -397,6 +399,8 @@ export class Editor {
   private onUp(e: PointerEvent): void {
     const d = this.drag;
     this.drag = null;
+    // The drop is routed exactly.
+    setQuickRouting(false);
     // A press that dragged something is not the first half of a double-click.
     if (d && 'moved' in d && d.moved) this.lastBend = null;
     if (this.svg.hasPointerCapture(e.pointerId)) this.svg.releasePointerCapture(e.pointerId);

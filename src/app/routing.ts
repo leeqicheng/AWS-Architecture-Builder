@@ -475,13 +475,93 @@ export function routeContext(d: Diagram): RouteContext {
 export function routeAll(d: Diagram): Map<string, Pt[]> {
   // The canvas, the bend handles and exports all ask for the same routes: compute them once per layout.
   const key = layoutKey(d);
-  if (cache && cache.key === key) return cache.routes;
-  const routes = routeAllUncached(d);
-  cache = { key, routes };
+  if (cache && cache.key === key && (cache.exact || quick)) return cache.routes;
+  const snap = snapshot(d);
+  const routes = quick && cache && d.edges.length >= QUICK_MIN_EDGES ? routeChanged(d, cache, snap) : routeAllUncached(d);
+  cache = { key, routes, snap, exact: !(quick && cache && d.edges.length >= QUICK_MIN_EDGES) };
   return routes;
 }
 
-let cache: { key: string; routes: Map<string, Pt[]> } | null = null;
+/** Diagrams with at least this many lines re-route only the lines a drag affects, until it ends. */
+const QUICK_MIN_EDGES = 30;
+let quick = false;
+
+/**
+ * While something is being dragged, re-route only the lines it affects: those attached to what moved,
+ * and those passing near where it was or is. The rest keep their routes. Switching it off makes the
+ * next call route everything exactly, so a drop always ends with the same lines a fresh load draws.
+ */
+export function setQuickRouting(on: boolean): void {
+  quick = on;
+}
+
+interface Snapshot {
+  /** Per node: its geometry and the routing obstacle it makes, if any. */
+  nodes: Map<string, { sig: string; rects: Rect[] }>;
+  /** Per edge: everything about it routing depends on. */
+  edges: Map<string, string>;
+}
+
+let cache: { key: string; routes: Map<string, Pt[]>; snap: Snapshot; exact: boolean } | null = null;
+
+function snapshot(d: Diagram): Snapshot {
+  const nodes = new Map<string, { sig: string; rects: Rect[] }>();
+  for (const n of d.nodes) {
+    const label = n.type === 'group' ? `${n.label.length}:${n.iconRef ? 1 : 0}` : n.type === 'icon' ? n.label : '';
+    const rects =
+      n.type === 'icon' || n.type === 'box' || n.type === 'legend' ? [footprint(n)] : n.type === 'group' && n.label ? [groupLabelBand(n)] : [];
+    nodes.set(n.id, { sig: `${n.type}|${n.x}|${n.y}|${n.w}|${n.h}|${label}`, rects });
+  }
+  const edges = new Map<string, string>();
+  for (const e of d.edges) edges.set(e.id, JSON.stringify([e.from, e.to, e.route, e.fromSide, e.toSide, e.fromPoint, e.toPoint, e.points]));
+  return { nodes, edges };
+}
+
+/** Re-routes the lines a change touches; every other line keeps its previous route. */
+function routeChanged(d: Diagram, prev: { routes: Map<string, Pt[]>; snap: Snapshot }, snap: Snapshot): Map<string, Pt[]> {
+  const changed = new Set<string>();
+  const dirty: Rect[] = [];
+  const pad = MARGIN + LANE;
+  for (const [id, now] of snap.nodes) {
+    const before = prev.snap.nodes.get(id);
+    if (before?.sig === now.sig) continue;
+    changed.add(id);
+    for (const r of [...now.rects, ...(before?.rects ?? [])]) dirty.push(inflate(r, pad));
+  }
+  for (const [id, before] of prev.snap.nodes) {
+    if (snap.nodes.has(id)) continue;
+    changed.add(id);
+    for (const r of before.rects) dirty.push(inflate(r, pad));
+  }
+  const redo = (e: DiagramEdge): boolean => {
+    const old = prev.routes.get(e.id);
+    if (!old || prev.snap.edges.get(e.id) !== snap.edges.get(e.id)) return true;
+    if (changed.has(e.from) || changed.has(e.to)) return true;
+    for (let k = 1; k < old.length; k++) for (const r of dirty) if (segmentHitsRect(old[k - 1], old[k], r)) return true;
+    return false;
+  };
+  const ctx = routeContext(d);
+  const nodes = new Map(d.nodes.map((n) => [n.id, n]));
+  const out = new Map<string, Pt[]>();
+  const todo: DiagramEdge[] = [];
+  // Lines that stay put go in first, so the re-routed ones keep off them.
+  for (const e of d.edges) {
+    if (redo(e)) todo.push(e);
+    else {
+      const pts = prev.routes.get(e.id)!;
+      out.set(e.id, pts);
+      ctx.used.add(pts);
+    }
+  }
+  for (const e of todo) {
+    const pts = edgePath(d, e, ctx, nodes);
+    if (!pts) continue;
+    out.set(e.id, pts);
+    ctx.used.add(pts);
+  }
+  // Keep the diagram's order, which the canvas draws in.
+  return new Map(d.edges.filter((e) => out.has(e.id)).map((e) => [e.id, out.get(e.id)!]));
+}
 
 /** Everything routing depends on, and nothing else (colours, styles and the labels of lines do not matter). */
 function layoutKey(d: Diagram): string {
