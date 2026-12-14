@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-14T07:47:55.387Z",
+  "generatedAt": "2026-12-14T08:50:16.270Z",
   "officialPackage": {
     "version": "07312026",
     "fileName": "Icon-package_07312026.zip",
@@ -25,8 +25,8 @@
     "bundledIcons": 809,
     "bundledAssetFiles": 859,
     "searchableIcons": 809,
-    "catalogueItemsIncludingShapesAndBoundaries": 905,
-    "resourceShapes": 26,
+    "catalogueItemsIncludingShapesAndBoundaries": 910,
+    "resourceShapes": 31,
     "boundaryPresets": 34,
     "genericEnterpriseSymbols": 36,
     "categories": 28
@@ -330,6 +330,41 @@
       "representation": "shape",
       "item": "shape/amazon-vpc-lattice-authentication-policy",
       "name": "Amazon VPC Lattice Authentication Policy"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Service Network Resource Association",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-service-network-resource-association",
+      "name": "Amazon VPC Lattice Service Network Resource Association"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Resource Configuration Group",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-resource-configuration-group",
+      "name": "Amazon VPC Lattice Resource Configuration Group"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Resource Configuration Child",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-resource-configuration-child",
+      "name": "Amazon VPC Lattice Resource Configuration Child"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Access Log Subscription",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-access-log-subscription",
+      "name": "Amazon VPC Lattice Access Log Subscription"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Target Group Health Check",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-target-group-health-check",
+      "name": "Amazon VPC Lattice Target Group Health Check"
     },
     {
       "family": "AWS PrivateLink",
@@ -851,7 +886,7 @@
       },
       {
         "tab": "resources",
-        "tiles": 493
+        "tiles": 498
       },
       {
         "tab": "groups",
@@ -859,7 +894,7 @@
       },
       {
         "tab": "networking",
-        "tiles": 100
+        "tiles": 105
       },
       {
         "tab": "security",
@@ -875,32 +910,32 @@
       }
     ],
     "dragged": {
-      "attempted": 905,
-      "succeeded": 905,
+      "attempted": 910,
+      "succeeded": 910,
       "failed": []
     },
     "render": {
-      "checked": 894,
+      "checked": 899,
       "failed": []
     },
     "exportSvg": {
-      "bytes": 4056009,
-      "images": 894,
+      "bytes": 4074189,
+      "images": 899,
       "externalRefs": [],
       "parseOk": true,
       "renders": true
     },
     "exportJson": {
-      "bytes": 3167268,
-      "embeddedIcons": 921,
+      "bytes": 3181937,
+      "embeddedIcons": 926,
       "reloadOk": true,
       "missingAfterReload": 0
     },
     "exportHtml": {
-      "bytes": 4056387,
+      "bytes": 4074567,
       "externalRefs": []
     },
-    "durationMs": 10876
+    "durationMs": 10247
   },
   "checks": [
     {
@@ -1009,7 +1044,7 @@
       "id": "stage4.mandatory-components",
       "description": "All mandatory networking/security components are available",
       "pass": true,
-      "detail": "85/85; failures: none"
+      "detail": "90/90; failures: none"
     },
     {
       "id": "stage4.boundaries",
@@ -1027,13 +1062,13 @@
       "id": "stage5.drag",
       "description": "Every catalogue entry can be dragged onto the canvas",
       "pass": true,
-      "detail": "905/905 dragged (905 catalogue items)"
+      "detail": "910/910 dragged (910 catalogue items)"
     },
     {
       "id": "stage5.render",
       "description": "Zero failed icon rendering tests",
       "pass": true,
-      "detail": "894 canvas images decoded and painted; 0 failed"
+      "detail": "899 canvas images decoded and painted; 0 failed"
     },
     {
       "id": "stage5.official-rendered",
@@ -1045,13 +1080,13 @@
       "id": "stage5.export-svg",
       "description": "Exported SVG is self-contained, valid and renders",
       "pass": true,
-      "detail": "3.9 MiB, 894 embedded images, 0 external refs"
+      "detail": "3.9 MiB, 899 embedded images, 0 external refs"
     },
     {
       "id": "stage5.export-json",
       "description": "Exported diagram reloads with every icon embedded (no library needed)",
       "pass": true,
-      "detail": "921 embedded icon snapshots; 0 unresolved after reload"
+      "detail": "926 embedded icon snapshots; 0 unresolved after reload"
     },
     {
       "id": "stage5.export-html",

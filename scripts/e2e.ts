@@ -91,7 +91,7 @@ async function main() {
   await step('tabs: every library tab lists items', async () => {
     await searchFor('');
     const counts: string[] = [];
-    for (const t of ['all', 'services', 'resources', 'groups', 'networking', 'security', 'server-clients', 'enterprise']) {
+    for (const t of ['all', 'services', 'resources', 'groups', 'networking', 'security', 'vpc-lattice', 'server-clients', 'enterprise']) {
       await tab(t);
       const n = await page.locator('.tile').count();
       counts.push(`${t}=${n}`);
@@ -970,6 +970,89 @@ async function main() {
     const view2 = await p3.evaluate(() => ({ ...(window as any).__awsab.editor.view }));
     assert(view2.x !== view.x, 'plain drag did not pan');
     return `selected 2 of 3 by rectangle, moved them by ${JSON.stringify(moved[0])}, plain drag still pans`;
+  });
+
+  await step('copy and paste keep nested items, artwork and bends within and across tabs', async () => {
+    const fixture = {
+      format: 'aws-architecture-builder', version: 1, name: 'Clipboard fixture',
+      nodes: [
+        { id: 'group', type: 'group', x: 0, y: 0, w: 420, h: 280, label: 'Network', style: { stroke: '#545b64' } },
+        { id: 'a', type: 'icon', x: 40, y: 55, w: 60, h: 60, label: 'Embedded server', iconRef: 'import/clipboard-server', parentId: 'group' },
+        { id: 'b', type: 'icon', x: 270, y: 55, w: 60, h: 60, label: 'Browser', iconRef: 'enterprise/browser-client', parentId: 'group' },
+      ],
+      edges: [{ id: 'connection', from: 'a', to: 'b', route: 'straight', points: [{ x: 170, y: 150 }] }],
+      embeddedIcons: {
+        'import/clipboard-server': {
+          name: 'Embedded server', mime: 'image/svg+xml', provenance: 'Test artwork',
+          payload: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="blue"/></svg>',
+        },
+      },
+    };
+    const openJson = (p: any, value: typeof fixture | object) =>
+      p.setInputFiles('#open-file', { name: 'clipboard.awsarch.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(value)) });
+    await openJson(p3, fixture);
+    await p3.waitForFunction(() => (window as any).__awsab.diagram.name === 'Clipboard fixture');
+    const other = await p3ctx.newPage();
+    try {
+      await other.goto(url);
+      await other.waitForSelector('.tile');
+      await openJson(other, { format: fixture.format, version: 1, name: 'Paste destination', nodes: [], edges: [] });
+      await other.waitForFunction(() => (window as any).__awsab.diagram.name === 'Paste destination');
+      await p3.bringToFront();
+      await p3.locator('#canvas').focus();
+      await p3.evaluate(() => {
+        const app = (window as any).__awsab;
+        app.selection = new Set(['group']);
+        app.selectionChanged();
+      });
+      await p3.keyboard.press('Control+c');
+      await p3.keyboard.press('Control+v');
+      await p3.waitForFunction(() => (window as any).__awsab.diagram.nodes.length === 6);
+      await p3.keyboard.press('Control+z');
+      await p3.waitForFunction(() => (window as any).__awsab.diagram.nodes.length === 3);
+
+      await other.bringToFront();
+      await other.locator('#canvas').focus();
+      await other.keyboard.press('Control+v');
+      await other.waitForFunction(() => (window as any).__awsab.diagram.nodes.length === 3);
+      const pasted = await other.evaluate(() => (window as any).__awsab.diagram);
+      const group = pasted.nodes.find((n: any) => n.type === 'group');
+      const server = pasted.nodes.find((n: any) => n.label === 'Embedded server');
+      const client = pasted.nodes.find((n: any) => n.label === 'Browser');
+      const edge = pasted.edges[0];
+      assert(group.id !== 'group' && server.parentId === group.id && client.parentId === group.id, 'nested items did not get independent IDs');
+      assert(edge.from === server.id && edge.to === client.id && edge.points[0].x - server.x === 130 && edge.points[0].y - server.y === 95, 'connection or bend did not travel with its nodes');
+      assert(await other.locator('#canvas [data-via="embedded"] image').count() === 1, 'embedded icon did not render in the destination');
+
+      const name = other.locator('#diagram-name');
+      await name.selectText();
+      await other.keyboard.press('Control+c');
+      await name.press('End');
+      await other.keyboard.press('Control+v');
+      assert(await name.inputValue() === 'Paste destinationPaste destination', 'diagram clipboard intercepted text editing');
+      assert(pasted.name === 'Paste destination', 'paste replaced the destination diagram');
+    } finally {
+      await other.close();
+    }
+  });
+
+  await step('VPC Lattice Service Network has a usable boundary and standalone SVG', async () => {
+    await p3.bringToFront();
+    p3.once('dialog', (d: any) => d.accept());
+    await p3.click('[data-act="new"]');
+    await p3.waitForFunction(() => (window as any).__awsab.diagram.nodes.length === 0);
+    await p3.getByRole('tab', { name: 'VPC Lattice', exact: true }).click();
+    await p3.fill('#search', 'VPC Lattice Service Network');
+    await p3.waitForFunction(() => (window as any).__awsab.query === 'VPC Lattice Service Network');
+    await p3.locator('[data-item="boundary/vpc-lattice-service-network"]').click();
+    await p3.locator('[data-item="shape/amazon-vpc-lattice-service-network"]').click();
+    const nodes = await p3.evaluate(() => (window as any).__awsab.diagram.nodes);
+    assert(nodes[0]?.preset === 'boundary/vpc-lattice-service-network', 'Service Network boundary was not placed');
+    assert(nodes[1]?.iconRef === 'shape/amazon-vpc-lattice-service-network' && nodes[1]?.parentId === nodes[0]?.id, 'resource symbol was not nested in the group');
+    const [download] = await Promise.all([p3.waitForEvent('download'), p3.locator('[data-act="save"]').first().click()]);
+    const saved = JSON.parse(readFileSync(await download.path(), 'utf8'));
+    const artwork = saved.embeddedIcons[nodes[1].iconRef];
+    assert(artwork?.payload.includes('SHAPE') && artwork.payload.includes('<path'), 'saved Service Network artwork lacks its graphic or label');
   });
 
   await p3ctx.close();

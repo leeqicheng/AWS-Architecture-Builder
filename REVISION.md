@@ -3,6 +3,18 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 17 — VPC Lattice and other networking symbols
+
+- Checked the AWS Architecture Icons ZIP and both official PowerPoint decks for July 2026. They contain an official VPC Lattice service logo. The service network and other Lattice resources appear in AWS documentation diagrams, with no standalone artwork for those components in the checked packages.
+- Added a VPC Lattice library tab with the official logo, the service network boundary and 17 pictorial resource shapes. Added the resource association, group and child resource configurations, access log subscription and target group health check. All resource shapes carry a visible `SHAPE` label.
+- Applied the same pictorial treatment to the existing stand-ins for other networking families. Existing shape IDs still resolve.
+- Restored the previously merged copy/paste work on top of the current routing and rectangle selection changes.
+
+## Revision 16 — copy and paste
+
+- Selected canvas items can be copied and pasted with the system clipboard in the same diagram or another builder tab. Copies include nested contents, applicable connections and embedded artwork. Paste adds to the current diagram and can be undone.
+- Duplicate and paste share the logic for assigning new IDs and translating waypoints.
+
 ## Revision 15 — quick re-routing while dragging
 
 - On diagrams with 30 or more lines, a drag (move, resize, bend) re-routes only the lines it affects: those attached to what moved and those passing near where it was or is. Every other line keeps its route. On a 200-icon, 300-line diagram a drag frame takes about 40 ms instead of about 1 s.
@@ -40,7 +52,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 15)
+## Current state (revision 17)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -56,9 +68,9 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 219 unit tests, including the routing stress tests
+  - `npm test`: 225 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 31 end-to-end checks
+  - `npm run test:e2e`: 33 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 

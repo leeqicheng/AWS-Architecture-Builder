@@ -1,6 +1,6 @@
 # AWS Icon Completeness Audit
 
-Generated 2026-12-14T07:47:55.387Z by `npm run audit:icons`. Machine-readable results: [aws-icon-audit.json](aws-icon-audit.json).
+Generated 2026-12-14T08:50:16.270Z by `npm run audit:icons`. Machine-readable results: [aws-icon-audit.json](aws-icon-audit.json).
 
 **Result: PASS — coverage 100% of unique applicable icons** (unique applicable icons (size, format, resolution and theme variants of one icon count once)).
 
@@ -32,7 +32,7 @@ Generated 2026-12-14T07:47:55.387Z by `npm run audit:icons`. Machine-readable re
 | **Bundled icons** | **809** (859 asset files) |
 | **Searchable icons** | **809** |
 | Categories | 28 |
-| Additional catalogue items | 26 resource shapes, 34 boundary presets, 36 generic enterprise symbols |
+| Additional catalogue items | 31 resource shapes, 34 boundary presets, 36 generic enterprise symbols |
 
 ## Duplicate variants (not counted as separate icons)
 
@@ -92,14 +92,14 @@ Package notes:
 | ✅ PASS | Every icon is found by searching its name | 809/809 found |
 | ✅ PASS | Every icon category is searchable | 28 categories; unsearchable: none |
 | ✅ PASS | All example searches from the specification return the expected item | 19/19; failures: none |
-| ✅ PASS | All mandatory networking/security components are available | 85/85; failures: none |
+| ✅ PASS | All mandatory networking/security components are available | 90/90; failures: none |
 | ✅ PASS | All required architecture group boundaries are available | 34 boundary presets; missing: none |
 | ✅ PASS | Amazon VPC Lattice is available as an official icon | aws/service/amazon-vpc-lattice |
-| ✅ PASS | Every catalogue entry can be dragged onto the canvas | 905/905 dragged (905 catalogue items) |
-| ✅ PASS | Zero failed icon rendering tests | 894 canvas images decoded and painted; 0 failed |
+| ✅ PASS | Every catalogue entry can be dragged onto the canvas | 910/910 dragged (910 catalogue items) |
+| ✅ PASS | Zero failed icon rendering tests | 899 canvas images decoded and painted; 0 failed |
 | ✅ PASS | Every official icon rendered on the canvas | 809/809 |
-| ✅ PASS | Exported SVG is self-contained, valid and renders | 3.9 MiB, 894 embedded images, 0 external refs |
-| ✅ PASS | Exported diagram reloads with every icon embedded (no library needed) | 921 embedded icon snapshots; 0 unresolved after reload |
+| ✅ PASS | Exported SVG is self-contained, valid and renders | 3.9 MiB, 899 embedded images, 0 external refs |
+| ✅ PASS | Exported diagram reloads with every icon embedded (no library needed) | 926 embedded icon snapshots; 0 unresolved after reload |
 | ✅ PASS | Exported HTML has no external references | 0 external refs |
 | ✅ PASS | No network requests while running (offline mode) | 0 requests |
 | ✅ PASS | No console errors | none |
@@ -155,6 +155,11 @@ Additional categories discovered in the package: Customer Experience, Multicloud
 | Amazon VPC Lattice | Listener | Labelled resource shape (not AWS artwork) | Amazon VPC Lattice Listener (`shape/amazon-vpc-lattice-listener`) |
 | Amazon VPC Lattice | Listener Rule | Labelled resource shape (not AWS artwork) | Amazon VPC Lattice Listener Rule (`shape/amazon-vpc-lattice-listener-rule`) |
 | Amazon VPC Lattice | Authentication Policy | Labelled resource shape (not AWS artwork) | Amazon VPC Lattice Authentication Policy (`shape/amazon-vpc-lattice-authentication-policy`) |
+| Amazon VPC Lattice | Service Network Resource Association | Labelled resource shape (not AWS artwork) | Amazon VPC Lattice Service Network Resource Association (`shape/amazon-vpc-lattice-service-network-resource-association`) |
+| Amazon VPC Lattice | Resource Configuration Group | Labelled resource shape (not AWS artwork) | Amazon VPC Lattice Resource Configuration Group (`shape/amazon-vpc-lattice-resource-configuration-group`) |
+| Amazon VPC Lattice | Resource Configuration Child | Labelled resource shape (not AWS artwork) | Amazon VPC Lattice Resource Configuration Child (`shape/amazon-vpc-lattice-resource-configuration-child`) |
+| Amazon VPC Lattice | Access Log Subscription | Labelled resource shape (not AWS artwork) | Amazon VPC Lattice Access Log Subscription (`shape/amazon-vpc-lattice-access-log-subscription`) |
+| Amazon VPC Lattice | Target Group Health Check | Labelled resource shape (not AWS artwork) | Amazon VPC Lattice Target Group Health Check (`shape/amazon-vpc-lattice-target-group-health-check`) |
 | AWS PrivateLink | Interface VPC Endpoint | Official icon of its resource family | Amazon VPC Endpoints (`aws/resource/amazon-vpc.endpoints`) |
 | AWS PrivateLink | Gateway VPC Endpoint | Official icon of its resource family | Amazon VPC Endpoints (`aws/resource/amazon-vpc.endpoints`) |
 | AWS PrivateLink | Gateway Load Balancer Endpoint | Official icon of its resource family | Amazon VPC Endpoints (`aws/resource/amazon-vpc.endpoints`) |
@@ -230,4 +235,4 @@ Additional categories discovered in the package: Customer Experience, Multicloud
 
 ## Browser run (stage 5)
 
-Standalone build opened from disk with networking disabled; 905 catalogue entries dragged through the real drag-and-drop handlers, 894 canvas images decoded and painted, whole diagram exported as SVG (3.9 MiB, 894 embedded images), JSON (921 embedded icons) and HTML. Network requests: 0. Duration: 10.9 s.
+Standalone build opened from disk with networking disabled; 910 catalogue entries dragged through the real drag-and-drop handlers, 899 canvas images decoded and painted, whole diagram exported as SVG (3.9 MiB, 899 embedded images), JSON (926 embedded icons) and HTML. Network requests: 0. Duration: 10.2 s.
