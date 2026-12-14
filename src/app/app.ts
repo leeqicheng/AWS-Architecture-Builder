@@ -6,6 +6,7 @@ import { byId, deleteNodes, groupAt, moveNodes, emptyDiagram, newId, reparentAll
 import { esc, exportHtml, exportJson, exportSvg } from './render.ts';
 import { prefs, loadCustomIcons, saveCustomIcons } from './store.ts';
 import { openAdmin } from './admin.ts';
+import { OPEN_ACCEPT, openFile } from './importer.ts';
 
 const DEFAULT_SIZE: Record<string, number> = { service: 64, resource: 48, general: 48, category: 64, group: 40, shape: 64, enterprise: 56, custom: 64 };
 
@@ -44,7 +45,7 @@ export class App {
   <input id="diagram-name" class="name" aria-label="Diagram name" maxlength="200">
   <div class="tb-group">
     <button data-act="new" title="New diagram">New</button>
-    <button data-act="open" title="Open diagram (.json)">Open</button>
+    <button data-act="open" title="Open a diagram (.json), a draw.io file (.drawio, .xml, or PNG/SVG exported from draw.io) or a picture to trace">Open / Import</button>
     <button data-act="save" title="Save self-contained diagram (.json)">Save</button>
     <div class="menu"><button data-act="export-menu" aria-haspopup="true">Export ▾</button>
       <div class="menu-list" hidden>
@@ -65,7 +66,7 @@ export class App {
   <div class="tb-group right">
     <button data-act="admin" title="Manage the offline AWS icon library">Icon Library</button>
   </div>
-  <input type="file" id="open-file" accept=".json,application/json" hidden>
+  <input type="file" id="open-file" accept="${OPEN_ACCEPT}" hidden>
   <input type="file" id="custom-file" accept=".svg,.png,image/svg+xml,image/png" multiple hidden>
 </header>
 <main class="layout">
@@ -280,13 +281,17 @@ export class App {
       const f = file.files?.[0];
       file.value = '';
       if (!f) return;
-      try {
-        if (f.size > 64 * 1024 * 1024) throw new Error('File too large');
-        this.setDiagram(validateDiagram(JSON.parse(await f.text())));
-      } catch (err) {
-        alert(`Could not open diagram: ${(err as Error).message}`);
-      }
+      await this.importFile(f);
     });
+  }
+
+  /** Opens a diagram, imports a draw.io file, or places a picture to trace. */
+  async importFile(f: File): Promise<void> {
+    try {
+      await openFile(this, f);
+    } catch (err) {
+      alert(`Could not open ${f.name}: ${(err as Error).message}`);
+    }
   }
 
   async exportPng(): Promise<void> {
@@ -506,13 +511,16 @@ export class App {
     const prov = item ? item.provenance : embedded ? `${embedded.provenance} (embedded in diagram; not in installed library)` : n.iconRef ? 'Missing icon' : 'No icon';
     const parent = byId(d, n.parentId);
     const num = (id: string, v: number, label: string) => `<label>${label}<input id="${id}" type="number" value="${Math.round(v)}" ${n.locked ? 'disabled' : ''}></label>`;
-    p.innerHTML = `<h3>${n.type === 'group' ? 'Boundary' : 'Resource'}</h3>
-      <label>Label<input id="p-label" value="${esc(n.label)}" maxlength="500"></label>
-      <p class="prov">${esc(prov)}${item?.icon ? `<br><code>${esc(item.icon.sourceName)}</code>` : ''}</p>
+    const title = { group: 'Boundary', icon: 'Resource', box: n.box?.shape === 'text' ? 'Text' : 'Shape', image: 'Picture' }[n.type];
+    p.innerHTML = `<h3>${title}</h3>
+      ${n.type === 'box' ? `<label>Text<textarea id="p-label" rows="3" maxlength="2000">${esc(n.label)}</textarea></label>` : `<label>Label<input id="p-label" value="${esc(n.label)}" maxlength="500"></label>`}
+      ${n.type === 'box' ? '' : `<p class="prov">${esc(prov)}${item?.icon ? `<br><code>${esc(item.icon.sourceName)}</code>` : ''}</p>`}
       <div class="grid4">${num('p-x', n.x, 'X')}${num('p-y', n.y, 'Y')}${num('p-w', n.w, 'W')}${num('p-h', n.h, 'H')}</div>
       <label class="chk"><input type="checkbox" id="p-lock" ${n.locked ? 'checked' : ''}> Locked</label>
       ${item?.assets.dark && n.type === 'icon' ? `<label>Variant<select id="p-theme"><option value="light">Light</option><option value="dark" ${n.theme === 'dark' ? 'selected' : ''}>Dark</option></select></label>` : ''}
       ${n.type === 'group' ? groupStyleHtml(n) : ''}
+      ${n.type === 'box' ? boxStyleHtml(n) : ''}
+      ${n.type === 'image' ? '<p class="hint">Pictures are drawn behind everything. Lock it while you trace over it; unlock it to move, resize or delete it.</p>' : ''}
       <p class="muted">Parent: ${parent ? esc(parent.label) : 'canvas'}</p>
       <div class="btns">
         <button id="p-front">To front</button><button id="p-back">To back</button>
@@ -560,6 +568,19 @@ export class App {
       });
       on('p-dash', 'change', (el) => ((st.dash = el.value), this.commit()));
       on('p-noicon', 'click', () => (delete n.iconRef, this.commit()));
+    }
+    if (n.type === 'box') {
+      const b = n.box!;
+      on('p-bfill', 'change', (el) => ((b.fill = el.value), this.commit()));
+      on('p-bfillon', 'change', (el) => ((b.fill = el.checked ? (p.querySelector('#p-bfill') as HTMLInputElement).value : 'none'), this.commit()));
+      on('p-bstroke', 'change', (el) => ((b.stroke = el.value), this.commit()));
+      on('p-bstrokeon', 'change', (el) => ((b.stroke = el.checked ? (p.querySelector('#p-bstroke') as HTMLInputElement).value : 'none'), this.commit()));
+      on('p-bfont', 'change', (el) => ((b.fontColor = el.value), this.commit()));
+      on('p-bsize', 'change', (el) => {
+        const v = Number(el.value);
+        if (v >= 4 && v <= 200) b.fontSize = v;
+        this.commit();
+      });
     }
     on('p-front', 'click', () => this.reorder(n, 'front'));
     on('p-back', 'click', () => this.reorder(n, 'back'));
@@ -661,6 +682,18 @@ function groupStyleHtml(n: DiagramNode): string {
     <label class="chk"><input type="checkbox" id="p-fillon" ${st.fill !== 'none' ? 'checked' : ''}> Fill <input type="color" id="p-fill" value="${hex(st.fill, '#f2f3f3')}"></label>
     <label>Line<select id="p-dash">${dashes.map(([v, l]) => `<option value="${v}" ${st.dash === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     ${n.iconRef ? '<button id="p-noicon" class="small">Remove header icon</button>' : ''}
+  </fieldset>`;
+}
+
+function boxStyleHtml(n: DiagramNode): string {
+  const b = n.box!;
+  const hex = (c: string, dflt: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : dflt);
+  const shapeOnly = b.shape !== 'text';
+  return `<fieldset><legend>Style</legend>
+    ${shapeOnly ? `<label class="chk"><input type="checkbox" id="p-bfillon" ${b.fill !== 'none' ? 'checked' : ''}> Fill <input type="color" id="p-bfill" value="${hex(b.fill, '#ffffff')}"></label>
+    <label class="chk"><input type="checkbox" id="p-bstrokeon" ${b.stroke !== 'none' ? 'checked' : ''}> Border <input type="color" id="p-bstroke" value="${hex(b.stroke, '#545b64')}"></label>` : ''}
+    <label>Text colour<input type="color" id="p-bfont" value="${hex(b.fontColor, '#232f3e')}"></label>
+    <label>Text size<input type="number" id="p-bsize" min="4" max="200" value="${b.fontSize}"></label>
   </fieldset>`;
 }
 
