@@ -184,3 +184,9 @@ disabled. They need Playwright, which they find either in the project or in the 
 The AWS Architecture Icons are provided by Amazon Web Services for creating architecture diagrams. Their use
 is subject to AWS's terms, which are on the official icons page. Resource shapes and generic symbols in this
 project are original artwork and are not AWS icons.
+
+## License
+
+The code is under the [MIT License](LICENSE). The AWS Architecture Icons belong to Amazon Web Services and
+are not covered by the MIT License (see above). The draw.io shape vocabulary in `src/app/drawio-aws-titles.ts`
+is under the Apache License 2.0.

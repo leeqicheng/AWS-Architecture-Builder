@@ -10,6 +10,7 @@ const ROOT = resolve(import.meta.dirname, '..');
 const OUT = join(ROOT, 'app');
 mkdirSync(OUT, { recursive: true });
 copyFileSync(join(ROOT, 'dist', 'AWS-Architecture-Builder.html'), join(OUT, 'AWS Architecture Builder.html'));
+copyFileSync(join(ROOT, 'LICENSE'), join(OUT, 'LICENSE.txt'));
 const m = JSON.parse(readFileSync(join(ROOT, 'icon-library', 'aws-icons-manifest.json'), 'utf8'));
 writeFileSync(
   join(OUT, 'README.txt'),
