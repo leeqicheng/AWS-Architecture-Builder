@@ -1,0 +1,357 @@
+/**
+ * End-to-end test of the built standalone application, opened from disk with
+ * networking disabled. Uses real pointer drag-and-drop and file inputs.
+ *
+ *   npm run build && npm run test:e2e
+ */
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { loadPlaywright } from './lib/playwright.ts';
+import { locatePackage } from './build-icon-catalogue.ts';
+import { readZip } from '../src/icon-library/core/zip.ts';
+import { makeZip } from '../tests/helpers.ts';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const OUT = join(ROOT, 'test-results');
+mkdirSync(OUT, { recursive: true });
+const results: Array<{ name: string; pass: boolean; detail?: string }> = [];
+
+async function step(name: string, fn: () => Promise<string | void>) {
+  try {
+    const detail = (await fn()) ?? '';
+    results.push({ name, pass: true, detail });
+    console.log(`PASS  ${name}${detail ? ` — ${detail}` : ''}`);
+  } catch (e) {
+    results.push({ name, pass: false, detail: (e as Error).message });
+    console.log(`FAIL  ${name} — ${(e as Error).message}`);
+  }
+}
+function assert(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(msg);
+}
+
+async function main() {
+  const { chromium } = loadPlaywright();
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, offline: true, acceptDownloads: true, deviceScaleFactor: 1 });
+  const external: string[] = [];
+  await context.route('**/*', (r: any) => {
+    const u = r.request().url();
+    if (/^(file|data|blob):/.test(u)) return r.continue();
+    external.push(u);
+    return r.abort();
+  });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', (e: Error) => errors.push(e.message));
+  page.on('console', (m: any) => m.type() === 'error' && errors.push(m.text()));
+  const url = pathToFileURL(join(ROOT, 'dist', 'AWS-Architecture-Builder.html')).href;
+  await page.goto(url);
+  await page.waitForSelector('.tile');
+  const app = () => page.evaluate(() => {
+    const a = (window as any).__awsab;
+    return { nodes: a.diagram.nodes, edges: a.diagram.edges, selection: [...a.selection] };
+  });
+  const canvas = page.locator('#canvas');
+  const box = (await canvas.boundingBox())!;
+  const tab = async (id: string) => page.click(`[data-tab="${id}"]`);
+  const searchFor = async (q: string) => {
+    await page.fill('#search', q);
+    await page.waitForTimeout(150);
+  };
+  const drag = async (item: string, x: number, y: number) => {
+    await page.locator(`.tile[data-item="${item}"]`).first().dragTo(canvas, { targetPosition: { x, y } });
+  };
+
+  await step('search UI: example queries rank the expected item first', async () => {
+    await tab('all');
+    const expectations: Array<[string, string | string[]]> = [
+      ['Lattice', 'aws/service/amazon-vpc-lattice'],
+      ['TGW', 'aws/service/aws-transit-gateway'],
+      ['nlb', 'aws/resource/elastic-load-balancing.network-load-balancer'],
+      ['R53', 'aws/service/amazon-route-53'],
+      ['Resource Gateway', 'shape/amazon-vpc-lattice-resource-gateway'],
+      ['SG', ['boundary/security-group', 'shape/amazon-vpc-security-group']],
+      ['Cloud WAN', 'aws/service/aws-cloud-wan'],
+    ];
+    const got: string[] = [];
+    for (const [q, id] of expectations) {
+      await searchFor(q);
+      const first = await page.locator('.tile').first().getAttribute('data-item');
+      got.push(`${q}→${first}`);
+      assert([id].flat().includes(first!), `"${q}" first result ${first}, expected ${id}`);
+    }
+    return got.join(', ');
+  });
+
+  await step('tabs: every library tab lists items', async () => {
+    await searchFor('');
+    const counts: string[] = [];
+    for (const t of ['all', 'services', 'resources', 'groups', 'networking', 'security', 'enterprise']) {
+      await tab(t);
+      const n = await page.locator('.tile').count();
+      counts.push(`${t}=${n}`);
+      assert(n > 0, `${t} is empty`);
+    }
+    return counts.join(' ');
+  });
+
+  await step('drag boundaries and resources with the mouse; nesting follows geometry', async () => {
+    await tab('groups');
+    await searchFor('AWS Cloud');
+    await drag('boundary/aws-cloud', 420, 360);
+    let s = await app();
+    const cloud = s.nodes[0];
+    await page.evaluate((id: string) => {
+      const a = (window as any).__awsab;
+      const n = a.diagram.nodes.find((x: any) => x.id === id);
+      Object.assign(n, { x: 0, y: 0, w: 900, h: 700 });
+      a.editor.view = { x: 20, y: 20, zoom: 1 };
+      a.commit();
+    }, cloud.id);
+    await searchFor('VPC');
+    await drag('boundary/virtual-private-cloud-vpc', 20 + 300, 20 + 250);
+    await searchFor('Private subnet');
+    await drag('boundary/private-subnet', 20 + 300, 20 + 250);
+    await tab('all');
+    await searchFor('Lambda');
+    await drag('aws/service/aws-lambda', 20 + 300, 20 + 250);
+    await searchFor('NAT gateway');
+    await drag('aws/resource/amazon-vpc.nat-gateway', 20 + 780, 20 + 600);
+    s = await app();
+    const by = (pred: (n: any) => boolean) => s.nodes.find(pred);
+    const vpc = by((n) => n.preset === 'boundary/virtual-private-cloud-vpc');
+    const subnet = by((n) => n.preset === 'boundary/private-subnet');
+    const lambda = by((n) => n.iconRef === 'aws/service/aws-lambda');
+    const nat = by((n) => n.iconRef === 'aws/resource/amazon-vpc.nat-gateway');
+    assert(vpc && subnet && lambda && nat, 'not all nodes were dropped');
+    assert(vpc.parentId === cloud.id, `VPC parent ${vpc.parentId}`);
+    assert(subnet.parentId === vpc.id, `subnet parent ${subnet.parentId}`);
+    assert(lambda.parentId === subnet.id, `lambda parent ${lambda.parentId}`);
+    assert(nat.parentId === cloud.id, `nat parent ${nat.parentId}`);
+    return `${s.nodes.length} nodes: Cloud > VPC > Private subnet > Lambda; NAT in Cloud`;
+  });
+
+  await step('moving a boundary moves its children together', async () => {
+    const before = await app();
+    const vpc = before.nodes.find((n: any) => n.preset === 'boundary/virtual-private-cloud-vpc');
+    const lambdaBefore = before.nodes.find((n: any) => n.iconRef === 'aws/service/aws-lambda');
+    // Grab the VPC border near its top-left label area.
+    const sx = box.x + 20 + vpc.x + 60;
+    const sy = box.y + 20 + vpc.y + 6;
+    await page.mouse.move(sx, sy);
+    await page.mouse.down();
+    await page.mouse.move(sx + 40, sy + 30, { steps: 5 });
+    await page.mouse.up();
+    const after = await app();
+    const lambdaAfter = after.nodes.find((n: any) => n.iconRef === 'aws/service/aws-lambda');
+    const vpcAfter = after.nodes.find((n: any) => n.id === vpc.id);
+    assert(vpcAfter.x - vpc.x === 40 && vpcAfter.y - vpc.y === 30, `VPC moved by ${vpcAfter.x - vpc.x},${vpcAfter.y - vpc.y}`);
+    assert(lambdaAfter.x - lambdaBefore.x === 40 && lambdaAfter.y - lambdaBefore.y === 30, 'child did not move with group');
+    return 'VPC and nested Lambda both moved (+40,+30)';
+  });
+
+  await step('custom label, locking, resizing via handle', async () => {
+    let s = await app();
+    const vpc = s.nodes.find((n: any) => n.preset === 'boundary/virtual-private-cloud-vpc');
+    await page.evaluate((id: string) => {
+      const a = (window as any).__awsab;
+      a.selection = new Set([id]);
+      a.selectionChanged();
+    }, vpc.id);
+    await page.fill('#p-label', 'Production VPC 10.0.0.0/16');
+    await page.press('#p-label', 'Enter');
+    await page.locator('#p-label').blur();
+    // Resize using the south-east handle.
+    const h = page.locator('[data-handle="se"]');
+    const hb = (await h.boundingBox())!;
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(hb.x + 60, hb.y + 40, { steps: 4 });
+    await page.mouse.up();
+    s = await app();
+    const resized = s.nodes.find((n: any) => n.id === vpc.id);
+    assert(resized.label === 'Production VPC 10.0.0.0/16', `label ${resized.label}`);
+    assert(resized.w > vpc.w && resized.h > vpc.h, 'resize did not grow the group');
+    await page.check('#p-lock');
+    const locked = (await app()).nodes.find((n: any) => n.id === vpc.id);
+    const sx = box.x + 20 + locked.x + 60;
+    const sy = box.y + 20 + locked.y + 6;
+    await page.mouse.move(sx, sy);
+    await page.mouse.down();
+    await page.mouse.move(sx + 50, sy + 50, { steps: 5 });
+    await page.mouse.up();
+    const still = (await app()).nodes.find((n: any) => n.id === vpc.id);
+    assert(still.locked && still.x === locked.x && still.y === locked.y, 'locked group moved');
+    return `resized to ${resized.w}x${resized.h}, locked group stayed put`;
+  });
+
+  await step('connect two nodes with the connector handle', async () => {
+    const s = await app();
+    const lambda = s.nodes.find((n: any) => n.iconRef === 'aws/service/aws-lambda');
+    const nat = s.nodes.find((n: any) => n.iconRef === 'aws/resource/amazon-vpc.nat-gateway');
+    await page.evaluate((id: string) => {
+      const a = (window as any).__awsab;
+      a.selection = new Set([id]);
+      a.selectionChanged();
+    }, lambda.id);
+    const c = (await page.locator('[data-handle="connect"]').boundingBox())!;
+    await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 20 + nat.x + nat.w / 2, box.y + 20 + nat.y + nat.h / 2, { steps: 6 });
+    await page.mouse.up();
+    const after = await app();
+    assert(after.edges.some((e: any) => e.from === lambda.id && e.to === nat.id), 'edge not created');
+  });
+
+  await step('favourites and recently used', async () => {
+    await tab('all');
+    await searchFor('Transit Gateway');
+    await page.locator('.tile[data-item="aws/service/aws-transit-gateway"] .fav').click();
+    await tab('favourites');
+    const fav = await page.locator('.tile').first().getAttribute('data-item');
+    await tab('recent');
+    await searchFor('');
+    const recent = await page.locator('.tile').allTextContents();
+    assert(fav === 'aws/service/aws-transit-gateway', `favourite ${fav}`);
+    assert(recent.length >= 4, `recent ${recent.length}`);
+    return `favourite=${fav}, recent=${recent.length}`;
+  });
+
+  await step('custom icons: upload SVG (sanitised) and drag to canvas', async () => {
+    await tab('custom');
+    const evil = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" onload="alert(1)"><script>alert(2)</script><circle cx="32" cy="32" r="30" fill="#0a0"/></svg>';
+    await page.setInputFiles('#custom-file', { name: 'My-Appliance.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(evil) });
+    await page.waitForSelector('.tile[data-source="custom"]');
+    const id = (await page.locator('.tile[data-source="custom"]').first().getAttribute('data-item'))!;
+    await drag(id, 700, 150);
+    const s = await app();
+    assert(s.nodes.some((n: any) => n.iconRef === id), 'custom icon not dropped');
+    const payload = await page.evaluate((i: string) => (window as any).__awsab.lib.asset(`custom:${i}`).payload, id);
+    assert(!/script|onload/.test(payload), 'custom SVG not sanitised');
+    return id;
+  });
+
+  await page.screenshot({ path: join(OUT, 'e2e-diagram.png') });
+
+  await step('exports: SVG and JSON downloads are self-contained', async () => {
+    await page.click('[data-act="export-menu"]');
+    const [svgDl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="export-svg"]')]);
+    const svgText = readFileSync(await svgDl.path(), 'utf8');
+    const ext = [...svgText.matchAll(/(?:href|src)\s*=\s*"(?!data:|#)([^"]*)"/g)];
+    assert(ext.length === 0, `external refs ${ext.length}`);
+    const [jsonDl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="save"]')]);
+    const json = JSON.parse(readFileSync(await jsonDl.path(), 'utf8'));
+    const refs = new Set(json.nodes.map((n: any) => n.iconRef).filter(Boolean));
+    for (const r of refs) assert(json.embeddedIcons[r as string], `not embedded: ${r}`);
+    writeFileSync(join(OUT, 'e2e-diagram.svg'), svgText);
+    writeFileSync(join(OUT, 'e2e-diagram.awsarch.json'), JSON.stringify(json));
+    return `${svgDl.suggestedFilename()} (${svgText.length} bytes), ${refs.size} icons embedded in JSON`;
+  });
+
+  await step('PNG export', async () => {
+    await page.click('[data-act="export-menu"]');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="export-png"]')]);
+    const buf = readFileSync(await dl.path());
+    assert(buf.subarray(1, 4).toString() === 'PNG' && buf.length > 5000, 'invalid PNG');
+    return `${buf.length} bytes`;
+  });
+
+  // ------------------------------------------------------------ offline updates
+  const { zipPath } = locatePackage();
+  const official = readFileSync(zipPath);
+
+  await step('icon library admin: import the official ZIP offline, review and install', async () => {
+    await page.click('[data-act="admin"]');
+    await page.waitForSelector('#adm-zip');
+    const version = await page.locator('.admin .kv dd strong').textContent();
+    await page.setInputFiles('#adm-zip', { name: 'Icon-package_07312026.zip', mimeType: 'application/zip', buffer: official });
+    await page.waitForSelector('#rv-install', { timeout: 60000 });
+    const summary = (await page.locator('.summary').textContent())!.replace(/\s+/g, ' ').trim();
+    assert(/0 added/.test(summary) && /0 removed/.test(summary) && /0 renamed/.test(summary), summary);
+    await page.click('#rv-install');
+    await page.waitForSelector('#adm-zip');
+    const origin = await page.locator('.admin .kv dd').first().textContent();
+    assert(/imported/.test(origin!), origin!);
+    return `installed ${version}: ${summary}`;
+  });
+
+  await step('icon library admin: newer package with a removed + renamed icon keeps the diagram intact', async () => {
+    const entries = readZip(new Uint8Array(official));
+    const files: Record<string, Uint8Array> = {};
+    for (const e of entries) {
+      if (e.isDirectory || e.path.includes('__MACOSX') || e.path.endsWith('.DS_Store')) continue;
+      if (/Res_Amazon-VPC_NAT-Gateway_48/.test(e.path)) continue; // removed in the "new" release
+      const data = await e.read();
+      // Renamed in the "new" release, artwork unchanged.
+      const p = e.path.replace(/07312026/g, '12312026').replace('Arch_AWS-Lambda_', 'Arch_AWS-Lambda-Functions_');
+      files[p] = data;
+    }
+    files['Architecture-Service-Icons_12312026/Arch_Robotics/64/Arch_AWS-Future-Robot_64.svg'] = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><rect width="80" height="80" fill="#1a8"/></svg>');
+    const zip = makeZip(files);
+    await page.setInputFiles('#adm-zip', { name: 'Icon-package_12312026.zip', mimeType: 'application/zip', buffer: Buffer.from(zip) });
+    await page.waitForSelector('#rv-install', { timeout: 60000 });
+    const summary = (await page.locator('.summary').textContent())!.replace(/\s+/g, ' ').trim();
+    assert(/1 added/.test(summary) && /1 renamed/.test(summary) && /1 removed/.test(summary), summary);
+    await page.click('#rv-install');
+    await page.waitForSelector('#adm-zip');
+    await page.click('.admin [data-x]');
+    const check = await page.evaluate(() => {
+      const a = (window as any).__awsab;
+      const res = a.diagram.nodes.filter((n: any) => n.iconRef).map((n: any) => ({ ref: n.iconRef, item: a.lib.resolve(n.iconRef)?.id, legacy: a.lib.resolve(n.iconRef)?.legacy }));
+      const missing = document.querySelectorAll('#canvas [data-via="missing"]').length;
+      return { res, missing, version: a.lib.installed.manifest.package.version, robot: !!a.lib.resolve('aws/service/aws-future-robot'), robotCat: a.lib.categoryName('robotics') };
+    });
+    assert(check.version === '12312026', `version ${check.version}`);
+    assert(check.missing === 0, `${check.missing} missing icons on canvas`);
+    const nat = check.res.find((r: any) => r.ref === 'aws/resource/amazon-vpc.nat-gateway');
+    const lambda = check.res.find((r: any) => r.ref === 'aws/service/aws-lambda');
+    assert(nat?.legacy === true, 'NAT gateway not retained as legacy');
+    assert(lambda?.item === 'aws/service/aws-lambda-functions', `lambda resolved to ${lambda?.item}`);
+    assert(check.robot, 'new service from new category not available');
+    return `NAT Gateway → legacy, Lambda → redirected to ${lambda.item}, new "${check.robotCat}" category added, 0 missing`;
+  });
+
+  await step('installed library and diagram persist across reload (offline)', async () => {
+    await page.reload();
+    await page.waitForSelector('.tile');
+    const r = await page.evaluate(() => {
+      const a = (window as any).__awsab;
+      return { v: a.lib.installed.manifest.package.version, nodes: a.diagram.nodes.length, missing: document.querySelectorAll('#canvas [data-via="missing"]').length };
+    });
+    assert(r.v === '12312026' && r.nodes >= 6 && r.missing === 0, JSON.stringify(r));
+    await page.screenshot({ path: join(OUT, 'e2e-after-update.png') });
+    return JSON.stringify(r);
+  });
+
+  await step('a saved diagram opens in a clean browser profile with the bundled library', async () => {
+    const ctx2 = await browser.newContext({ viewport: { width: 1400, height: 900 }, offline: true });
+    const p2 = await ctx2.newPage();
+    await p2.goto(url);
+    await p2.waitForSelector('.tile');
+    await p2.setInputFiles('#open-file', join(OUT, 'e2e-diagram.awsarch.json'));
+    await p2.waitForFunction(() => (window as any).__awsab.diagram.nodes.length > 0);
+    const missing = await p2.evaluate(() => document.querySelectorAll('#canvas [data-via="missing"]').length);
+    const embedded = await p2.evaluate(() => document.querySelectorAll('#canvas [data-via="embedded"]').length);
+    await ctx2.close();
+    assert(missing === 0, `${missing} missing`);
+    return `0 missing; ${embedded} rendered from embedded snapshots (custom icon)`;
+  });
+
+  await step('no network requests and no page errors', async () => {
+    assert(external.length === 0, `requests: ${external.join(', ')}`);
+    assert(errors.length === 0, `errors: ${errors.join(' | ')}`);
+  });
+
+  await browser.close();
+  writeFileSync(join(OUT, 'e2e-results.json'), JSON.stringify(results, null, 2));
+  const failed = results.filter((r) => !r.pass).length;
+  console.log(`\n${results.length - failed}/${results.length} end-to-end checks passed`);
+  if (failed) process.exit(1);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

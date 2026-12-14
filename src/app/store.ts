@@ -1,0 +1,85 @@
+/**
+ * Local persistence (no server): IndexedDB for the installed icon library and
+ * custom icons, localStorage for small UI state and the autosaved diagram.
+ */
+import type { CustomIcon, InstalledLibrary } from '../icon-library/library.ts';
+
+const DB_NAME = 'aws-architecture-builder';
+const DB_VERSION = 1;
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('IndexedDB unavailable'));
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function kv<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest): Promise<T> {
+  const db = await openDb();
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction('kv', mode);
+    const req = fn(tx.objectStore('kv'));
+    tx.oncomplete = () => {
+      db.close();
+      resolve(req.result as T);
+    };
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+export const db = {
+  get: <T>(key: string) => kv<T | undefined>('readonly', (s) => s.get(key)).catch(() => undefined),
+  set: (key: string, value: unknown) => kv<void>('readwrite', (s) => s.put(value, key)),
+  del: (key: string) => kv<void>('readwrite', (s) => s.delete(key)),
+};
+
+export async function loadInstalledOverride(): Promise<InstalledLibrary | undefined> {
+  return db.get<InstalledLibrary>('installed-library');
+}
+export async function saveInstalledOverride(lib: InstalledLibrary): Promise<void> {
+  await db.set('installed-library', lib);
+}
+export async function clearInstalledOverride(): Promise<void> {
+  await db.del('installed-library');
+}
+export async function loadCustomIcons(): Promise<CustomIcon[]> {
+  return (await db.get<CustomIcon[]>('custom-icons')) ?? [];
+}
+export async function saveCustomIcons(icons: CustomIcon[]): Promise<void> {
+  await db.set('custom-icons', icons);
+}
+
+function lsGet<T>(key: string, dflt: T): T {
+  try {
+    const v = localStorage.getItem(key);
+    return v ? (JSON.parse(v) as T) : dflt;
+  } catch {
+    return dflt;
+  }
+}
+function lsSet(key: string, v: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(v));
+  } catch {
+    /* quota or privacy mode: ignore */
+  }
+}
+
+export const prefs = {
+  favourites: () => lsGet<string[]>('awsab.favourites', []),
+  setFavourites: (v: string[]) => lsSet('awsab.favourites', v),
+  recent: () => lsGet<string[]>('awsab.recent', []),
+  pushRecent: (id: string) => {
+    const r = [id, ...lsGet<string[]>('awsab.recent', []).filter((x) => x !== id)].slice(0, 40);
+    lsSet('awsab.recent', r);
+  },
+  diagram: () => lsGet<unknown>('awsab.diagram', null),
+  setDiagram: (d: unknown) => lsSet('awsab.diagram', d),
+};

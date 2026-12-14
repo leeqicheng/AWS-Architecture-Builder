@@ -1,0 +1,1076 @@
+{
+  "generatedAt": "2026-12-14T03:44:28.159Z",
+  "officialPackage": {
+    "version": "07312026",
+    "fileName": "Icon-package_07312026.zip",
+    "downloadSource": "https://d1.awsstatic.com/onedam/marketing-channels/website/public/shared/architecture-icon-release/Icon-package_07312026.5846e92413caa21490223536cc97f1269e44fa92.zip",
+    "sourcePage": "https://aws.amazon.com/architecture/icons/",
+    "downloadDate": "2026-12-14T03:16:27.195Z",
+    "sha256": "d2d166c453526471749d520e0db022c459abef759d2946cf2dd1d1c992dc6526",
+    "bytes": 13988918
+  },
+  "totals": {
+    "packageEntries": 8426,
+    "directories": 149,
+    "discoveredSourceAssets": 4035,
+    "svgFiles": 1852,
+    "pngFiles": 2183,
+    "uniqueIcons": 809,
+    "serviceIcons": 303,
+    "resourceIcons": 419,
+    "generalIcons": 48,
+    "categoryIcons": 26,
+    "architectureGroupIcons": 13,
+    "darkThemeVariantsBundled": 50,
+    "bundledIcons": 809,
+    "bundledAssetFiles": 859,
+    "searchableIcons": 809,
+    "catalogueItemsIncludingShapesAndBoundaries": 895,
+    "resourceShapes": 26,
+    "boundaryPresets": 34,
+    "genericEnterpriseSymbols": 26,
+    "categories": 28
+  },
+  "duplicates": {
+    "sizeVariants": 993,
+    "formatVariants": 1852,
+    "resolutionVariants": 331,
+    "themeVariantsBundled": 50,
+    "crossCategoryDuplicates": 0,
+    "sameNameDifferentArtwork": [
+      "aws/service/amazon-kinesis-video-streams~analytics",
+      "aws/service/amazon-kinesis-video-streams~media-services",
+      "aws/service/aws-compute-optimizer~compute",
+      "aws/service/aws-compute-optimizer~management-tools"
+    ]
+  },
+  "missingIcons": [],
+  "brokenReferences": [],
+  "excludedAssets": [
+    {
+      "reason": "macOS resource-fork metadata (__MACOSX), not an image",
+      "count": 4119
+    },
+    {
+      "reason": "macOS Finder metadata (.DS_Store), not an image",
+      "count": 123
+    }
+  ],
+  "renderFailures": [],
+  "dragFailures": [],
+  "coveragePercent": 100,
+  "coverageBasis": "unique applicable icons (size, format, resolution and theme variants of one icon count once)",
+  "anomalies": [
+    "Whitespace in official file name normalised: \"Resource-Icons_07312026/Res_Front-End-Web-Mobile/Res_Amazon-Location-Service_Map _48.png\"",
+    "Whitespace in official file name normalised: \"Resource-Icons_07312026/Res_Front-End-Web-Mobile/Res_Amazon-Location-Service_Map _48.svg\"",
+    "Whitespace in official file name normalised: \"Resource-Icons_07312026/Res_Front-End-Web-Mobile/Res_Amazon-Location-Service_Track _48.svg\"",
+    "Whitespace in official file name normalised: \"Resource-Icons_07312026/Res_Front-End-Web-Mobile/Res_Amazon-Location-Service_Track _48.png\"",
+    "\"AWS-Compute-Optimizer\" has different artwork in 2 category folders; kept as separate icons",
+    "\"Amazon-Kinesis-Video-Streams\" has different artwork in 2 category folders; kept as separate icons"
+  ],
+  "categories": {
+    "requested": [
+      {
+        "requested": "Analytics",
+        "category": "Analytics",
+        "icons": 52,
+        "note": ""
+      },
+      {
+        "requested": "Application Integration",
+        "category": "Application Integration",
+        "icons": 26,
+        "note": ""
+      },
+      {
+        "requested": "Artificial Intelligence",
+        "category": "Artificial Intelligence",
+        "icons": 52,
+        "note": ""
+      },
+      {
+        "requested": "Machine Learning",
+        "category": "Artificial Intelligence",
+        "icons": 52,
+        "note": "merged into \"Artificial Intelligence\" in the official package"
+      },
+      {
+        "requested": "Blockchain",
+        "category": "Blockchain",
+        "icons": 3,
+        "note": ""
+      },
+      {
+        "requested": "Business Applications",
+        "category": "Business Applications",
+        "icons": 17,
+        "note": ""
+      },
+      {
+        "requested": "Cloud Financial Management",
+        "category": "Cloud Financial Management",
+        "icons": 8,
+        "note": ""
+      },
+      {
+        "requested": "Compute",
+        "category": "Compute",
+        "icons": 38,
+        "note": ""
+      },
+      {
+        "requested": "Containers",
+        "category": "Containers",
+        "icons": 19,
+        "note": ""
+      },
+      {
+        "requested": "Customer Enablement",
+        "category": "Customer Enablement",
+        "icons": 9,
+        "note": ""
+      },
+      {
+        "requested": "Database",
+        "category": "Database",
+        "icons": 51,
+        "note": ""
+      },
+      {
+        "requested": "Developer Tools",
+        "category": "Developer Tools",
+        "icons": 18,
+        "note": ""
+      },
+      {
+        "requested": "End User Computing",
+        "category": "End User Computing",
+        "icons": 2,
+        "note": ""
+      },
+      {
+        "requested": "Front-End Web and Mobile",
+        "category": "Front-End Web and Mobile",
+        "icons": 10,
+        "note": ""
+      },
+      {
+        "requested": "Games",
+        "category": "Games",
+        "icons": 4,
+        "note": ""
+      },
+      {
+        "requested": "Internet of Things",
+        "category": "Internet of Things",
+        "icons": 86,
+        "note": ""
+      },
+      {
+        "requested": "Management and Governance",
+        "category": "Management and Governance",
+        "icons": 75,
+        "note": ""
+      },
+      {
+        "requested": "Media Services",
+        "category": "Media Services",
+        "icons": 23,
+        "note": ""
+      },
+      {
+        "requested": "Migration and Modernization",
+        "category": "Migration and Modernization",
+        "icons": 23,
+        "note": ""
+      },
+      {
+        "requested": "Networking and Content Delivery",
+        "category": "Networking and Content Delivery",
+        "icons": 66,
+        "note": ""
+      },
+      {
+        "requested": "Quantum Technologies",
+        "category": "Quantum Technologies",
+        "icons": 15,
+        "note": ""
+      },
+      {
+        "requested": "Robotics",
+        "category": null,
+        "icons": 0,
+        "note": "not present in the official package release"
+      },
+      {
+        "requested": "Satellite",
+        "category": "Satellite",
+        "icons": 2,
+        "note": ""
+      },
+      {
+        "requested": "Security, Identity and Compliance",
+        "category": "Security, Identity and Compliance",
+        "icons": 57,
+        "note": ""
+      },
+      {
+        "requested": "Storage",
+        "category": "Storage",
+        "icons": 89,
+        "note": ""
+      },
+      {
+        "requested": "General Resources",
+        "category": "General Resources",
+        "icons": 48,
+        "note": ""
+      },
+      {
+        "requested": "Architecture Groups",
+        "category": "Architecture Groups",
+        "icons": 13,
+        "note": ""
+      }
+    ],
+    "additionalInPackage": [
+      "Customer Experience",
+      "Multicloud and Hybrid",
+      "Serverless"
+    ]
+  },
+  "mandatoryComponents": [
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "VPC Lattice",
+      "representation": "official",
+      "item": "aws/service/amazon-vpc-lattice",
+      "name": "Amazon VPC Lattice"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Service Network",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-service-network",
+      "name": "Amazon VPC Lattice Service Network"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Service",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-service",
+      "name": "Amazon VPC Lattice Service"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Service Network Association",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-service-network-association",
+      "name": "Amazon VPC Lattice Service Network Association"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Service Network VPC Association",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-service-network-vpc-association",
+      "name": "Amazon VPC Lattice Service Network VPC Association"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Service Network VPC Endpoint",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-service-network-vpc-endpoint",
+      "name": "Amazon VPC Lattice Service Network VPC Endpoint"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Resource Gateway",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-resource-gateway",
+      "name": "Amazon VPC Lattice Resource Gateway"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Resource Configuration",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-resource-configuration",
+      "name": "Amazon VPC Lattice Resource Configuration"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Resource Endpoint",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-resource-endpoint",
+      "name": "Amazon VPC Lattice Resource Endpoint"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Target Group",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-target-group",
+      "name": "Amazon VPC Lattice Target Group"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Listener",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-listener",
+      "name": "Amazon VPC Lattice Listener"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Listener Rule",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-listener-rule",
+      "name": "Amazon VPC Lattice Listener Rule"
+    },
+    {
+      "family": "Amazon VPC Lattice",
+      "component": "Authentication Policy",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-authentication-policy",
+      "name": "Amazon VPC Lattice Authentication Policy"
+    },
+    {
+      "family": "AWS PrivateLink",
+      "component": "Interface VPC Endpoint",
+      "representation": "shared",
+      "item": "aws/resource/amazon-vpc.endpoints",
+      "name": "Amazon VPC Endpoints"
+    },
+    {
+      "family": "AWS PrivateLink",
+      "component": "Gateway VPC Endpoint",
+      "representation": "shared",
+      "item": "aws/resource/amazon-vpc.endpoints",
+      "name": "Amazon VPC Endpoints"
+    },
+    {
+      "family": "AWS PrivateLink",
+      "component": "Gateway Load Balancer Endpoint",
+      "representation": "shared",
+      "item": "aws/resource/amazon-vpc.endpoints",
+      "name": "Amazon VPC Endpoints"
+    },
+    {
+      "family": "AWS PrivateLink",
+      "component": "Resource VPC Endpoint",
+      "representation": "shared",
+      "item": "aws/resource/amazon-vpc.endpoints",
+      "name": "Amazon VPC Endpoints"
+    },
+    {
+      "family": "AWS PrivateLink",
+      "component": "Service Network VPC Endpoint",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-lattice-service-network-vpc-endpoint",
+      "name": "Amazon VPC Lattice Service Network VPC Endpoint"
+    },
+    {
+      "family": "AWS PrivateLink",
+      "component": "Endpoint Service",
+      "representation": "shared",
+      "item": "aws/service/aws-privatelink",
+      "name": "AWS PrivateLink"
+    },
+    {
+      "family": "AWS PrivateLink",
+      "component": "Service Provider",
+      "representation": "shape",
+      "item": "shape/aws-privatelink-service-provider",
+      "name": "AWS PrivateLink Service Provider"
+    },
+    {
+      "family": "AWS PrivateLink",
+      "component": "Service Consumer",
+      "representation": "shape",
+      "item": "shape/aws-privatelink-service-consumer",
+      "name": "AWS PrivateLink Service Consumer"
+    },
+    {
+      "family": "AWS Transit Gateway",
+      "component": "Transit Gateway",
+      "representation": "official",
+      "item": "aws/service/aws-transit-gateway",
+      "name": "AWS Transit Gateway"
+    },
+    {
+      "family": "AWS Transit Gateway",
+      "component": "VPC Attachment",
+      "representation": "shared",
+      "item": "aws/resource/aws-transit-gateway.attachment",
+      "name": "AWS Transit Gateway Attachment"
+    },
+    {
+      "family": "AWS Transit Gateway",
+      "component": "VPN Attachment",
+      "representation": "shared",
+      "item": "aws/resource/aws-transit-gateway.attachment",
+      "name": "AWS Transit Gateway Attachment"
+    },
+    {
+      "family": "AWS Transit Gateway",
+      "component": "Direct Connect Gateway Attachment",
+      "representation": "shared",
+      "item": "aws/resource/aws-transit-gateway.attachment",
+      "name": "AWS Transit Gateway Attachment"
+    },
+    {
+      "family": "AWS Transit Gateway",
+      "component": "Peering Attachment",
+      "representation": "shared",
+      "item": "aws/resource/aws-transit-gateway.attachment",
+      "name": "AWS Transit Gateway Attachment"
+    },
+    {
+      "family": "AWS Transit Gateway",
+      "component": "Transit Gateway Route Table",
+      "representation": "shape",
+      "item": "shape/aws-transit-gateway-transit-gateway-route-table",
+      "name": "AWS Transit Gateway Transit Gateway Route Table"
+    },
+    {
+      "family": "AWS Transit Gateway",
+      "component": "Transit Gateway Connect",
+      "representation": "shape",
+      "item": "shape/aws-transit-gateway-transit-gateway-connect",
+      "name": "AWS Transit Gateway Transit Gateway Connect"
+    },
+    {
+      "family": "AWS Cloud WAN",
+      "component": "Cloud WAN",
+      "representation": "official",
+      "item": "aws/service/aws-cloud-wan",
+      "name": "AWS Cloud WAN"
+    },
+    {
+      "family": "AWS Cloud WAN",
+      "component": "Core Network",
+      "representation": "shape",
+      "item": "shape/aws-cloud-wan-core-network",
+      "name": "AWS Cloud WAN Core Network"
+    },
+    {
+      "family": "AWS Cloud WAN",
+      "component": "Core Network Edge",
+      "representation": "official",
+      "item": "aws/resource/aws-cloud-wan.core-network-edge",
+      "name": "AWS Cloud WAN Core Network Edge"
+    },
+    {
+      "family": "AWS Cloud WAN",
+      "component": "Network Segment",
+      "representation": "official",
+      "item": "aws/resource/aws-cloud-wan.segment-network",
+      "name": "AWS Cloud WAN Segment Network"
+    },
+    {
+      "family": "AWS Cloud WAN",
+      "component": "Network Attachment",
+      "representation": "shape",
+      "item": "shape/aws-cloud-wan-network-attachment",
+      "name": "AWS Cloud WAN Network Attachment"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "VPC",
+      "representation": "official",
+      "item": "aws/service/amazon-virtual-private-cloud",
+      "name": "Amazon Virtual Private Cloud"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "VPC Peering",
+      "representation": "official",
+      "item": "aws/resource/amazon-vpc.peering-connection",
+      "name": "Amazon VPC Peering Connection"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "Public Subnet",
+      "representation": "official",
+      "item": "aws/group/public-subnet",
+      "name": "Public subnet"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "Private Subnet",
+      "representation": "official",
+      "item": "aws/group/private-subnet",
+      "name": "Private subnet"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "Isolated Subnet",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-isolated-subnet",
+      "name": "Amazon VPC Isolated Subnet"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "Internet Gateway",
+      "representation": "official",
+      "item": "aws/resource/amazon-vpc.internet-gateway",
+      "name": "Amazon VPC Internet Gateway"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "Egress-Only Internet Gateway",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-egress-only-internet-gateway",
+      "name": "Amazon VPC Egress-Only Internet Gateway"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "NAT Gateway",
+      "representation": "official",
+      "item": "aws/resource/amazon-vpc.nat-gateway",
+      "name": "Amazon VPC NAT Gateway"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "Private NAT Gateway",
+      "representation": "shared",
+      "item": "aws/resource/amazon-vpc.nat-gateway",
+      "name": "Amazon VPC NAT Gateway"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "Route Table",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-route-table",
+      "name": "Amazon VPC Route Table"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "Network ACL",
+      "representation": "official",
+      "item": "aws/resource/amazon-vpc.network-access-control-list",
+      "name": "Amazon VPC Network Access Control List"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "Security Group",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-security-group",
+      "name": "Amazon VPC Security Group"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "Elastic Network Interface",
+      "representation": "official",
+      "item": "aws/resource/amazon-vpc.elastic-network-interface",
+      "name": "Amazon VPC Elastic Network Interface"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "Elastic IP",
+      "representation": "official",
+      "item": "aws/resource/amazon-ec2.elastic-ip-address",
+      "name": "Amazon EC2 Elastic IP Address"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "Traffic Mirroring",
+      "representation": "official",
+      "item": "aws/resource/amazon-vpc.traffic-mirroring",
+      "name": "Amazon VPC Traffic Mirroring"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "VPC Flow Logs",
+      "representation": "official",
+      "item": "aws/resource/amazon-vpc.flow-logs",
+      "name": "Amazon VPC Flow Logs"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "VPC IP Address Manager",
+      "representation": "shape",
+      "item": "shape/amazon-vpc-vpc-ip-address-manager",
+      "name": "Amazon VPC VPC IP Address Manager"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "Reachability Analyzer",
+      "representation": "official",
+      "item": "aws/resource/amazon-vpc.reachability-analyzer",
+      "name": "Amazon VPC Reachability Analyzer"
+    },
+    {
+      "family": "Amazon VPC",
+      "component": "Network Access Analyzer",
+      "representation": "official",
+      "item": "aws/resource/amazon-vpc.network-access-analyzer",
+      "name": "Amazon VPC Network Access Analyzer"
+    },
+    {
+      "family": "Amazon Route 53",
+      "component": "Route 53",
+      "representation": "official",
+      "item": "aws/service/amazon-route-53",
+      "name": "Amazon Route 53"
+    },
+    {
+      "family": "Amazon Route 53",
+      "component": "Public Hosted Zone",
+      "representation": "shared",
+      "item": "aws/resource/amazon-route-53-hosted-zone",
+      "name": "Amazon Route 53 Hosted Zone"
+    },
+    {
+      "family": "Amazon Route 53",
+      "component": "Private Hosted Zone",
+      "representation": "shared",
+      "item": "aws/resource/amazon-route-53-hosted-zone",
+      "name": "Amazon Route 53 Hosted Zone"
+    },
+    {
+      "family": "Amazon Route 53",
+      "component": "Route 53 Resolver",
+      "representation": "official",
+      "item": "aws/resource/amazon-route-53.resolver",
+      "name": "Amazon Route 53 Resolver"
+    },
+    {
+      "family": "Amazon Route 53",
+      "component": "Inbound Resolver Endpoint",
+      "representation": "shared",
+      "item": "aws/resource/amazon-route-53.resolver",
+      "name": "Amazon Route 53 Resolver"
+    },
+    {
+      "family": "Amazon Route 53",
+      "component": "Outbound Resolver Endpoint",
+      "representation": "shared",
+      "item": "aws/resource/amazon-route-53.resolver",
+      "name": "Amazon Route 53 Resolver"
+    },
+    {
+      "family": "Amazon Route 53",
+      "component": "Resolver Rule",
+      "representation": "shape",
+      "item": "shape/amazon-route-53-resolver-rule",
+      "name": "Amazon Route 53 Resolver Rule"
+    },
+    {
+      "family": "Amazon Route 53",
+      "component": "DNS Firewall",
+      "representation": "official",
+      "item": "aws/resource/amazon-route-53.resolver-dns-firewall",
+      "name": "Amazon Route 53 Resolver DNS Firewall"
+    },
+    {
+      "family": "AWS Network Security",
+      "component": "AWS Network Firewall",
+      "representation": "official",
+      "item": "aws/service/aws-network-firewall",
+      "name": "AWS Network Firewall"
+    },
+    {
+      "family": "AWS Network Security",
+      "component": "Firewall Endpoint",
+      "representation": "official",
+      "item": "aws/resource/aws-network-firewall.endpoints",
+      "name": "AWS Network Firewall Endpoints"
+    },
+    {
+      "family": "AWS Network Security",
+      "component": "Firewall Policy",
+      "representation": "shape",
+      "item": "shape/aws-network-firewall-firewall-policy",
+      "name": "AWS Network Firewall Firewall Policy"
+    },
+    {
+      "family": "AWS Network Security",
+      "component": "AWS WAF",
+      "representation": "official",
+      "item": "aws/service/aws-waf",
+      "name": "AWS WAF"
+    },
+    {
+      "family": "AWS Network Security",
+      "component": "AWS Shield",
+      "representation": "official",
+      "item": "aws/service/aws-shield",
+      "name": "AWS Shield"
+    },
+    {
+      "family": "AWS Network Security",
+      "component": "AWS Firewall Manager",
+      "representation": "official",
+      "item": "aws/service/aws-firewall-manager",
+      "name": "AWS Firewall Manager"
+    },
+    {
+      "family": "AWS Network Security",
+      "component": "AWS Verified Access",
+      "representation": "official",
+      "item": "aws/service/aws-verified-access",
+      "name": "AWS Verified Access"
+    },
+    {
+      "family": "AWS Network Security",
+      "component": "Amazon GuardDuty",
+      "representation": "official",
+      "item": "aws/service/amazon-guardduty",
+      "name": "Amazon GuardDuty"
+    },
+    {
+      "family": "AWS Network Security",
+      "component": "Amazon Inspector",
+      "representation": "official",
+      "item": "aws/service/amazon-inspector",
+      "name": "Amazon Inspector"
+    },
+    {
+      "family": "AWS Network Security",
+      "component": "AWS Security Hub",
+      "representation": "official",
+      "item": "aws/service/aws-security-hub",
+      "name": "AWS Security Hub"
+    },
+    {
+      "family": "AWS Network Security",
+      "component": "Amazon Detective",
+      "representation": "official",
+      "item": "aws/service/amazon-detective",
+      "name": "Amazon Detective"
+    },
+    {
+      "family": "AWS Network Security",
+      "component": "Amazon Macie",
+      "representation": "official",
+      "item": "aws/service/amazon-macie",
+      "name": "Amazon Macie"
+    },
+    {
+      "family": "Load Balancing and Hybrid Connectivity",
+      "component": "Application Load Balancer",
+      "representation": "official",
+      "item": "aws/resource/elastic-load-balancing.application-load-balancer",
+      "name": "Elastic Load Balancing Application Load Balancer"
+    },
+    {
+      "family": "Load Balancing and Hybrid Connectivity",
+      "component": "Network Load Balancer",
+      "representation": "official",
+      "item": "aws/resource/elastic-load-balancing.network-load-balancer",
+      "name": "Elastic Load Balancing Network Load Balancer"
+    },
+    {
+      "family": "Load Balancing and Hybrid Connectivity",
+      "component": "Gateway Load Balancer",
+      "representation": "official",
+      "item": "aws/resource/elastic-load-balancing.gateway-load-balancer",
+      "name": "Elastic Load Balancing Gateway Load Balancer"
+    },
+    {
+      "family": "Load Balancing and Hybrid Connectivity",
+      "component": "Classic Load Balancer",
+      "representation": "official",
+      "item": "aws/resource/elastic-load-balancing.classic-load-balancer",
+      "name": "Elastic Load Balancing Classic Load Balancer"
+    },
+    {
+      "family": "Load Balancing and Hybrid Connectivity",
+      "component": "Target Group",
+      "representation": "shape",
+      "item": "shape/elastic-load-balancing-target-group",
+      "name": "Elastic Load Balancing Target Group"
+    },
+    {
+      "family": "Load Balancing and Hybrid Connectivity",
+      "component": "AWS Direct Connect",
+      "representation": "official",
+      "item": "aws/service/aws-direct-connect",
+      "name": "AWS Direct Connect"
+    },
+    {
+      "family": "Load Balancing and Hybrid Connectivity",
+      "component": "Direct Connect Gateway",
+      "representation": "official",
+      "item": "aws/resource/aws-direct-connect.gateway",
+      "name": "AWS Direct Connect Gateway"
+    },
+    {
+      "family": "Load Balancing and Hybrid Connectivity",
+      "component": "Virtual Private Gateway",
+      "representation": "official",
+      "item": "aws/resource/amazon-vpc.vpn-gateway",
+      "name": "Amazon VPC VPN Gateway"
+    },
+    {
+      "family": "Load Balancing and Hybrid Connectivity",
+      "component": "Customer Gateway",
+      "representation": "official",
+      "item": "aws/resource/amazon-vpc.customer-gateway",
+      "name": "Amazon VPC Customer Gateway"
+    },
+    {
+      "family": "Load Balancing and Hybrid Connectivity",
+      "component": "Site-to-Site VPN",
+      "representation": "official",
+      "item": "aws/service/aws-site-to-site-vpn",
+      "name": "AWS Site to Site VPN"
+    },
+    {
+      "family": "Load Balancing and Hybrid Connectivity",
+      "component": "Client VPN",
+      "representation": "official",
+      "item": "aws/service/aws-client-vpn",
+      "name": "AWS Client VPN"
+    },
+    {
+      "family": "Load Balancing and Hybrid Connectivity",
+      "component": "AWS Global Accelerator",
+      "representation": "official",
+      "item": "aws/service/aws-global-accelerator",
+      "name": "AWS Global Accelerator"
+    },
+    {
+      "family": "Load Balancing and Hybrid Connectivity",
+      "component": "Amazon CloudFront",
+      "representation": "official",
+      "item": "aws/service/amazon-cloudfront",
+      "name": "Amazon CloudFront"
+    }
+  ],
+  "browser": {
+    "url": "file:///home/user/AWS-Architecture-Builder/dist/AWS-Architecture-Builder.html",
+    "networkRequests": [],
+    "consoleErrors": [],
+    "catalogue": [
+      {
+        "tab": "all",
+        "tiles": 809
+      },
+      {
+        "tab": "services",
+        "tiles": 303
+      },
+      {
+        "tab": "resources",
+        "tiles": 493
+      },
+      {
+        "tab": "groups",
+        "tiles": 34
+      },
+      {
+        "tab": "networking",
+        "tiles": 100
+      },
+      {
+        "tab": "security",
+        "tiles": 63
+      },
+      {
+        "tab": "enterprise",
+        "tiles": 54
+      },
+      {
+        "tab": "custom",
+        "tiles": 0
+      }
+    ],
+    "dragged": {
+      "attempted": 895,
+      "succeeded": 895,
+      "failed": []
+    },
+    "render": {
+      "checked": 884,
+      "failed": []
+    },
+    "exportSvg": {
+      "bytes": 4046045,
+      "images": 884,
+      "externalRefs": [],
+      "parseOk": true,
+      "renders": true
+    },
+    "exportJson": {
+      "bytes": 3159167,
+      "embeddedIcons": 911,
+      "reloadOk": true,
+      "missingAfterReload": 0
+    },
+    "exportHtml": {
+      "bytes": 4046423,
+      "externalRefs": []
+    },
+    "durationMs": 8802
+  },
+  "checks": [
+    {
+      "id": "package.checksum",
+      "description": "Vendored package matches the recorded download checksum",
+      "pass": true,
+      "detail": "sha256 d2d166c453526471749d520e0db022c459abef759d2946cf2dd1d1c992dc6526"
+    },
+    {
+      "id": "package.manifest-match",
+      "description": "Manifest was generated from this exact package",
+      "pass": true,
+      "detail": "manifest d2d166c453526471749d520e0db022c459abef759d2946cf2dd1d1c992dc6526"
+    },
+    {
+      "id": "stage1.all-entries-accounted",
+      "description": "Every entry of the official package has exactly one recorded disposition",
+      "pass": true,
+      "detail": "8426 package entries, 8426 inventory records, 0 unaccounted, 0 stale"
+    },
+    {
+      "id": "stage1.source-hashes",
+      "description": "Every extracted icon file matches the package byte-for-byte",
+      "pass": true,
+      "detail": "4035 image files hashed, 0 mismatches"
+    },
+    {
+      "id": "stage1.exclusions-explained",
+      "description": "Every excluded file has a reason and none are unrecognised file types",
+      "pass": true,
+      "detail": "4242 excluded"
+    },
+    {
+      "id": "stage2.every-file-mapped",
+      "description": "Every source image maps to an icon in the manifest",
+      "pass": true,
+      "detail": "4035 image files -> 809 unique icons; 0 orphan files"
+    },
+    {
+      "id": "stage2.every-icon-sourced",
+      "description": "Every manifest icon has exactly one primary source asset",
+      "pass": true,
+      "detail": "0 without source, 0 without exactly one primary"
+    },
+    {
+      "id": "stage2.unique-count",
+      "description": "Unique icon count agrees with an independent file-name derivation",
+      "pass": true,
+      "detail": "independent: 807 names + 2 distinct-artwork splits = 809; manifest: 809"
+    },
+    {
+      "id": "stage3.all-bundled",
+      "description": "Every unique icon is in the application bundle",
+      "pass": true,
+      "detail": "809 bundled of 809"
+    },
+    {
+      "id": "stage3.no-broken-refs",
+      "description": "Zero broken icon references (manifest -> asset file -> bundle payload)",
+      "pass": true,
+      "detail": "859 assets, 0 broken"
+    },
+    {
+      "id": "stage3.asset-integrity",
+      "description": "Bundled assets match the manifest hashes",
+      "pass": true,
+      "detail": "0 mismatches"
+    },
+    {
+      "id": "stage3.original-artwork",
+      "description": "Bundled assets are byte-identical to the official source files (original colours and proportions)",
+      "pass": true,
+      "detail": "0 modified"
+    },
+    {
+      "id": "stage3.standalone",
+      "description": "Standalone offline HTML embeds the complete icon library",
+      "pass": true,
+      "detail": "3.4 MiB"
+    },
+    {
+      "id": "stage4.catalogue-complete",
+      "description": "100% of bundled unique icons are listed in the catalogue (All AWS Icons)",
+      "pass": true,
+      "detail": "809 listed; 0 missing"
+    },
+    {
+      "id": "stage4.searchable",
+      "description": "Every icon is found by searching its name",
+      "pass": true,
+      "detail": "809/809 found"
+    },
+    {
+      "id": "stage4.categories",
+      "description": "Every icon category is searchable",
+      "pass": true,
+      "detail": "28 categories; unsearchable: none"
+    },
+    {
+      "id": "stage4.example-searches",
+      "description": "All example searches from the specification return the expected item",
+      "pass": true,
+      "detail": "19/19; failures: none"
+    },
+    {
+      "id": "stage4.mandatory-components",
+      "description": "All mandatory networking/security components are available",
+      "pass": true,
+      "detail": "85/85; failures: none"
+    },
+    {
+      "id": "stage4.boundaries",
+      "description": "All required architecture group boundaries are available",
+      "pass": true,
+      "detail": "34 boundary presets; missing: none"
+    },
+    {
+      "id": "stage4.lattice",
+      "description": "Amazon VPC Lattice is available as an official icon",
+      "pass": true,
+      "detail": "aws/service/amazon-vpc-lattice"
+    },
+    {
+      "id": "stage5.drag",
+      "description": "Every catalogue entry can be dragged onto the canvas",
+      "pass": true,
+      "detail": "895/895 dragged (895 catalogue items)"
+    },
+    {
+      "id": "stage5.render",
+      "description": "Zero failed icon rendering tests",
+      "pass": true,
+      "detail": "884 canvas images decoded and painted; 0 failed"
+    },
+    {
+      "id": "stage5.official-rendered",
+      "description": "Every official icon rendered on the canvas",
+      "pass": true,
+      "detail": "809/809"
+    },
+    {
+      "id": "stage5.export-svg",
+      "description": "Exported SVG is self-contained, valid and renders",
+      "pass": true,
+      "detail": "3.9 MiB, 884 embedded images, 0 external refs"
+    },
+    {
+      "id": "stage5.export-json",
+      "description": "Exported diagram reloads with every icon embedded (no library needed)",
+      "pass": true,
+      "detail": "911 embedded icon snapshots; 0 unresolved after reload"
+    },
+    {
+      "id": "stage5.export-html",
+      "description": "Exported HTML has no external references",
+      "pass": true,
+      "detail": "0 external refs"
+    },
+    {
+      "id": "stage5.offline",
+      "description": "No network requests while running (offline mode)",
+      "pass": true,
+      "detail": "0 requests"
+    },
+    {
+      "id": "stage5.console",
+      "description": "No console errors",
+      "pass": true,
+      "detail": "none"
+    }
+  ],
+  "pass": true
+}

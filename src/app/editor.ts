@@ -1,0 +1,275 @@
+/** Interactive SVG canvas: pan/zoom, drag & drop, move, resize, nesting, connections. */
+import type { App } from './app.ts';
+import { ARROW_DEFS, esc, renderEdges, renderNodes } from './render.ts';
+import { byId, descendants, moveNodes, reparentAll, resizeNode, newId, type DiagramNode } from './model.ts';
+
+type Drag =
+  | { mode: 'move'; ids: string[]; lastX: number; lastY: number; moved: boolean }
+  | { mode: 'resize'; id: string; corner: string; start: { x: number; y: number; w: number; h: number }; sx: number; sy: number }
+  | { mode: 'pan'; sx: number; sy: number; vx: number; vy: number; moved: boolean }
+  | { mode: 'connect'; from: string; x: number; y: number };
+
+export const DRAG_MIME = 'application/x-awsab-item';
+const GRID = 10;
+
+export class Editor {
+  readonly svg: SVGSVGElement;
+  private viewport!: SVGGElement;
+  private layerGroups!: SVGGElement;
+  private layerEdges!: SVGGElement;
+  private layerIcons!: SVGGElement;
+  private layerOverlay!: SVGGElement;
+  view = { x: 40, y: 40, zoom: 1 };
+  private drag: Drag | null = null;
+  private raf = 0;
+  readonly app: App;
+
+  constructor(app: App, host: HTMLElement) {
+    this.app = app;
+    host.innerHTML =
+      `<svg id="canvas" class="canvas" tabindex="0" aria-label="Architecture canvas" xmlns="http://www.w3.org/2000/svg">` +
+      `${ARROW_DEFS}<defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#E9EBED" stroke-width="1"/></pattern></defs>` +
+      `<rect class="bg" width="100%" height="100%" fill="url(#grid)"/>` +
+      `<g id="viewport"><g id="layer-groups"></g><g id="layer-edges"></g><g id="layer-icons"></g><g id="layer-overlay"></g></g></svg>`;
+    this.svg = host.querySelector('svg')!;
+    this.viewport = this.svg.querySelector('#viewport')!;
+    this.layerGroups = this.svg.querySelector('#layer-groups')!;
+    this.layerEdges = this.svg.querySelector('#layer-edges')!;
+    this.layerIcons = this.svg.querySelector('#layer-icons')!;
+    this.layerOverlay = this.svg.querySelector('#layer-overlay')!;
+    this.bind();
+  }
+
+  /** Screen (client) -> world coordinates. */
+  toWorld(clientX: number, clientY: number): { x: number; y: number } {
+    const r = this.svg.getBoundingClientRect();
+    return { x: (clientX - r.left - this.view.x) / this.view.zoom, y: (clientY - r.top - this.view.y) / this.view.zoom };
+  }
+
+  render(): void {
+    const { lib, diagram } = this.app;
+    this.viewport.setAttribute('transform', `translate(${this.view.x} ${this.view.y}) scale(${this.view.zoom})`);
+    this.layerGroups.innerHTML = renderNodes(lib, diagram, 'group');
+    this.layerEdges.innerHTML = renderEdges(diagram, this.app.selection);
+    this.layerIcons.innerHTML = renderNodes(lib, diagram, 'icon');
+    this.renderOverlay();
+  }
+
+  scheduleRender(): void {
+    if (this.raf) return;
+    this.raf = requestAnimationFrame(() => {
+      this.raf = 0;
+      this.render();
+    });
+  }
+
+  private renderOverlay(extra = ''): void {
+    const { diagram, selection } = this.app;
+    let s = '';
+    const nodes = [...selection].map((id) => byId(diagram, id)).filter((n): n is DiagramNode => !!n);
+    for (const n of nodes) {
+      s += `<rect class="sel" x="${n.x - 3}" y="${n.y - 3}" width="${n.w + 6}" height="${n.h + 6}"/>`;
+    }
+    if (nodes.length === 1 && !nodes[0].locked) {
+      const n = nodes[0];
+      const hs = 8 / this.view.zoom;
+      const corners: Array<[string, number, number]> = [
+        ['nw', n.x, n.y],
+        ['ne', n.x + n.w, n.y],
+        ['sw', n.x, n.y + n.h],
+        ['se', n.x + n.w, n.y + n.h],
+      ];
+      for (const [c, x, y] of corners) s += `<rect class="handle h-${c}" data-handle="${c}" x="${x - hs / 2}" y="${y - hs / 2}" width="${hs}" height="${hs}"/>`;
+      const r = 7 / this.view.zoom;
+      s += `<circle class="connector" data-handle="connect" cx="${n.x + n.w + 14 / this.view.zoom}" cy="${n.y + n.h / 2}" r="${r}"><title>Drag to another node to connect</title></circle>`;
+    }
+    this.layerOverlay.innerHTML = s + extra;
+  }
+
+  fit(): void {
+    const { diagram } = this.app;
+    const r = this.svg.getBoundingClientRect();
+    if (!diagram.nodes.length || !r.width) {
+      this.view = { x: 40, y: 40, zoom: 1 };
+    } else {
+      let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+      for (const n of diagram.nodes) {
+        x1 = Math.min(x1, n.x);
+        y1 = Math.min(y1, n.y);
+        x2 = Math.max(x2, n.x + n.w);
+        y2 = Math.max(y2, n.y + n.h + 40);
+      }
+      const zoom = Math.max(0.1, Math.min(2, Math.min((r.width - 80) / (x2 - x1), (r.height - 80) / (y2 - y1))));
+      this.view = { zoom, x: (r.width - (x2 - x1) * zoom) / 2 - x1 * zoom, y: (r.height - (y2 - y1) * zoom) / 2 - y1 * zoom };
+    }
+    this.render();
+    this.app.updateStatus();
+  }
+
+  zoomBy(factor: number, cx?: number, cy?: number): void {
+    const r = this.svg.getBoundingClientRect();
+    const px = cx ?? r.left + r.width / 2;
+    const py = cy ?? r.top + r.height / 2;
+    const w = this.toWorld(px, py);
+    const zoom = Math.max(0.1, Math.min(4, this.view.zoom * factor));
+    this.view.zoom = zoom;
+    this.view.x = px - r.left - w.x * zoom;
+    this.view.y = py - r.top - w.y * zoom;
+    this.render();
+    this.app.updateStatus();
+  }
+
+  private bind(): void {
+    const svg = this.svg;
+    svg.addEventListener('pointerdown', (e) => this.onDown(e));
+    svg.addEventListener('pointermove', (e) => this.onMove(e));
+    svg.addEventListener('pointerup', (e) => this.onUp(e));
+    svg.addEventListener('pointercancel', (e) => this.onUp(e));
+    svg.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey || !e.shiftKey) this.zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX, e.clientY);
+      else {
+        this.view.x -= e.deltaX || e.deltaY;
+        this.render();
+      }
+    }, { passive: false });
+    svg.addEventListener('dblclick', (e) => {
+      const id = (e.target as Element).closest('[data-id]')?.getAttribute('data-id');
+      if (id) this.app.focusLabel();
+    });
+    svg.addEventListener('dragover', (e) => {
+      if (e.dataTransfer?.types.includes(DRAG_MIME)) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+      }
+    });
+    svg.addEventListener('drop', (e) => {
+      const id = e.dataTransfer?.getData(DRAG_MIME);
+      if (!id) return;
+      e.preventDefault();
+      const p = this.toWorld(e.clientX, e.clientY);
+      this.app.addItem(id, p.x, p.y);
+      svg.focus();
+    });
+  }
+
+  private onDown(e: PointerEvent): void {
+    if (e.button !== 0) return;
+    const t = e.target as Element;
+    const app = this.app;
+    const handle = t.closest('[data-handle]')?.getAttribute('data-handle');
+    const p = this.toWorld(e.clientX, e.clientY);
+    this.svg.setPointerCapture(e.pointerId);
+    if (handle && app.selection.size === 1) {
+      const id = [...app.selection][0];
+      const n = byId(app.diagram, id)!;
+      if (handle === 'connect') this.drag = { mode: 'connect', from: id, x: p.x, y: p.y };
+      else this.drag = { mode: 'resize', id, corner: handle, start: { x: n.x, y: n.y, w: n.w, h: n.h }, sx: p.x, sy: p.y };
+      return;
+    }
+    const nodeId = t.closest('[data-id]')?.getAttribute('data-id');
+    const edgeId = t.closest('[data-edge]')?.getAttribute('data-edge');
+    if (nodeId) {
+      if (e.shiftKey || e.metaKey || e.ctrlKey) {
+        if (app.selection.has(nodeId)) app.selection.delete(nodeId);
+        else app.selection.add(nodeId);
+      } else if (!app.selection.has(nodeId)) {
+        app.selection = new Set([nodeId]);
+      }
+      app.selectionChanged();
+      const ids = [...app.selection].filter((id) => byId(app.diagram, id));
+      // Do not move a node twice when its ancestor is also selected.
+      const top = ids.filter((id) => !ids.some((o) => o !== id && descendants(app.diagram, o).some((d) => d.id === id)));
+      this.drag = { mode: 'move', ids: top, lastX: p.x, lastY: p.y, moved: false };
+    } else if (edgeId) {
+      app.selection = new Set([edgeId]);
+      app.selectionChanged();
+      this.drag = null;
+    } else {
+      this.drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, vx: this.view.x, vy: this.view.y, moved: false };
+    }
+  }
+
+  private onMove(e: PointerEvent): void {
+    const d = this.drag;
+    if (!d) return;
+    const app = this.app;
+    const p = this.toWorld(e.clientX, e.clientY);
+    if (d.mode === 'pan') {
+      this.view.x = d.vx + (e.clientX - d.sx);
+      this.view.y = d.vy + (e.clientY - d.sy);
+      d.moved = d.moved || Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) > 3;
+      this.viewport.setAttribute('transform', `translate(${this.view.x} ${this.view.y}) scale(${this.view.zoom})`);
+    } else if (d.mode === 'move') {
+      const snap = (v: number) => (e.altKey ? v : Math.round(v / GRID) * GRID);
+      const dx = snap(p.x - d.lastX);
+      const dy = snap(p.y - d.lastY);
+      if (!dx && !dy) return;
+      moveNodes(app.diagram, d.ids, dx, dy);
+      d.lastX += dx;
+      d.lastY += dy;
+      d.moved = true;
+      this.scheduleRender();
+    } else if (d.mode === 'resize') {
+      const dx = Math.round((p.x - d.sx) / GRID) * GRID;
+      const dy = Math.round((p.y - d.sy) / GRID) * GRID;
+      const s = d.start;
+      let { x, y, w, h } = s;
+      if (d.corner.includes('e')) w = s.w + dx;
+      if (d.corner.includes('s')) h = s.h + dy;
+      if (d.corner.includes('w')) {
+        w = s.w - dx;
+        x = s.x + dx;
+      }
+      if (d.corner.includes('n')) {
+        h = s.h - dy;
+        y = s.y + dy;
+      }
+      const n = byId(app.diagram, d.id)!;
+      resizeNode(app.diagram, d.id, { x, y, w, h }, n.type === 'icon' && !e.shiftKey);
+      this.scheduleRender();
+    } else if (d.mode === 'connect') {
+      d.x = p.x;
+      d.y = p.y;
+      const from = byId(app.diagram, d.from)!;
+      this.renderOverlay(`<line class="rubber" x1="${from.x + from.w / 2}" y1="${from.y + from.h / 2}" x2="${p.x}" y2="${p.y}"/>`);
+    }
+  }
+
+  private onUp(e: PointerEvent): void {
+    const d = this.drag;
+    this.drag = null;
+    if (this.svg.hasPointerCapture(e.pointerId)) this.svg.releasePointerCapture(e.pointerId);
+    if (!d) return;
+    const app = this.app;
+    if (d.mode === 'pan') {
+      if (!d.moved && app.selection.size) {
+        app.selection.clear();
+        app.selectionChanged();
+      }
+      this.render();
+    } else if (d.mode === 'move') {
+      if (d.moved) {
+        reparentAll(app.diagram);
+        app.commit();
+      }
+    } else if (d.mode === 'resize') {
+      reparentAll(app.diagram);
+      app.commit();
+    } else if (d.mode === 'connect') {
+      const target = (document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest('[data-id]')?.getAttribute('data-id');
+      if (target && target !== d.from) {
+        app.diagram.edges.push({ id: newId('e'), from: d.from, to: target });
+        app.commit();
+      } else this.render();
+    }
+  }
+
+  /** Visible world centre, used for click-to-add. */
+  centre(): { x: number; y: number } {
+    const r = this.svg.getBoundingClientRect();
+    return this.toWorld(r.left + r.width / 2, r.top + r.height / 2);
+  }
+
+  static escape = esc;
+}
