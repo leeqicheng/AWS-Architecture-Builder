@@ -417,6 +417,10 @@ export class App {
       const tab = (e.target as Element).closest('[data-tab]')?.getAttribute('data-tab') as TabId | null;
       if (!tab) return;
       this.tab = tab;
+      if (tab === 'server-clients' && this.category !== 'enterprise') {
+        this.category = '';
+        (this.el.category as HTMLSelectElement).value = '';
+      }
       this.renderLibrary();
     });
     let timer = 0;

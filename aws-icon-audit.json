@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-14T03:44:28.159Z",
+  "generatedAt": "2026-12-14T07:47:55.387Z",
   "officialPackage": {
     "version": "07312026",
     "fileName": "Icon-package_07312026.zip",
@@ -25,10 +25,10 @@
     "bundledIcons": 809,
     "bundledAssetFiles": 859,
     "searchableIcons": 809,
-    "catalogueItemsIncludingShapesAndBoundaries": 895,
+    "catalogueItemsIncludingShapesAndBoundaries": 905,
     "resourceShapes": 26,
     "boundaryPresets": 34,
-    "genericEnterpriseSymbols": 26,
+    "genericEnterpriseSymbols": 36,
     "categories": 28
   },
   "duplicates": {
@@ -837,7 +837,7 @@
     }
   ],
   "browser": {
-    "url": "file:///home/user/AWS-Architecture-Builder/dist/AWS-Architecture-Builder.html",
+    "url": "file:///workspace/AWS-Architecture-Builder/dist/AWS-Architecture-Builder.html",
     "networkRequests": [],
     "consoleErrors": [],
     "catalogue": [
@@ -867,7 +867,7 @@
       },
       {
         "tab": "enterprise",
-        "tiles": 54
+        "tiles": 64
       },
       {
         "tab": "custom",
@@ -875,32 +875,32 @@
       }
     ],
     "dragged": {
-      "attempted": 895,
-      "succeeded": 895,
+      "attempted": 905,
+      "succeeded": 905,
       "failed": []
     },
     "render": {
-      "checked": 884,
+      "checked": 894,
       "failed": []
     },
     "exportSvg": {
-      "bytes": 4046045,
-      "images": 884,
+      "bytes": 4056009,
+      "images": 894,
       "externalRefs": [],
       "parseOk": true,
       "renders": true
     },
     "exportJson": {
-      "bytes": 3159167,
-      "embeddedIcons": 911,
+      "bytes": 3167268,
+      "embeddedIcons": 921,
       "reloadOk": true,
       "missingAfterReload": 0
     },
     "exportHtml": {
-      "bytes": 4046423,
+      "bytes": 4056387,
       "externalRefs": []
     },
-    "durationMs": 8802
+    "durationMs": 10876
   },
   "checks": [
     {
@@ -979,7 +979,7 @@
       "id": "stage3.standalone",
       "description": "Standalone offline HTML embeds the complete icon library",
       "pass": true,
-      "detail": "3.4 MiB"
+      "detail": "3.5 MiB"
     },
     {
       "id": "stage4.catalogue-complete",
@@ -1027,13 +1027,13 @@
       "id": "stage5.drag",
       "description": "Every catalogue entry can be dragged onto the canvas",
       "pass": true,
-      "detail": "895/895 dragged (895 catalogue items)"
+      "detail": "905/905 dragged (905 catalogue items)"
     },
     {
       "id": "stage5.render",
       "description": "Zero failed icon rendering tests",
       "pass": true,
-      "detail": "884 canvas images decoded and painted; 0 failed"
+      "detail": "894 canvas images decoded and painted; 0 failed"
     },
     {
       "id": "stage5.official-rendered",
@@ -1045,13 +1045,13 @@
       "id": "stage5.export-svg",
       "description": "Exported SVG is self-contained, valid and renders",
       "pass": true,
-      "detail": "3.9 MiB, 884 embedded images, 0 external refs"
+      "detail": "3.9 MiB, 894 embedded images, 0 external refs"
     },
     {
       "id": "stage5.export-json",
       "description": "Exported diagram reloads with every icon embedded (no library needed)",
       "pass": true,
-      "detail": "911 embedded icon snapshots; 0 unresolved after reload"
+      "detail": "921 embedded icon snapshots; 0 unresolved after reload"
     },
     {
       "id": "stage5.export-html",

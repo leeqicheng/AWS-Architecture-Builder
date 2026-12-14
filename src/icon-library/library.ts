@@ -8,7 +8,7 @@ import { categoryInfo } from './core/taxonomy.ts';
 import { bytesToBase64 } from './core/svg.ts';
 import { RESOURCE_SHAPES, resourceShapeSvg } from './resource-shapes.ts';
 import { boundaryPresets, type BoundaryPreset } from './groups.ts';
-import { ENTERPRISE_ICONS, ENTERPRISE_GENERAL_HINTS } from './enterprise.ts';
+import { ENTERPRISE_ICONS, ENTERPRISE_GENERAL_HINTS, SERVER_CLIENT_IDS } from './enterprise.ts';
 import { search, type Searchable } from './search.ts';
 
 export type ItemSource = 'aws' | 'shape' | 'boundary' | 'enterprise' | 'custom';
@@ -53,6 +53,7 @@ export const TABS = [
   { id: 'groups', label: 'AWS Architecture Groups' },
   { id: 'networking', label: 'AWS Networking' },
   { id: 'security', label: 'AWS Security' },
+  { id: 'server-clients', label: 'Servers & Clients' },
   { id: 'enterprise', label: 'Enterprise Infrastructure' },
   { id: 'custom', label: 'Custom Icons' },
   { id: 'favourites', label: 'Favourites' },
@@ -281,6 +282,8 @@ export class IconLibrary {
         );
       case 'security':
         return item.categories.includes('security-identity');
+      case 'server-clients':
+        return SERVER_CLIENT_IDS.has(item.id);
       case 'enterprise':
         return item.source === 'enterprise' || (item.source === 'aws' && item.kind === 'general' && ENTERPRISE_GENERAL_HINTS.test(item.id)) || (item.source === 'boundary' && item.categories.includes('enterprise')) || item.id === 'boundary/corporate-data-center';
       case 'custom':
@@ -295,9 +298,8 @@ export class IconLibrary {
     if (opts.tab === 'favourites') list = (opts.favourites ?? []).map((id) => this.resolve(id)).filter((x): x is CatalogItem => !!x);
     else if (opts.tab === 'recent') list = (opts.recent ?? []).map((id) => this.resolve(id)).filter((x): x is CatalogItem => !!x);
     else if (opts.tab === 'all' && opts.query?.trim()) {
-      // Searching "All": official icons first, plus resource shapes and boundaries so that
-      // components without an official icon (e.g. "Resource Gateway") are still found.
-      list = this.items.filter((i) => (i.source === 'aws' || i.source === 'shape' || i.source === 'boundary') && (opts.showLegacy || !i.legacy));
+      // Include the diagram symbols used alongside AWS assets when searching the default tab.
+      list = this.items.filter((i) => (i.source === 'aws' || i.source === 'shape' || i.source === 'boundary' || i.source === 'enterprise') && (opts.showLegacy || !i.legacy));
     } else list = this.items.filter((i) => this.inTab(i, opts.tab) && (opts.showLegacy || !i.legacy));
     if (opts.category) list = list.filter((i) => i.categories.includes(opts.category!));
     if (opts.query && opts.query.trim()) return search(list, opts.query);

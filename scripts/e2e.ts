@@ -91,7 +91,7 @@ async function main() {
   await step('tabs: every library tab lists items', async () => {
     await searchFor('');
     const counts: string[] = [];
-    for (const t of ['all', 'services', 'resources', 'groups', 'networking', 'security', 'enterprise']) {
+    for (const t of ['all', 'services', 'resources', 'groups', 'networking', 'security', 'server-clients', 'enterprise']) {
       await tab(t);
       const n = await page.locator('.tile').count();
       counts.push(`${t}=${n}`);
@@ -852,6 +852,39 @@ async function main() {
     await p3.getByText('No AWS icons matched confidently.', { exact: false }).waitFor();
     await p3.getByRole('button', { name: 'Cancel', exact: true }).click();
     assert(await p3.locator('#canvas .node.icon').count() === 2, 'failed conversion replaced the current diagram');
+  });
+
+  await step('public clients can connect through the Internet to a generic web server', async () => {
+    p3.once('dialog', (d: any) => d.accept());
+    await p3.click('[data-act="new"]');
+    await p3.fill('#search', '');
+    await p3.getByRole('tab', { name: 'All AWS Icons' }).click();
+    await p3.fill('#search', 'laptop');
+    await p3.locator('[data-item="enterprise/laptop"]').waitFor();
+    await p3.fill('#search', '');
+    await p3.getByRole('tab', { name: 'Servers & Clients' }).click();
+    const ids = ['public-clients', 'internet', 'web-server'];
+    const canvas = p3.locator('#canvas');
+    for (const [i, slug] of ids.entries()) {
+      await p3.locator(`[data-item="enterprise/${slug}"]`).dragTo(canvas, { targetPosition: { x: 160 + i * 220, y: 220 } });
+    }
+    const nodes = await p3.evaluate(() => (window as any).__awsab.diagram.nodes);
+    assert(nodes.length === 3 && nodes.every((n: any, i: number) => n.iconRef === `enterprise/${ids[i]}`), 'could not place the public path symbols');
+    const icons = nodes.map((n: any) => p3.locator(`#canvas .node[data-id="${n.id}"] image`));
+    for (let i = 0; i < 2; i++) {
+      await icons[i].click();
+      const start = (await p3.locator('[data-handle="connect"]').boundingBox())!;
+      const end = (await icons[i + 1].boundingBox())!;
+      await p3.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+      await p3.mouse.down();
+      await p3.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 6 });
+      await p3.mouse.up();
+    }
+    const [download] = await Promise.all([p3.waitForEvent('download'), p3.locator('[data-act="save"]').first().click()]);
+    const saved = JSON.parse(readFileSync(await download.path(), 'utf8'));
+    assert(saved.edges.length === 2 && saved.edges.every((e: any, i: number) => e.from === nodes[i].id && e.to === nodes[i + 1].id), 'public traffic path is incomplete');
+    assert(nodes.every((n: any) => saved.embeddedIcons[n.iconRef]?.mime === 'image/svg+xml'), 'generic SVGs missing from the saved diagram');
+    return 'Public Clients → Internet → Web Server, with the SVGs embedded in the saved file';
   });
 
   await p3ctx.close();
