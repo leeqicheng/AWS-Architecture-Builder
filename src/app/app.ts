@@ -8,6 +8,7 @@ import { prefs, loadCustomIcons, saveCustomIcons, saveDraft } from './store.ts';
 import { openAdmin } from './admin.ts';
 import { OPEN_ACCEPT, openFile } from './importer.ts';
 import { placeStep } from './steps.ts';
+import { insertFragment, selectedFragment } from './clipboard.ts';
 
 const DEFAULT_SIZE: Record<string, number> = { service: 64, resource: 48, general: 48, category: 64, group: 40, shape: 64, enterprise: 56, custom: 64 };
 
@@ -22,6 +23,7 @@ export class App {
   private pendingDraft?: string;
   private savingDraft = false;
   private draftFailed = false;
+  private lastPaste?: { text: string; count: number };
   tab: TabId = 'all';
   query = '';
   category = '';
@@ -104,6 +106,7 @@ export class App {
     this.bindToolbar(root);
     this.bindLibrary(root);
     this.bindKeys();
+    this.bindClipboard();
     (this.el['diagram-name'] as HTMLInputElement).value = this.diagram.name;
     this.refreshCategories();
     this.renderLibrary();
@@ -417,7 +420,7 @@ export class App {
       const tab = (e.target as Element).closest('[data-tab]')?.getAttribute('data-tab') as TabId | null;
       if (!tab) return;
       this.tab = tab;
-      if (tab === 'server-clients' && this.category !== 'enterprise') {
+      if (tab === 'vpc-lattice' || (tab === 'server-clients' && this.category !== 'enterprise')) {
         this.category = '';
         (this.el.category as HTMLSelectElement).value = '';
       }
@@ -829,42 +832,43 @@ export class App {
   }
 
   duplicate(): void {
-    const ids = [...this.selection].filter((id) => byId(this.diagram, id));
-    const map = new Map<string, string>();
-    const clones: DiagramNode[] = [];
-    const all = new Set<string>();
-    const collect = (id: string) => {
-      all.add(id);
-      this.diagram.nodes.filter((x) => x.parentId === id).forEach((c) => collect(c.id));
-    };
-    ids.forEach(collect);
-    for (const id of all) map.set(id, newId('n'));
-    let nextStep = nextStepNumber(this.diagram);
-    for (const id of all) {
-      const n = byId(this.diagram, id)!;
-      const c: DiagramNode = { ...structuredClone(n), id: map.get(id)!, x: n.x + 30, y: n.y + 30, locked: false, parentId: n.parentId && map.has(n.parentId) ? map.get(n.parentId)! : n.parentId };
-      // A copied step gets the next number and points at the copy of its component, if that was copied too.
-      if (c.step) {
-        c.step.n = nextStep++;
-        if (c.step.target && map.has(c.step.target)) c.step.target = map.get(c.step.target)!;
-      }
-      if (c.type === 'legend' && this.diagram.nodes.some((x) => x.type === 'legend')) continue; // one legend is enough
-      clones.push(c);
-    }
-    this.diagram.nodes.push(...clones);
-    for (const e of [...this.diagram.edges]) {
-      if (!map.has(e.from) || !map.has(e.to)) continue;
-      this.diagram.edges.push({
-        ...e,
-        id: newId('e'),
-        from: map.get(e.from)!,
-        to: map.get(e.to)!,
-        ...(e.points ? { points: e.points.map(({ x, y }) => ({ x: x + 30, y: y + 30 })) } : {}),
-      });
-    }
-    reparentAll(this.diagram);
-    this.selection = new Set(ids.map((id) => map.get(id)!).filter((id) => byId(this.diagram, id)));
+    const fragment = selectedFragment(this.diagram, this.selection, false);
+    if (!fragment.nodes.length) return;
+    this.selection = insertFragment(this.lib, this.diagram, fragment, 30, 30, this.selection);
     this.commit();
+  }
+
+  private bindClipboard(): void {
+    const textField = (e: ClipboardEvent) => (e.target as Element | null)?.closest?.('input, textarea, select, dialog, [contenteditable]:not([contenteditable="false"])');
+    document.addEventListener('copy', (e) => {
+      if (!e.clipboardData || textField(e) || document.getSelection()?.toString() || !this.selection.size) return;
+      const fragment = selectedFragment(this.diagram, this.selection);
+      if (!fragment.nodes.length && !fragment.edges.length) return;
+      e.clipboardData.setData('text/plain', exportJson(this.lib, fragment));
+      e.preventDefault();
+    });
+    document.addEventListener('paste', (e) => {
+      if (!e.clipboardData || textField(e)) return;
+      const text = e.clipboardData.getData('text/plain');
+      if (!text || text.length > 64 * 1024 * 1024 || !text.trimStart().startsWith('{')) return;
+      let fragment: Diagram;
+      try {
+        fragment = validateDiagram(JSON.parse(text));
+      } catch {
+        return;
+      }
+      if (!fragment.nodes.length && !fragment.edges.length) return;
+      e.preventDefault();
+      const count = this.lastPaste?.text === text ? this.lastPaste.count + 1 : 0;
+      this.lastPaste = { text, count };
+      const bounds = diagramBounds(fragment);
+      const centre = this.editor.centre();
+      const nudge = this.diagram.nodes.length || this.diagram.edges.length ? 28 * (count % 5 + 1) : 0;
+      const x = Math.round(centre.x - bounds.x - bounds.w / 2 + nudge);
+      const y = Math.round(centre.y - bounds.y - bounds.h / 2 + nudge);
+      this.selection = insertFragment(this.lib, this.diagram, fragment, x, y);
+      this.commit();
+    });
   }
 
   private bindKeys(): void {
@@ -884,7 +888,7 @@ export class App {
         this.duplicate();
       } else if (mod && e.key.toLowerCase() === 'a') {
         e.preventDefault();
-        this.selection = new Set(this.diagram.nodes.map((n) => n.id));
+        this.selection = new Set([...this.diagram.nodes, ...this.diagram.edges].map((item) => item.id));
         this.selectionChanged();
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         if (this.selection.size) {

@@ -352,7 +352,7 @@ export function validateDiagram(x: unknown): Diagram {
       ...(points.length ? { points } : {}),
     });
   }
-  const embedded: Record<string, EmbeddedIcon> = {};
+  const embedded: Record<string, EmbeddedIcon> = Object.create(null);
   for (const [k, v] of Object.entries(d.embeddedIcons ?? {})) {
     if (v && EMBED_MIMES.includes(v.mime) && typeof v.payload === 'string') {
       embedded[k] = { name: String(v.name ?? k), mime: v.mime, payload: v.payload, provenance: String(v.provenance ?? '') };

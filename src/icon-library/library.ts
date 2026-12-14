@@ -52,6 +52,7 @@ export const TABS = [
   { id: 'resources', label: 'AWS Resources' },
   { id: 'groups', label: 'AWS Architecture Groups' },
   { id: 'networking', label: 'AWS Networking' },
+  { id: 'vpc-lattice', label: 'VPC Lattice' },
   { id: 'security', label: 'AWS Security' },
   { id: 'server-clients', label: 'Servers & Clients' },
   { id: 'enterprise', label: 'Enterprise Infrastructure' },
@@ -280,6 +281,9 @@ export class IconLibrary {
           item.categories.includes('networking-content-delivery') ||
           (item.source === 'shape' && NETWORK_FAMILIES.test(item.fullName))
         );
+      case 'vpc-lattice':
+        return item.id === 'aws/service/amazon-vpc-lattice' || item.id === 'boundary/vpc-lattice-service-network' ||
+          item.id.startsWith('shape/amazon-vpc-lattice-');
       case 'security':
         return item.categories.includes('security-identity');
       case 'server-clients':

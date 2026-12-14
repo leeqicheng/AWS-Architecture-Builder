@@ -57,6 +57,11 @@ export const REQUIRED_COMPONENTS: RequiredComponent[] = [
   sp(LAT, 'Listener', 'shape/amazon-vpc-lattice-listener', 'Lattice Listener'),
   sp(LAT, 'Listener Rule', 'shape/amazon-vpc-lattice-listener-rule'),
   sp(LAT, 'Authentication Policy', 'shape/amazon-vpc-lattice-authentication-policy'),
+  sp(LAT, 'Service Network Resource Association', 'shape/amazon-vpc-lattice-service-network-resource-association'),
+  sp(LAT, 'Resource Configuration Group', 'shape/amazon-vpc-lattice-resource-configuration-group'),
+  sp(LAT, 'Resource Configuration Child', 'shape/amazon-vpc-lattice-resource-configuration-child'),
+  sp(LAT, 'Access Log Subscription', 'shape/amazon-vpc-lattice-access-log-subscription', 'Lattice Access Logs'),
+  sp(LAT, 'Target Group Health Check', 'shape/amazon-vpc-lattice-target-group-health-check', 'Lattice Health Check'),
 
   sh(PL, 'Interface VPC Endpoint', ENDPOINTS),
   sh(PL, 'Gateway VPC Endpoint', ENDPOINTS),

@@ -96,7 +96,7 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
 ![Numbered steps pointing at components, with the steps legend](docs/images/steps.png)
 
 - **Library tabs:** All AWS Icons, Services, Resources, Architecture Groups, Networking, Security,
-  Servers & Clients, Enterprise Infrastructure, Custom Icons, Favourites and Recently Used, plus a filter for every category.
+  Servers & Clients, VPC Lattice, Enterprise Infrastructure, Custom Icons, Favourites and Recently Used, plus a filter for every category.
   Use **Servers & Clients** to draw paths such as **Browser Client → Internet → Edge Gateway → Web Server**.
   The tab includes generic servers, laptops, workstations, phones, public clients and network interfaces.
   They are available offline, and diagrams embed the SVGs they use.
@@ -112,11 +112,16 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
     on another shape to reconnect, or on empty canvas to leave the end free. Double-click it to unpin.
   - Select several items by Shift-dragging a rectangle on empty canvas, or Shift-click them one by one;
     then move, duplicate or delete them together.
+  - Copy and paste selected canvas items with **Ctrl+C / Ctrl+V** (or **⌘C / ⌘V** on Mac).
+    Boundaries include their contents, and connections between copied items travel with them.
+    You can paste into another builder tab. Use **Ctrl+D / ⌘D** for a quick duplicate.
   - Undo and redo, and pan and zoom.
   - Autosaves in the browser.
-- **Honest artwork:** official icons are used exactly as AWS ships them. 26 components with no official
-  icon, such as Lattice listeners and TGW route tables, get neutral stand-ins tagged `SHAPE`. They are
-  never made to look like AWS artwork.
+- **Honest artwork:** official icons are used exactly as AWS ships them. 31 components with no official
+  icon, such as Lattice listeners and TGW route tables, get separate SVG symbols tagged `SHAPE`.
+  The **VPC Lattice** tab brings together the official service icon, a resizable Service Network
+  boundary, and the standalone Service Network, service, listener, target group, endpoint,
+  resource gateway and other resource symbols. See AWS's [Service Network diagram](https://docs.aws.amazon.com/vpc-lattice/latest/ug/service-networks.html) and [Resource Gateway diagram](https://docs.aws.amazon.com/vpc-lattice/latest/ug/resource-gateway.html) for examples.
 - **Your own icons:** upload SVG or PNG icons into the *Custom Icons* tab. SVGs are sanitised first.
 - **Exports:** self-contained SVG, PNG, HTML page, and a diagram file (`.awsarch.json`) that embeds every
   icon it uses, so it opens anywhere.

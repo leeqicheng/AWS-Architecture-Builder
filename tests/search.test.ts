@@ -50,6 +50,19 @@ describe('mandatory components', () => {
 
 describe('tabs', () => {
   it('includes a Servers & Clients tab', () => expect(TABS).toContainEqual({ id: 'server-clients', label: 'Servers & Clients' }));
+  it('puts the Lattice service icon, the Service Network boundary and resource SVGs in the VPC Lattice tab', () => {
+    const items = lib.query({ tab: 'vpc-lattice' });
+    expect(items.filter((i) => i.official).map((i) => i.id)).toEqual(['aws/service/amazon-vpc-lattice']);
+    expect(items.find((i) => i.id === 'boundary/vpc-lattice-service-network')?.boundary).toBeDefined();
+    const resources = REQUIRED_COMPONENTS.filter((item) => item.family === 'Amazon VPC Lattice' && item.representation === 'shape');
+    expect(items.filter((i) => i.source === 'shape').map((i) => i.id)).toEqual(expect.arrayContaining(resources.map((i) => i.itemId)));
+    const search = lib.query({ tab: 'vpc-lattice', query: 'VPC Lattice Service Network' });
+    for (const id of ['shape/amazon-vpc-lattice-service-network', 'boundary/vpc-lattice-service-network']) {
+      expect(search.some((i) => i.id === id)).toBe(true);
+    }
+    const endpoints = lib.query({ tab: 'vpc-lattice', query: 'Resource VPC Endpoint' });
+    expect(endpoints[0]?.id).toBe('shape/amazon-vpc-lattice-resource-endpoint');
+  });
   it('All AWS Icons lists every official icon', () => {
     const all = new Set(lib.query({ tab: 'all' }).map((i) => i.id));
     for (const icon of lib.installed.manifest.icons) expect(all.has(icon.id), icon.id).toBe(true);
