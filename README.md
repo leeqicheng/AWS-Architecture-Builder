@@ -107,6 +107,8 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
     off each other where they can. They re-route live as you move things.
   - To bend a line by hand, select it and drag a blue square; drag a white dot to move a bend, and
     double-click it to remove it. Any line can also be switched to *Straight*, or all at once.
+  - To choose where a line attaches, drag the diamond at its end to another side of the shape. Drop it
+    on another shape to reconnect, or on empty canvas to leave the end free. Double-click it to unpin.
   - Undo and redo, and pan and zoom.
   - Autosaves in the browser.
 - **Honest artwork:** official icons are used exactly as AWS ships them. 26 components with no official

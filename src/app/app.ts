@@ -2,7 +2,7 @@
 import { IconLibrary, TABS, type CatalogItem, type CustomIcon, type InstalledLibrary, type TabId } from '../icon-library/library.ts';
 import { inspectSvg, sanitizeSvg, bytesToBase64, pngSize } from '../icon-library/core/svg.ts';
 import { Editor, DRAG_MIME } from './editor.ts';
-import { byId, deleteNodes, groupAt, isAnnotation, moveNodes, emptyDiagram, newId, nextStepNumber, renumberSteps, reparentAll, STEP_COLOR, STEP_SIZE, usedIconRefs, validateDiagram, type Diagram, type DiagramNode } from './model.ts';
+import { byId, deleteNodes, groupAt, isAnnotation, moveNodes, emptyDiagram, newId, nextStepNumber, renumberSteps, reparentAll, STEP_COLOR, STEP_SIZE, usedIconRefs, validateDiagram, type Diagram, type DiagramNode, type Side } from './model.ts';
 import { diagramBounds, esc, exportHtml, exportJson, exportSvg } from './render.ts';
 import { prefs, loadCustomIcons, saveCustomIcons, saveDraft } from './store.ts';
 import { openAdmin } from './admin.ts';
@@ -590,14 +590,14 @@ export class App {
           <div class="btns"><button id="p-renumber" title="Number the steps 1, 2, 3… in their current order, closing gaps">Renumber 1, 2, 3…</button>${d.nodes.some((n) => n.type === 'legend') ? '' : '<button id="p-addlegend">Add steps legend</button>'}</div>
         </fieldset>` : ''}
         ${d.edges.length ? `<fieldset><legend>All connections</legend>
-          <div class="btns"><button id="p-all-orth" title="Right-angled lines that go around shapes">Right angles</button><button id="p-all-straight">Straight</button><button id="p-all-unbend" title="Remove manual bends and let every line route itself">Reset bends</button></div>
+          <div class="btns"><button id="p-all-orth" title="Right-angled lines that go around shapes">Right angles</button><button id="p-all-straight">Straight</button><button id="p-all-unbend" title="Remove manual bends and pinned sides, and let every line route itself">Reset bends</button></div>
         </fieldset>` : ''}
         <p class="legend"><span class="badge official">AWS</span> official AWS icon
         <span class="badge shape">SHAPE</span> resource shape (not AWS artwork)
         <span class="badge generic">GENERIC</span> non-AWS symbol</p>`;
       p.querySelector('#p-all-orth')?.addEventListener('click', () => (d.edges.forEach((e) => delete e.route), this.commit()));
       p.querySelector('#p-all-straight')?.addEventListener('click', () => (d.edges.forEach((e) => (e.route = 'straight')), this.commit()));
-      p.querySelector('#p-all-unbend')?.addEventListener('click', () => (d.edges.forEach((e) => delete e.points), this.commit()));
+      p.querySelector('#p-all-unbend')?.addEventListener('click', () => (d.edges.forEach((e) => (delete e.points, delete e.fromSide, delete e.toSide)), this.commit()));
       p.querySelector('#p-renumber')?.addEventListener('click', () => (renumberSteps(d), this.commit()));
       p.querySelector('#p-addlegend')?.addEventListener('click', () => this.addLegend());
       return;
@@ -610,14 +610,24 @@ export class App {
           <option value="orthogonal">Right angles, around shapes</option>
           <option value="straight" ${edge.route === 'straight' ? 'selected' : ''}>Straight</option>
         </select></label>
+        <div class="grid4">${sideSelect('p-fromside', 'Leaves from', edge.fromSide)}${sideSelect('p-toside', 'Arrives at', edge.toSide)}</div>
         <label class="chk"><input type="checkbox" id="p-dashed" ${edge.dashed ? 'checked' : ''}> Dashed</label>
-        <p class="hint">Drag a blue square on the line to bend it there. Drag a white dot to move a bend; double-click it to remove it.</p>
+        <p class="hint">Drag a blue square on the line to bend it there. Drag a white dot to move a bend; double-click it to remove it.
+        Drag a diamond at either end to pin the line to another side, or onto another shape to reconnect it; double-click it to unpin.</p>
         <div class="btns">${edge.points?.length ? '<button id="p-unbend">Remove bends</button>' : ''}<button id="p-reverse">Reverse</button><button id="p-delete" class="danger">Delete</button></div>`;
       p.querySelector('#p-route')!.addEventListener('change', (e) => {
         if ((e.target as HTMLSelectElement).value === 'straight') edge.route = 'straight';
         else delete edge.route;
         this.commit();
       });
+      for (const [id, key] of [['p-fromside', 'fromSide'], ['p-toside', 'toSide']] as const) {
+        p.querySelector(`#${id}`)!.addEventListener('change', (e) => {
+          const v = (e.target as HTMLSelectElement).value as Side | '';
+          if (v) edge[key] = v;
+          else delete edge[key];
+          this.commit();
+        });
+      }
       p.querySelector('#p-unbend')?.addEventListener('click', () => {
         delete edge.points;
         this.commit();
@@ -633,6 +643,11 @@ export class App {
       p.querySelector('#p-reverse')!.addEventListener('click', () => {
         [edge.from, edge.to] = [edge.to, edge.from];
         [edge.fromPoint, edge.toPoint] = [edge.toPoint, edge.fromPoint];
+        const [fs, ts] = [edge.fromSide, edge.toSide];
+        delete edge.fromSide;
+        delete edge.toSide;
+        if (ts) edge.fromSide = ts;
+        if (fs) edge.toSide = fs;
         edge.points?.reverse();
         this.commit();
       });
@@ -899,6 +914,11 @@ export class App {
       (this.savingDraft ? ' · Autosaving…' : this.draftFailed ? ' · Autosave failed. Use Save to keep this diagram.' : '');
     this.el.status.dataset.autosave = this.savingDraft ? 'pending' : this.draftFailed ? 'failed' : 'ready';
   }
+}
+
+function sideSelect(id: string, label: string, value: Side | undefined): string {
+  const opts: Array<[string, string]> = [['', 'Automatic'], ['top', 'Top'], ['right', 'Right'], ['bottom', 'Bottom'], ['left', 'Left']];
+  return `<label>${label}<select id="${id}">${opts.map(([v, t]) => `<option value="${v}" ${(value ?? '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
 }
 
 function groupStyleHtml(n: DiagramNode): string {

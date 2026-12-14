@@ -3,6 +3,13 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 13 — pinned connection sides
+
+- A selected connection shows a diamond at each end. Drag it to another side of its shape to pin the line to that side, onto another shape to reconnect, or onto empty canvas to leave the end free. Double-click a pinned diamond to let the router choose again. The properties panel has *Leaves from* and *Arrives at* menus too.
+- Pinned sides are kept in saved files (`fromSide`/`toSide`) and read from draw.io `exitX/exitY` and `entryX/entryY`. *Reverse* swaps them.
+- When a pinned side is blocked (for example a shape touching it), the router falls back to the best free side rather than drawing through other shapes.
+- The routing stress tests now pin random sides on a fifth of the lines and check that each line ends on its pinned side.
+
 ## Revision 12 — servers, devices and public connections
 
 - Added a **Servers & Clients** library tab with 22 generic SVG symbols, including web, application, file and DNS servers, virtual machines, public clients, browser and tablet clients, public endpoints and edge gateways.
@@ -24,7 +31,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 12)
+## Current state (revision 13)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -40,9 +47,9 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 197 unit tests, including the routing stress tests
+  - `npm test`: 216 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 29 end-to-end checks
+  - `npm run test:e2e`: 30 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 
@@ -208,7 +215,6 @@ Playwright installation if it isn't a project dependency; see `scripts/lib/playw
 
 - Robotics isn't a category in package 07312026; the audit reports it as absent.
 - VPC Lattice has only a service icon. Its sub-components use stand-in shapes.
-- Connections attach to side midpoints. Fixed anchor points chosen by the user would be a next step.
 - There is no multi-select marquee yet. Shift-click or Ctrl+A selects several items.
 - `dist/` is not committed. The `app/` folder is the committed, ready-to-use copy of the standalone build.
 

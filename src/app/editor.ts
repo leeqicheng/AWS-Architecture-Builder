@@ -1,7 +1,7 @@
 /** Interactive SVG canvas: pan/zoom, drag & drop, move, resize, nesting, connections. */
 import type { App } from './app.ts';
 import { ARROW_DEFS, esc, renderEdges, renderNodes, syncLegends } from './render.ts';
-import { byId, descendants, isAnnotation, moveNodes, reparentAll, resizeNode, newId, type DiagramNode } from './model.ts';
+import { byId, descendants, isAnnotation, moveNodes, nearestSide, reparentAll, resizeNode, newId, type DiagramNode } from './model.ts';
 import { routeAll } from './routing.ts';
 
 type Drag =
@@ -9,7 +9,8 @@ type Drag =
   | { mode: 'resize'; id: string; corner: string; start: { x: number; y: number; w: number; h: number }; sx: number; sy: number }
   | { mode: 'pan'; sx: number; sy: number; vx: number; vy: number; moved: boolean }
   | { mode: 'connect'; from: string; x: number; y: number }
-  | { mode: 'bend'; edge: string; index: number; moved: boolean };
+  | { mode: 'bend'; edge: string; index: number; moved: boolean }
+  | { mode: 'end'; edge: string; end: 'from' | 'to'; moved: boolean };
 
 export const DRAG_MIME = 'application/x-awsab-item';
 const GRID = 10;
@@ -124,6 +125,14 @@ export class Editor {
     pts.forEach((p, i) => {
       s += `<circle class="bend" data-bend="${i}" cx="${p.x}" cy="${p.y}" r="${r}"><title>Drag to move the bend; double-click to remove it</title></circle>`;
     });
+    // The two ends: drag to pin the line to another side, or onto another shape to reconnect it.
+    const ends: Array<['from' | 'to', number[], boolean]> = [
+      ['from', path[0], !!e.fromSide],
+      ['to', path[path.length - 1], !!e.toSide],
+    ];
+    for (const [end, [x, y], pinned] of ends) {
+      s += `<rect class="end-handle${pinned ? ' pinned' : ''}" data-end="${end}" x="${x - hs / 2}" y="${y - hs / 2}" width="${hs}" height="${hs}" transform="rotate(45 ${x} ${y})"><title>Drag to another side, or onto another shape to reconnect${pinned ? '; double-click to let the line choose its side again' : ''}</title></rect>`;
+    }
     return s;
   }
 
@@ -233,6 +242,22 @@ export class Editor {
     const bendEl = t.closest('[data-bend], [data-addbend]');
     const sel = [...app.selection];
     const selEdge = sel.length === 1 ? app.diagram.edges.find((x) => x.id === sel[0]) : undefined;
+    const endEl = t.closest('[data-end]');
+    if (endEl && selEdge) {
+      const end = endEl.getAttribute('data-end') as 'from' | 'to';
+      const now = performance.now();
+      const again = this.lastBend?.key === `${selEdge.id}:end:${end}` && now - this.lastBend.at < 450;
+      this.lastBend = again ? null : { key: `${selEdge.id}:end:${end}`, at: now };
+      if (again) {
+        // Double-click: the line chooses its side again.
+        delete selEdge[end === 'from' ? 'fromSide' : 'toSide'];
+        this.drag = null;
+        app.commit();
+        return;
+      }
+      this.drag = { mode: 'end', edge: selEdge.id, end, moved: false };
+      return;
+    }
     if (bendEl && selEdge) {
       const move = bendEl.getAttribute('data-bend');
       // PointerEvent.detail carries no click count, so double-clicks are timed here.
@@ -334,6 +359,12 @@ export class Editor {
       pt.y = y;
       d.moved = true;
       this.scheduleRender();
+    } else if (d.mode === 'end') {
+      d.moved = true;
+      const edge = app.diagram.edges.find((x) => x.id === d.edge);
+      const other = edge && byId(app.diagram, d.end === 'from' ? edge.to : edge.from);
+      const o = other ? { x: other.x + other.w / 2, y: other.y + other.h / 2 } : edge && (d.end === 'from' ? edge.toPoint : edge.fromPoint);
+      if (o) this.renderOverlay(`<line class="rubber" x1="${o.x}" y1="${o.y}" x2="${p.x}" y2="${p.y}"/>`);
     } else if (d.mode === 'connect') {
       d.x = p.x;
       d.y = p.y;
@@ -345,6 +376,8 @@ export class Editor {
   private onUp(e: PointerEvent): void {
     const d = this.drag;
     this.drag = null;
+    // A press that dragged something is not the first half of a double-click.
+    if (d && 'moved' in d && d.moved) this.lastBend = null;
     if (this.svg.hasPointerCapture(e.pointerId)) this.svg.releasePointerCapture(e.pointerId);
     if (!d) return;
     const app = this.app;
@@ -364,6 +397,40 @@ export class Editor {
       app.commit();
     } else if (d.mode === 'bend') {
       if (d.moved) app.commit();
+    } else if (d.mode === 'end') {
+      const edge = app.diagram.edges.find((x) => x.id === d.edge);
+      const p = this.toWorld(e.clientX, e.clientY);
+      const fixed = edge && (d.end === 'from' ? edge.to : edge.from);
+      // The topmost component under the pointer, other than the line's other end.
+      const target = document
+        .elementsFromPoint(e.clientX, e.clientY)
+        .map((el) => el.closest('[data-id]')?.getAttribute('data-id'))
+        .find((id) => id && id !== fixed && !isAnnotation(byId(app.diagram, id)));
+      const current = edge && (d.end === 'from' ? edge.from : edge.to);
+      const node = byId(app.diagram, target ?? undefined);
+      const [idKey, sideKey, pointKey] = d.end === 'from' ? (['from', 'fromSide', 'fromPoint'] as const) : (['to', 'toSide', 'toPoint'] as const);
+      if (edge && d.moved && node) {
+        // Dropped on a component: attach to the side facing the pointer.
+        edge[idKey] = node.id;
+        edge[sideKey] = nearestSide(node, p.x, p.y);
+        delete edge[pointKey];
+        app.commit();
+      } else if (edge && d.moved && current && !target && (d.end === 'from' ? edge.to : edge.from)) {
+        // Dropped on the empty canvas: the end stays where it was let go.
+        const cur = byId(app.diagram, current);
+        const inside = cur && p.x >= cur.x && p.x <= cur.x + cur.w && p.y >= cur.y && p.y <= cur.y + cur.h;
+        if (inside && cur) edge[sideKey] = nearestSide(cur, p.x, p.y);
+        else {
+          edge[idKey] = '';
+          delete edge[sideKey];
+          edge[pointKey] = { x: Math.round(p.x), y: Math.round(p.y) };
+        }
+        app.commit();
+      } else if (edge && d.moved && !current) {
+        // A free end moved to a new spot.
+        edge[pointKey] = { x: Math.round(p.x), y: Math.round(p.y) };
+        app.commit();
+      } else this.render();
     } else if (d.mode === 'connect') {
       // The topmost component under the pointer (steps and legends are not connected to).
       const target = document

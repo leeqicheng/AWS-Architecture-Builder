@@ -887,6 +887,51 @@ async function main() {
     return 'Public Clients → Internet → Web Server, with the SVGs embedded in the saved file';
   });
 
+  await step('connection ends: pin a side, reconnect, unpin, and leave an end free', async () => {
+    const st = () => p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      return { edges: a.diagram.edges, nodes: a.diagram.nodes };
+    });
+    const { edges, nodes } = await st();
+    const id = edges[0].id;
+    await p3.evaluate((eid: string) => {
+      const a = (window as any).__awsab;
+      a.selection = new Set([eid]);
+      a.selectionChanged();
+    }, id);
+    const drag = async (to: { x: number; y: number }) => {
+      const h = (await p3.locator('#canvas .end-handle[data-end="to"]').boundingBox())!;
+      await p3.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+      await p3.mouse.down();
+      await p3.mouse.move(to.x, to.y, { steps: 6 });
+      await p3.mouse.up();
+    };
+    const edge = async () => (await st()).edges.find((e: any) => e.id === id);
+    // Onto the top of the line's own end: pinned to that side.
+    const mid = (await p3.locator(`#canvas .node[data-id="${nodes[1].id}"] image`).boundingBox())!;
+    await drag({ x: mid.x + mid.width / 2, y: mid.y + 3 });
+    let e = await edge();
+    assert(e.to === nodes[1].id && e.toSide === 'top', `pin: ${JSON.stringify(e)}`);
+    assert((await p3.locator('#canvas .end-handle.pinned').count()) === 1, 'pinned end not marked');
+    // Onto another shape: reconnected.
+    const far = (await p3.locator(`#canvas .node[data-id="${nodes[2].id}"] image`).boundingBox())!;
+    await drag({ x: far.x + 3, y: far.y + far.height / 2 });
+    e = await edge();
+    assert(e.to === nodes[2].id && e.toSide === 'left', `reconnect: ${JSON.stringify(e)}`);
+    // Double-click: the line picks its own side again.
+    await p3.dblclick('#canvas .end-handle[data-end="to"]');
+    e = await edge();
+    assert(e.to === nodes[2].id && !e.toSide, `unpin: ${JSON.stringify(e)}`);
+    // Onto the empty canvas: the end stays where it was let go.
+    await drag({ x: far.x + far.width / 2, y: far.y + 260 });
+    e = await edge();
+    assert(e.to === '' && e.toPoint && !e.toSide, `free end: ${JSON.stringify(e)}`);
+    await p3.keyboard.press('Control+z');
+    e = await edge();
+    assert(e.to === nodes[2].id, 'undo did not reattach the end');
+    return 'pinned to top, reconnected on the left, unpinned, freed and undone';
+  });
+
   await p3ctx.close();
 
   await step('no network requests and no page errors', async () => {

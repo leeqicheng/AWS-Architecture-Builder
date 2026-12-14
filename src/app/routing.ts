@@ -9,7 +9,7 @@
  *
  * Pure module (no DOM): used for the canvas, every export, and tests.
  */
-import type { Diagram, DiagramEdge, DiagramNode } from './model.ts';
+import type { Diagram, DiagramEdge, DiagramNode, Side } from './model.ts';
 import { iconLabelBox } from './labels.ts';
 
 export type Pt = [number, number];
@@ -22,6 +22,8 @@ export interface Rect {
   cy?: number;
   /** Left and right sides lines attach to, when narrower than the rectangle (an icon under a wide label). */
   sx?: [number, number];
+  /** The only side a line may attach to (a connection end pinned by the user). */
+  side?: Side;
 }
 
 /** Clearance kept between lines and shapes. */
@@ -146,8 +148,11 @@ function portsOf(r: Rect, isPoint: boolean, toward: Pt, margin: number): Port[] 
     out.push({ at: [x, r.y + r.h], stub: [x, r.y + r.h + s], dir: 1 });
     out.push({ at: [x, r.y], stub: [x, r.y - s], dir: 3 });
   }
-  return out;
+  return r.side ? out.filter((p) => p.dir === SIDE_DIR[r.side!]) : out;
 }
+
+/** Direction a line travels when it leaves a shape through each side. */
+const SIDE_DIR: Record<Side, Dir> = { right: 0, bottom: 1, left: 2, top: 3 };
 
 class Heap {
   private a: Array<[number, number]> = [];
@@ -426,6 +431,11 @@ export function borderPoint(r: Rect, tx: number, ty: number): Pt {
 
 const shapeRect = (n: DiagramNode): Rect => ({ x: n.x, y: n.y, w: n.w, h: n.h });
 
+/** Middle of one side of a rectangle. */
+export function sideMid(r: Rect, side: Side): Pt {
+  return side === 'top' ? [r.x + r.w / 2, r.y] : side === 'bottom' ? [r.x + r.w / 2, r.y + r.h] : side === 'left' ? [r.x, r.y + r.h / 2] : [r.x + r.w, r.y + r.h / 2];
+}
+
 /** What a line attaches to: icons include their label, so lines never run through it. */
 export function endpointRect(n: DiagramNode): Rect {
   if (n.type !== 'icon') return shapeRect(n);
@@ -438,10 +448,12 @@ export function endpointRect(n: DiagramNode): Rect {
 }
 
 /** Straight polyline from shape to shape through the manual bend points. */
-function straightPath(ra: Rect, rb: Rect, points: Pt[]): Pt[] {
-  const first = points[0] ?? [rb.x + rb.w / 2, rb.y + rb.h / 2];
-  const last = points[points.length - 1] ?? [ra.x + ra.w / 2, ra.y + ra.h / 2];
-  const pts = [borderPoint(ra, first[0], first[1]), ...points, borderPoint(rb, last[0], last[1])];
+function straightPath(ra: Rect, rb: Rect, points: Pt[], fromSide?: Side, toSide?: Side): Pt[] {
+  const first = points[0] ?? (toSide ? sideMid(rb, toSide) : [rb.x + rb.w / 2, rb.y + rb.h / 2]);
+  const last = points[points.length - 1] ?? (fromSide ? sideMid(ra, fromSide) : [ra.x + ra.w / 2, ra.y + ra.h / 2]);
+  const start = fromSide ? sideMid(ra, fromSide) : borderPoint(ra, first[0], first[1]);
+  const end = toSide ? sideMid(rb, toSide) : borderPoint(rb, last[0], last[1]);
+  const pts = [start, ...points, end];
   // A bend exactly on a border would repeat that point.
   const out = pts.filter((p, k) => k === 0 || p[0] !== pts[k - 1][0] || p[1] !== pts[k - 1][1]);
   return out.length >= 2 ? out : [pts[0], pts[pts.length - 1]];
@@ -476,7 +488,7 @@ function layoutKey(d: Diagram): string {
   const parts: Array<string | number> = [];
   for (const n of d.nodes) parts.push(n.id, n.type, n.x, n.y, n.w, n.h, n.type === 'group' ? `${n.label.length}:${n.iconRef ? 1 : 0}` : n.type === 'icon' ? n.label : '');
   parts.push('|');
-  for (const e of d.edges) parts.push(e.id, e.from, e.to, e.route ?? '', JSON.stringify([e.fromPoint, e.toPoint, e.points]));
+  for (const e of d.edges) parts.push(e.id, e.from, e.to, e.route ?? '', e.fromSide ?? '', e.toSide ?? '', JSON.stringify([e.fromPoint, e.toPoint, e.points]));
   return JSON.stringify(parts);
 }
 
@@ -509,9 +521,12 @@ export function edgePath(d: Diagram, e: DiagramEdge, ctx: RouteContext = routeCo
     const midY = ra.y + ra.h / 2;
     return [[right, midY], [right + 30, midY], [right + 30, ra.y - 30], [midX, ra.y - 30], [midX, ra.y]];
   }
-  if (e.route === 'straight' || (!loop && (containsRect(ra, rb) || containsRect(rb, ra)))) return straightPath(ra, rb, points);
-  const start = a ? endpointRect(a) : ra;
-  const end = b ? endpointRect(b) : rb;
+  const fromSide = a ? e.fromSide : undefined;
+  const toSide = b ? e.toSide : undefined;
+  const straight = () => straightPath(ra, rb, points, fromSide, toSide);
+  if (e.route === 'straight' || (!loop && (containsRect(ra, rb) || containsRect(rb, ra)))) return straight();
+  const start: Rect = a ? { ...endpointRect(a), ...(fromSide ? { side: fromSide } : {}) } : ra;
+  const end: Rect = b ? { ...endpointRect(b), ...(toSide ? { side: toSide } : {}) } : rb;
   const stops: Rect[] = [start, ...points.map(([x, y]) => ({ x, y, w: 0, h: 0 })), end];
   // Attached shapes are walls for the legs between bend points.
   const ends = [...(a ? [{ id: a.id, rect: start }] : []), ...(b && !loop ? [{ id: b.id, rect: end }] : [])];
@@ -526,7 +541,7 @@ export function edgePath(d: Diagram, e: DiagramEdge, ctx: RouteContext = routeCo
       : isPoint(s0) && !isPoint(s1) && nearRect(s1, s0)
         ? attach([s0.x, s0.y], s1)
         : routeLeg(s0, s1, ctx, endIds, walls, out.length >= 2 ? out[out.length - 2] : undefined);
-    if (!leg) return straightPath(ra, rb, points);
+    if (!leg) return straight();
     out.push(...(out.length ? leg.slice(1) : leg));
   }
   return simplify(out, points);
@@ -564,15 +579,22 @@ const within = (r: Rect, p: Rect, m: number) => p.x >= r.x - m && p.x <= r.x + r
 const nearRect = (r: Rect, p: Rect) => within(r, p, MARGIN + 1);
 
 function routeLeg(s: Rect, t: Rect, ctx: RouteContext, endpoints: string[], walls: Array<{ id: string; rect: Rect }>, arrivedFrom?: Pt): Pt[] | null {
-  const tries: Array<{ pad: number; avoid: boolean; margin: number }> = [
+  const pinned = !!(s.side || t.side);
+  const tries: Array<{ pad: number; avoid: boolean; margin: number; unpin?: boolean }> = [
     { pad: CORRIDOR, avoid: true, margin: MARGIN },
     { pad: CORRIDOR * 3, avoid: true, margin: MARGIN },
     // Packed tightly: squeeze through gaps narrower than the usual clearance.
     { pad: CORRIDOR * 3, avoid: true, margin: TIGHT_MARGIN },
+    // A pinned side covered by another shape: let the line choose its side rather than cut through.
+    ...(pinned ? [{ pad: CORRIDOR * 3, avoid: true, margin: TIGHT_MARGIN, unpin: true }] : []),
     // Walled in: still draw right angles, just not around the other shapes.
     { pad: CORRIDOR, avoid: false, margin: MARGIN },
   ];
-  for (const { pad, avoid, margin } of tries) {
+  for (const { pad, avoid, margin, unpin } of tries) {
+    if (unpin) {
+      s = { ...s, side: undefined };
+      t = { ...t, side: undefined };
+    }
     const x1 = Math.min(s.x, t.x) - pad;
     const y1 = Math.min(s.y, t.y) - pad;
     const x2 = Math.max(s.x + s.w, t.x + t.w) + pad;

@@ -70,6 +70,9 @@ input, select { font: inherit; border: 1px solid var(--line); border-radius: 4px
 .canvas .bend-add:hover { opacity: 1; }
 .canvas .rubber { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; vector-effect: non-scaling-stroke; }
 .canvas .connector.aim { fill: #D13212; }
+.canvas .end-handle { fill: #fff; stroke: var(--accent); stroke-width: 2; cursor: move; vector-effect: non-scaling-stroke; }
+.canvas .end-handle.pinned { fill: var(--accent); }
+.canvas .marquee { fill: rgba(9, 114, 211, .08); stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; vector-effect: non-scaling-stroke; }
 .canvas .rubber.aim { stroke: #D13212; }
 .canvas .node.step, .canvas .node.legend { cursor: move; }
 .status { padding: 4px 10px; font-size: 12px; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line); }

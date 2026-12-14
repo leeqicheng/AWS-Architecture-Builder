@@ -75,6 +75,18 @@ export function renumberSteps(d: Diagram): void {
   stepsInOrder(d).forEach((n, i) => (n.step!.n = i + 1));
 }
 
+/** Side of a shape a connection is pinned to. */
+export type Side = 'top' | 'right' | 'bottom' | 'left';
+export const SIDES: readonly Side[] = ['top', 'right', 'bottom', 'left'];
+
+/** The side of a shape facing a point: the one the point is furthest beyond, relative to the shape's size. */
+export function nearestSide(n: { x: number; y: number; w: number; h: number }, px: number, py: number): Side {
+  const dx = (px - (n.x + n.w / 2)) / Math.max(1, n.w / 2);
+  const dy = (py - (n.y + n.h / 2)) / Math.max(1, n.h / 2);
+  if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 'right' : 'left';
+  return dy > 0 ? 'bottom' : 'top';
+}
+
 export interface DiagramEdge {
   id: string;
   /** Node IDs, or an empty string when the endpoint has a canvas position. */
@@ -82,6 +94,10 @@ export interface DiagramEdge {
   to: string;
   fromPoint?: { x: number; y: number };
   toPoint?: { x: number; y: number };
+  /** Side of the start shape the line leaves from (default: whichever routes best). */
+  fromSide?: Side;
+  /** Side of the end shape the line arrives at (default: whichever routes best). */
+  toSide?: Side;
   label?: string;
   dashed?: boolean;
   /** 'orthogonal' (default): right-angled, routed around shapes. 'straight': direct line. */
@@ -331,6 +347,8 @@ export function validateDiagram(x: unknown): Diagram {
       ...(e.label ? { label: String(e.label).slice(0, 200) } : {}),
       ...(e.dashed ? { dashed: true } : {}),
       ...(e.route === 'straight' ? { route: 'straight' as const } : {}),
+      ...(SIDES.includes(e.fromSide as Side) && !fromPoint ? { fromSide: e.fromSide } : {}),
+      ...(SIDES.includes(e.toSide as Side) && !toPoint ? { toSide: e.toSide } : {}),
       ...(points.length ? { points } : {}),
     });
   }
