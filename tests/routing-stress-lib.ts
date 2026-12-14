@@ -88,6 +88,8 @@ export function problems(d: Diagram, e: DiagramEdge, pts: Pt[] | null | undefine
     return out;
   }
   if (!isOrthogonal(pts)) {
+    // Overlapping shapes are joined by a straight line: there is no outside to route through.
+    if (overlaps(endpointRect(a), endpointRect(b))) return out;
     // The router gave up and drew it straight. Only acceptable when there is genuinely no way through.
     if (stats) stats.fallbacks++;
     return out;
@@ -97,6 +99,24 @@ export function problems(d: Diagram, e: DiagramEdge, pts: Pt[] | null | undefine
   const rb = endpointRect(b);
   if (!endsOn(a, pts[0])) out.push(`start ${pts[0]} not on the border of ${a.id}`);
   if (!endsOn(b, pts[pts.length - 1])) out.push(`end ${pts[pts.length - 1]} not on the border of ${b.id}`);
+  // Pinned ends leave and arrive through their side (unless a bend right next to the shape takes over).
+  const near = (n: DiagramNode) => (e.points ?? []).some((p) => { const r = endpointRect(n); return p.x >= r.x - 15 && p.x <= r.x + r.w + 15 && p.y >= r.y - 15 && p.y <= r.y + r.h + 15; });
+  const sideOk = (n: DiagramNode, side: string, [x, y]: Pt) => {
+    const r = endpointRect(n);
+    const [l, rt] = r.sx ?? [r.x, r.x + r.w];
+    const at = side === 'left' ? Math.abs(x - l) : side === 'right' ? Math.abs(x - rt) : side === 'top' ? Math.abs(y - r.y) : Math.abs(y - (r.y + r.h));
+    return at < 0.6;
+  };
+  // A side another shape sits right against cannot be used: the line then chooses its own side.
+  const sideBlocked = (n: DiagramNode, side: string) => {
+    const r = endpointRect(n);
+    const [l, rt] = r.sx ?? [r.x, r.x + r.w];
+    const strip: Rect =
+      side === 'left' ? { x: r.x - 20, y: n.y, w: l - r.x + 20, h: n.h } : side === 'right' ? { x: rt, y: n.y, w: r.x + r.w - rt + 20, h: n.h } : side === 'top' ? { x: r.x, y: r.y - 20, w: r.w, h: 20 } : { x: r.x, y: r.y + r.h, w: r.w, h: 20 };
+    return obstaclesOf(d).some((o) => o.id !== n.id && overlaps(strip, o.rect));
+  };
+  if (e.fromSide && !near(a) && !sideBlocked(a, e.fromSide) && !sideOk(a, e.fromSide, pts[0])) out.push(`start ${pts[0]} not on the ${e.fromSide} of ${a.id}`);
+  if (e.toSide && !near(b) && !sideBlocked(b, e.toSide) && !sideOk(b, e.toSide, pts[pts.length - 1])) out.push(`end ${pts[pts.length - 1]} not on the ${e.toSide} of ${b.id}`);
   // A bend the user put inside (or right next to) a shape forces the line into it.
   const bends = (e.points ?? []).map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 }));
   const bendIn = (r: Rect, m = 15) => bends.some((p) => p.x >= r.x - m && p.x <= r.x + r.w + m && p.y >= r.y - m && p.y <= r.y + r.h + m);
@@ -155,6 +175,8 @@ export function randomEdges(r: Rng, nodes: DiagramNode[], count: number, bends =
       for (let p = r.int(1, 3); p > 0; p--) e.points.push({ x: r.int(-100, 1300), y: r.int(-100, 900) });
     }
     if (r.chance(0.05)) e.route = 'straight';
+    if (r.chance(0.2)) e.fromSide = r.pick(['top', 'right', 'bottom', 'left'] as const);
+    if (r.chance(0.2)) e.toSide = r.pick(['top', 'right', 'bottom', 'left'] as const);
     edges.push(e);
   }
   return edges;

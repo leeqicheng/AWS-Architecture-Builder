@@ -21,7 +21,7 @@ import type { IconKind } from '../icon-library/core/types.ts';
 import { bytesToBase64, inspectSvg, sanitizeSvg } from '../icon-library/core/svg.ts';
 import { AwsIconMatcher } from './drawio-match.ts';
 import { DRAWIO_AWS_TITLES } from './drawio-aws-titles.ts';
-import { emptyDiagram, newId, reparentAll, type BoxStyle, type Diagram, type DiagramEdge, type DiagramNode, type EmbeddedIcon } from './model.ts';
+import { emptyDiagram, newId, reparentAll, type BoxStyle, type Diagram, type DiagramEdge, type DiagramNode, type EmbeddedIcon, type Side } from './model.ts';
 
 /* ================================================================ XML */
 
@@ -664,6 +664,11 @@ export function convertPage(page: DrawioPage, ctx: ImportContext, meta: { file: 
       ...(straight ? { route: 'straight' as const } : {}),
       ...(points.length ? { points: points.slice(0, 100) } : {}),
     };
+    // Lines pinned to a side in draw.io (exitX/exitY, entryX/entryY) stay pinned to that side.
+    const fromSide = sideOf(c.style.exitX, c.style.exitY);
+    const toSide = sideOf(c.style.entryX, c.style.entryY);
+    if (fromSide && e.from) e.fromSide = fromSide;
+    if (toSide && e.to) e.toSide = toSide;
     diagram.edges.push(e);
     report.edges++;
   }
@@ -775,3 +780,15 @@ export function jpegSize(b: Uint8Array): { width: number; height: number } {
 }
 
 export { bytesToBase64 };
+
+/** The side of a shape a draw.io connection point (fractions of width and height) lies on, if any. */
+export function sideOf(fx: string | undefined, fy: string | undefined): Side | undefined {
+  const x = fx === undefined ? NaN : Number(fx);
+  const y = fy === undefined ? NaN : Number(fy);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined;
+  if (x === 0) return 'left';
+  if (x === 1) return 'right';
+  if (y === 0) return 'top';
+  if (y === 1) return 'bottom';
+  return undefined;
+}
