@@ -13,6 +13,12 @@ official package, and an automated audit proves that every icon is included.
 - **No runtime dependencies, no backend, no network access.** `dist/AWS-Architecture-Builder.html` is a single
   file that runs from disk.
 
+## Just want to use it?
+
+Copy the [`app/`](app/) folder anywhere and double-click **`AWS Architecture Builder.html`**. It opens
+in your browser and works offline, with no installation. Refresh the folder after code changes with
+`npm run release`.
+
 ## Quick start
 
 ```bash

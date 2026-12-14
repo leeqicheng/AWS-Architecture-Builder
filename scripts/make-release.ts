@@ -1,0 +1,46 @@
+/**
+ * Copies the standalone build into app/, a folder you can transfer anywhere:
+ * double-click "AWS Architecture Builder.html" and it opens in the browser,
+ * fully offline. Run after `npm run build` (or use `npm run release`).
+ */
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const OUT = join(ROOT, 'app');
+mkdirSync(OUT, { recursive: true });
+copyFileSync(join(ROOT, 'dist', 'AWS-Architecture-Builder.html'), join(OUT, 'AWS Architecture Builder.html'));
+const m = JSON.parse(readFileSync(join(ROOT, 'icon-library', 'aws-icons-manifest.json'), 'utf8'));
+writeFileSync(
+  join(OUT, 'README.txt'),
+  `AWS Architecture Builder - portable app
+=======================================
+
+HOW TO USE
+  Double-click "AWS Architecture Builder.html".
+  It opens in your web browser. No installation, no server, no internet needed.
+
+  You can copy this whole folder (or just the .html file) to any computer,
+  USB stick or network share.
+
+WHAT IS INSIDE
+  A single self-contained file with the complete official AWS Architecture
+  Icons library, package ${m.package.version} (${m.icons.length} icons).
+
+YOUR WORK
+  - Diagrams auto-save in the browser you open the file with.
+  - Use Save to keep a .awsarch.json file (it embeds every icon it uses),
+    and Open to load it again on any computer.
+  - Export gives SVG, PNG or HTML for documents and slides.
+
+BROWSERS
+  Tested with Chromium-based browsers (Google Chrome, Microsoft Edge).
+  Use a current version of Chrome, Edge, Firefox or Safari.
+
+UPDATING THE AWS ICONS
+  Click "Icon Library" in the app and import a newer official
+  Icon-package ZIP from https://aws.amazon.com/architecture/icons/
+  (downloaded on any connected machine). Existing diagrams keep working.
+`.replace(/\n/g, '\r\n'),
+);
+console.log(`Portable app written to app/ (package ${m.package.version}, ${m.icons.length} icons)`);
