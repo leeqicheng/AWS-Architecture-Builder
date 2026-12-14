@@ -1,5 +1,7 @@
 # AWS Architecture Builder
 
+> Continuing this work? Read [REVISION.md](REVISION.md) first.
+
 An offline, standalone AWS architecture diagram editor that bundles the **complete official AWS Architecture
 Icons library**. The catalogue isn't a hand-maintained list. A build-time generator produces it from the
 official package, and an automated audit proves that every icon is included.
@@ -65,7 +67,7 @@ Open `dist/AWS-Architecture-Builder.html` in a browser. Nothing else is needed.
 
 | Step | Command | Output |
 |---|---|---|
-| Download the official package (developers only) | `npm run icons:fetch` (or `-- --file Icon-package.zip` offline) | `vendor/aws-icon-package/*.zip`, `package-info.json` |
+| Download the official package (developers only; the current ZIP is already committed) | `npm run icons:fetch` (or `-- --file Icon-package.zip` offline) | `vendor/aws-icon-package/*.zip`, `package-info.json` |
 | Generate the catalogue | `npm run icons:build` | `icon-library/aws-icons-manifest.json`, `icon-library/source-inventory.json`, `icon-library/assets/**` |
 | Bundle for offline use | runs as part of `npm run build` | `public/aws-icon-library.js` |
 | Completeness audit | `npm run audit:icons` | `aws-icon-audit.json`, `AWS-ICON-AUDIT.md` |

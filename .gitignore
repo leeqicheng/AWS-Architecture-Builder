@@ -2,7 +2,6 @@ node_modules/
 dist/
 public/aws-icon-library.js
 public/aws-icons-manifest.json
-vendor/aws-icon-package/*.zip
 vendor/aws-icon-package/extracted/
 test-results/
 *.log

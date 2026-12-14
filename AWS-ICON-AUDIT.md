@@ -1,6 +1,6 @@
 # AWS Icon Completeness Audit
 
-Generated 2026-12-14T03:41:07.908Z by `npm run audit:icons`. Machine-readable results: [aws-icon-audit.json](aws-icon-audit.json).
+Generated 2026-12-14T03:44:28.159Z by `npm run audit:icons`. Machine-readable results: [aws-icon-audit.json](aws-icon-audit.json).
 
 **Result: PASS — coverage 100% of unique applicable icons** (unique applicable icons (size, format, resolution and theme variants of one icon count once)).
 
@@ -230,4 +230,4 @@ Additional categories discovered in the package: Customer Experience, Multicloud
 
 ## Browser run (stage 5)
 
-Standalone build opened from disk with networking disabled; 895 catalogue entries dragged through the real drag-and-drop handlers, 884 canvas images decoded and painted, whole diagram exported as SVG (3.9 MiB, 884 embedded images), JSON (911 embedded icons) and HTML. Network requests: 0. Duration: 9.1 s.
+Standalone build opened from disk with networking disabled; 895 catalogue entries dragged through the real drag-and-drop handlers, 884 canvas images decoded and painted, whole diagram exported as SVG (3.9 MiB, 884 embedded images), JSON (911 embedded icons) and HTML. Network requests: 0. Duration: 8.8 s.
