@@ -3,6 +3,11 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 12 — servers, devices and public connections
+
+- Added a **Servers & Clients** library tab with 22 generic SVG symbols, including web, application, file and DNS servers, virtual machines, public clients, browser and tablet clients, public endpoints and edge gateways.
+- Generic symbols are also findable in the default search. Saved diagram files embed any SVGs they use.
+
 ## Revision 11 — editable import from flat images
 
 - PNG and JPEG imports can look for AWS icons and straight arrows when there is no embedded diagram. Recognized objects become native diagram nodes and edges. The user reviews a summary before opening the diagram and can optionally keep the source image as a locked reference.
@@ -19,7 +24,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 11)
+## Current state (revision 12)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -37,7 +42,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - **Status:** all checks passed at the last run.
   - `npm test`: 197 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 28 end-to-end checks
+  - `npm run test:e2e`: 29 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 

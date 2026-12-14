@@ -49,7 +49,7 @@ describe('mandatory components', () => {
 });
 
 describe('tabs', () => {
-  it('has all ten tabs', () => expect(TABS.map((t) => t.label)).toHaveLength(10));
+  it('includes a Servers & Clients tab', () => expect(TABS).toContainEqual({ id: 'server-clients', label: 'Servers & Clients' }));
   it('All AWS Icons lists every official icon', () => {
     const all = new Set(lib.query({ tab: 'all' }).map((i) => i.id));
     for (const icon of lib.installed.manifest.icons) expect(all.has(icon.id), icon.id).toBe(true);

@@ -1,6 +1,6 @@
 # AWS Icon Completeness Audit
 
-Generated 2026-12-14T03:44:28.159Z by `npm run audit:icons`. Machine-readable results: [aws-icon-audit.json](aws-icon-audit.json).
+Generated 2026-12-14T07:47:55.387Z by `npm run audit:icons`. Machine-readable results: [aws-icon-audit.json](aws-icon-audit.json).
 
 **Result: PASS — coverage 100% of unique applicable icons** (unique applicable icons (size, format, resolution and theme variants of one icon count once)).
 
@@ -32,7 +32,7 @@ Generated 2026-12-14T03:44:28.159Z by `npm run audit:icons`. Machine-readable re
 | **Bundled icons** | **809** (859 asset files) |
 | **Searchable icons** | **809** |
 | Categories | 28 |
-| Additional catalogue items | 26 resource shapes, 34 boundary presets, 26 generic enterprise symbols |
+| Additional catalogue items | 26 resource shapes, 34 boundary presets, 36 generic enterprise symbols |
 
 ## Duplicate variants (not counted as separate icons)
 
@@ -87,7 +87,7 @@ Package notes:
 | ✅ PASS | Zero broken icon references (manifest -> asset file -> bundle payload) | 859 assets, 0 broken |
 | ✅ PASS | Bundled assets match the manifest hashes | 0 mismatches |
 | ✅ PASS | Bundled assets are byte-identical to the official source files (original colours and proportions) | 0 modified |
-| ✅ PASS | Standalone offline HTML embeds the complete icon library | 3.4 MiB |
+| ✅ PASS | Standalone offline HTML embeds the complete icon library | 3.5 MiB |
 | ✅ PASS | 100% of bundled unique icons are listed in the catalogue (All AWS Icons) | 809 listed; 0 missing |
 | ✅ PASS | Every icon is found by searching its name | 809/809 found |
 | ✅ PASS | Every icon category is searchable | 28 categories; unsearchable: none |
@@ -95,11 +95,11 @@ Package notes:
 | ✅ PASS | All mandatory networking/security components are available | 85/85; failures: none |
 | ✅ PASS | All required architecture group boundaries are available | 34 boundary presets; missing: none |
 | ✅ PASS | Amazon VPC Lattice is available as an official icon | aws/service/amazon-vpc-lattice |
-| ✅ PASS | Every catalogue entry can be dragged onto the canvas | 895/895 dragged (895 catalogue items) |
-| ✅ PASS | Zero failed icon rendering tests | 884 canvas images decoded and painted; 0 failed |
+| ✅ PASS | Every catalogue entry can be dragged onto the canvas | 905/905 dragged (905 catalogue items) |
+| ✅ PASS | Zero failed icon rendering tests | 894 canvas images decoded and painted; 0 failed |
 | ✅ PASS | Every official icon rendered on the canvas | 809/809 |
-| ✅ PASS | Exported SVG is self-contained, valid and renders | 3.9 MiB, 884 embedded images, 0 external refs |
-| ✅ PASS | Exported diagram reloads with every icon embedded (no library needed) | 911 embedded icon snapshots; 0 unresolved after reload |
+| ✅ PASS | Exported SVG is self-contained, valid and renders | 3.9 MiB, 894 embedded images, 0 external refs |
+| ✅ PASS | Exported diagram reloads with every icon embedded (no library needed) | 921 embedded icon snapshots; 0 unresolved after reload |
 | ✅ PASS | Exported HTML has no external references | 0 external refs |
 | ✅ PASS | No network requests while running (offline mode) | 0 requests |
 | ✅ PASS | No console errors | none |
@@ -230,4 +230,4 @@ Additional categories discovered in the package: Customer Experience, Multicloud
 
 ## Browser run (stage 5)
 
-Standalone build opened from disk with networking disabled; 895 catalogue entries dragged through the real drag-and-drop handlers, 884 canvas images decoded and painted, whole diagram exported as SVG (3.9 MiB, 884 embedded images), JSON (911 embedded icons) and HTML. Network requests: 0. Duration: 8.8 s.
+Standalone build opened from disk with networking disabled; 905 catalogue entries dragged through the real drag-and-drop handlers, 894 canvas images decoded and painted, whole diagram exported as SVG (3.9 MiB, 894 embedded images), JSON (921 embedded icons) and HTML. Network requests: 0. Duration: 10.9 s.

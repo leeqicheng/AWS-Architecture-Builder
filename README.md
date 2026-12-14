@@ -96,7 +96,10 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
 ![Numbered steps pointing at components, with the steps legend](docs/images/steps.png)
 
 - **Library tabs:** All AWS Icons, Services, Resources, Architecture Groups, Networking, Security,
-  Enterprise Infrastructure, Custom Icons, Favourites and Recently Used, plus a filter for every category.
+  Servers & Clients, Enterprise Infrastructure, Custom Icons, Favourites and Recently Used, plus a filter for every category.
+  Use **Servers & Clients** to draw paths such as **Browser Client → Internet → Edge Gateway → Web Server**.
+  The tab includes generic servers, laptops, workstations, phones, public clients and network interfaces.
+  They are available offline, and diagrams embed the SVGs they use.
 - **Canvas:**
   - Drag and drop, move, resize, lock, relabel, duplicate and delete.
   - Connect items by dragging the blue dot. Connections can have labels and dashed lines.
