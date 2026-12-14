@@ -5,7 +5,8 @@
  */
 import type { IconLibrary } from '../icon-library/library.ts';
 import { toDataUrl } from '../icon-library/library.ts';
-import { drawOrder, byId, layerOf, type Diagram, type DiagramNode } from './model.ts';
+import { drawOrder, layerOf, type Diagram, type DiagramNode } from './model.ts';
+import { midpoint, routeAll } from './routing.ts';
 
 export function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -118,41 +119,28 @@ function renderImage(lib: IconLibrary, d: Diagram, n: DiagramNode): string {
   return s + '</g>';
 }
 
-/** Point where the segment from the centre of `n` towards (tx,ty) leaves its rectangle. */
-function boundaryPoint(n: DiagramNode, tx: number, ty: number): [number, number] {
-  const cx = n.x + n.w / 2;
-  const cy = n.y + n.h / 2;
-  const dx = tx - cx;
-  const dy = ty - cy;
-  if (dx === 0 && dy === 0) return [cx, cy];
-  const sx = dx !== 0 ? n.w / 2 / Math.abs(dx) : Infinity;
-  const sy = dy !== 0 ? n.h / 2 / Math.abs(dy) : Infinity;
-  const s = Math.min(sx, sy);
-  return [cx + dx * s, cy + dy * s];
-}
-
 export function renderEdges(d: Diagram, selected: Set<string> = new Set()): string {
+  const routes = routeAll(d);
   let s = '';
   for (const e of d.edges) {
-    const a = byId(d, e.from);
-    const b = byId(d, e.to);
-    if (!a || !b) continue;
-    const [x1, y1] = boundaryPoint(a, b.x + b.w / 2, b.y + b.h / 2);
-    const [x2, y2] = boundaryPoint(b, a.x + a.w / 2, a.y + a.h / 2);
+    const pts = routes.get(e.id);
+    if (!pts) continue;
     const sel = selected.has(e.id);
+    const list = pts.map((p) => `${round(p[0])},${round(p[1])}`).join(' ');
     s += `<g class="edge${sel ? ' selected' : ''}" data-edge="${esc(e.id)}">`;
-    s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="12"/>`;
-    s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${sel ? '#0972D3' : '#545B64'}" stroke-width="${sel ? 2.5 : 1.6}"${e.dashed ? ' stroke-dasharray="6 4"' : ''} marker-end="url(#arrow)"/>`;
+    s += `<polyline points="${list}" fill="none" stroke="transparent" stroke-width="12"/>`;
+    s += `<polyline points="${list}" fill="none" stroke="${sel ? '#0972D3' : '#545B64'}" stroke-width="${sel ? 2.5 : 1.6}" stroke-linejoin="round"${e.dashed ? ' stroke-dasharray="6 4"' : ''} marker-end="url(#arrow)"/>`;
     if (e.label) {
-      const mx = (x1 + x2) / 2;
-      const my = (y1 + y2) / 2;
+      const [mx, my] = midpoint(pts);
       const w = e.label.length * 6.4 + 10;
-      s += `<rect x="${mx - w / 2}" y="${my - 9}" width="${w}" height="18" rx="3" fill="#fff" opacity="0.9"/><text x="${mx}" y="${my + 4}" ${FONT} font-size="11" fill="#232F3E" text-anchor="middle">${esc(e.label)}</text>`;
+      s += `<rect x="${round(mx - w / 2)}" y="${round(my - 9)}" width="${round(w)}" height="18" rx="3" fill="#fff" opacity="0.9"/><text x="${round(mx)}" y="${round(my + 4)}" ${FONT} font-size="11" fill="#232F3E" text-anchor="middle">${esc(e.label)}</text>`;
     }
     s += '</g>';
   }
   return s;
 }
+
+const round = (v: number) => Math.round(v * 10) / 10;
 
 export function renderNodes(lib: IconLibrary, d: Diagram, kind: 'group' | 'icon'): string {
   return drawOrder(d)
@@ -168,6 +156,14 @@ export const ARROW_DEFS = `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9"
 export function diagramBounds(d: Diagram): { x: number; y: number; w: number; h: number } {
   if (!d.nodes.length) return { x: 0, y: 0, w: 400, h: 300 };
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  for (const e of d.edges) {
+    for (const p of e.points ?? []) {
+      x1 = Math.min(x1, p.x);
+      y1 = Math.min(y1, p.y);
+      x2 = Math.max(x2, p.x);
+      y2 = Math.max(y2, p.y);
+    }
+  }
   for (const n of d.nodes) {
     x1 = Math.min(x1, n.x);
     y1 = Math.min(y1, n.y - 12);

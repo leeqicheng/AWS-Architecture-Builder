@@ -16,6 +16,7 @@
     "build": "npm run icons:bundle && tsc --noEmit && vite build && node scripts/make-standalone.ts",
     "test": "vitest run",
     "test:e2e": "node scripts/e2e.ts",
+    "docs:screenshots": "node scripts/screenshots.ts",
     "audit:icons": "node scripts/audit-icons.ts",
     "verify": "npm test && npm run build && npm run audit:icons && npm run test:e2e",
     "release": "npm run build && node scripts/make-release.ts"

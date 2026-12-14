@@ -2,15 +2,18 @@
 import type { App } from './app.ts';
 import { ARROW_DEFS, esc, renderEdges, renderNodes } from './render.ts';
 import { byId, descendants, moveNodes, reparentAll, resizeNode, newId, type DiagramNode } from './model.ts';
+import { routeAll } from './routing.ts';
 
 type Drag =
   | { mode: 'move'; ids: string[]; lastX: number; lastY: number; moved: boolean }
   | { mode: 'resize'; id: string; corner: string; start: { x: number; y: number; w: number; h: number }; sx: number; sy: number }
   | { mode: 'pan'; sx: number; sy: number; vx: number; vy: number; moved: boolean }
-  | { mode: 'connect'; from: string; x: number; y: number };
+  | { mode: 'connect'; from: string; x: number; y: number }
+  | { mode: 'bend'; edge: string; index: number; moved: boolean };
 
 export const DRAG_MIME = 'application/x-awsab-item';
 const GRID = 10;
+const snapTo = (v: number) => Math.round(v / GRID) * GRID;
 
 export class Editor {
   readonly svg: SVGSVGElement;
@@ -21,6 +24,7 @@ export class Editor {
   private layerOverlay!: SVGGElement;
   view = { x: 40, y: 40, zoom: 1 };
   private drag: Drag | null = null;
+  private lastBend: { key: string; at: number } | null = null;
   private raf = 0;
   readonly app: App;
 
@@ -70,6 +74,8 @@ export class Editor {
     for (const n of nodes) {
       s += `<rect class="sel" x="${n.x - 3}" y="${n.y - 3}" width="${n.w + 6}" height="${n.h + 6}"/>`;
     }
+    const edge = selection.size === 1 ? diagram.edges.find((e) => selection.has(e.id)) : undefined;
+    if (edge) s += this.bendHandles(edge.id);
     if (nodes.length === 1 && !nodes[0].locked) {
       const n = nodes[0];
       const hs = 8 / this.view.zoom;
@@ -84,6 +90,35 @@ export class Editor {
       s += `<circle class="connector" data-handle="connect" cx="${n.x + n.w + 14 / this.view.zoom}" cy="${n.y + n.h / 2}" r="${r}"><title>Drag to another node to connect</title></circle>`;
     }
     this.layerOverlay.innerHTML = s + extra;
+  }
+
+  /**
+   * Handles of a selected connection: a circle on every bend point (drag to
+   * move, double-click to remove) and a square in the middle of every segment
+   * (drag to add a bend there).
+   */
+  private bendHandles(edgeId: string): string {
+    const d = this.app.diagram;
+    const e = d.edges.find((x) => x.id === edgeId);
+    const path = e && routeAll(d).get(e.id);
+    if (!e || !path) return '';
+    const pts = e.points ?? [];
+    const r = 6 / this.view.zoom;
+    const hs = 8 / this.view.zoom;
+    // Index along the path of each bend point, to know where a new one is inserted.
+    const at = pts.map((p) => path.findIndex(([x, y]) => Math.abs(x - p.x) < 0.5 && Math.abs(y - p.y) < 0.5));
+    let s = '';
+    for (let k = 0; k < path.length - 1; k++) {
+      const [x1, y1] = path[k];
+      const [x2, y2] = path[k + 1];
+      if (Math.hypot(x2 - x1, y2 - y1) < 24 / this.view.zoom) continue;
+      const insert = at.filter((i) => i >= 0 && i <= k).length;
+      s += `<rect class="bend-add" data-addbend="${insert}" x="${(x1 + x2) / 2 - hs / 2}" y="${(y1 + y2) / 2 - hs / 2}" width="${hs}" height="${hs}"><title>Drag to bend the line here</title></rect>`;
+    }
+    pts.forEach((p, i) => {
+      s += `<circle class="bend" data-bend="${i}" cx="${p.x}" cy="${p.y}" r="${r}"><title>Drag to move the bend; double-click to remove it</title></circle>`;
+    });
+    return s;
   }
 
   fit(): void {
@@ -167,6 +202,31 @@ export class Editor {
     const handle = t.closest('[data-handle]')?.getAttribute('data-handle');
     const p = this.toWorld(e.clientX, e.clientY);
     this.svg.setPointerCapture(e.pointerId);
+    const bendEl = t.closest('[data-bend], [data-addbend]');
+    const sel = [...app.selection];
+    const selEdge = sel.length === 1 ? app.diagram.edges.find((x) => x.id === sel[0]) : undefined;
+    if (bendEl && selEdge) {
+      const move = bendEl.getAttribute('data-bend');
+      // PointerEvent.detail carries no click count, so double-clicks are timed here.
+      const now = performance.now();
+      const again = move !== null && this.lastBend?.key === `${selEdge.id}:${move}` && now - this.lastBend.at < 450;
+      this.lastBend = move !== null ? { key: `${selEdge.id}:${move}`, at: now } : null;
+      if (again) {
+        // Double-click on a bend removes it (handled here: the canvas captures the pointer).
+        selEdge.points?.splice(Number(move), 1);
+        if (!selEdge.points?.length) delete selEdge.points;
+        this.drag = null;
+        app.commit();
+        return;
+      }
+      if (move !== null) this.drag = { mode: 'bend', edge: selEdge.id, index: Number(move), moved: false };
+      else {
+        const index = Number(bendEl.getAttribute('data-addbend'));
+        (selEdge.points ??= []).splice(index, 0, { x: snapTo(p.x), y: snapTo(p.y) });
+        this.drag = { mode: 'bend', edge: selEdge.id, index, moved: true };
+      }
+      return;
+    }
     if (handle && app.selection.size === 1) {
       const id = [...app.selection][0];
       const n = byId(app.diagram, id)!;
@@ -235,6 +295,17 @@ export class Editor {
       const n = byId(app.diagram, d.id)!;
       resizeNode(app.diagram, d.id, { x, y, w, h }, n.type === 'icon' && !e.shiftKey);
       this.scheduleRender();
+    } else if (d.mode === 'bend') {
+      const edge = app.diagram.edges.find((x) => x.id === d.edge);
+      const pt = edge?.points?.[d.index];
+      if (!pt) return;
+      const x = e.altKey ? p.x : snapTo(p.x);
+      const y = e.altKey ? p.y : snapTo(p.y);
+      if (x === pt.x && y === pt.y) return;
+      pt.x = x;
+      pt.y = y;
+      d.moved = true;
+      this.scheduleRender();
     } else if (d.mode === 'connect') {
       d.x = p.x;
       d.y = p.y;
@@ -263,6 +334,8 @@ export class Editor {
     } else if (d.mode === 'resize') {
       reparentAll(app.diagram);
       app.commit();
+    } else if (d.mode === 'bend') {
+      if (d.moved) app.commit();
     } else if (d.mode === 'connect') {
       const target = (document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest('[data-id]')?.getAttribute('data-id');
       if (target && target !== d.from) {

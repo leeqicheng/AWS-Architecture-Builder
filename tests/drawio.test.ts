@@ -173,7 +173,10 @@ describe('draw.io import (uncompressed .drawio)', () => {
     expect(edge('Users', 'NAT gateway')?.label).toBe('HTTPS');
     expect(edge('NAT gateway', 'Order handler')).toMatchObject({ label: 'egress', dashed: true });
     expect(edge('Order handler', 'Orders table')).toBeTruthy();
-    expect(edge('Order handler', 'Assets')).toBeTruthy();
+    // draw.io waypoints are kept; a straight draw.io edge with waypoints stays straight through them.
+    expect(edge('Order handler', 'Assets')).toMatchObject({ route: 'straight', points: [{ x: 860, y: 120 }] });
+    // Edges without waypoints are routed around shapes.
+    expect(edge('Users', 'NAT gateway')?.route).toBeUndefined();
     expect(edge('On-prem', 'Cloud')).toBeTruthy();
     expect(r.edges).toBe(5);
     expect(r.skipped.some((s) => s.includes('"dangling"'))).toBe(true);
@@ -255,12 +258,25 @@ describe('draw.io AWS shape coverage', () => {
   const data = JSON.parse(readFileSync(join(ROOT, 'tests', 'fixtures', 'drawio-aws4-shapes.json'), 'utf8')) as { shapes: Array<[string, string, string]> };
   const pref = (kind: string) => (kind === 'resIcon' ? (['service', 'resource', 'general', 'group', 'category'] as const) : (['resource', 'general', 'service', 'group', 'category'] as const));
 
-  it('maps at least 97% of draw.io AWS shapes onto official icons', () => {
-    const m = ctx.matcher;
-    const missed = data.shapes.filter(([k, n, t]) => !m.match([n, t], [...pref(k)]));
-    const rate = 1 - missed.length / data.shapes.length;
+  it('maps at least 96% of draw.io AWS shapes onto official icons, from the shape name alone', async () => {
+    // A real file stores only the shape name; the importer looks up draw.io's title itself.
+    let mapped = 0;
+    const missed: string[] = [];
+    for (const [k, n] of data.shapes) {
+      const style = k === 'resIcon' ? `shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.${n};` : `shape=mxgraph.aws4.${n};`;
+      const xml = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="a" value="" style="${style}" vertex="1" parent="1"><mxGeometry width="48" height="48" as="geometry"/></mxCell></root></mxGraphModel>`;
+      const { report } = convertPage((await readDrawioPages(enc.encode(xml)))!.pages[0], ctx, { file: 'x', source: 'drawio', pages: [] });
+      if (report.icons === 1) mapped++;
+      else missed.push(n);
+    }
     expect(data.shapes.length).toBeGreaterThan(800);
-    expect(rate, missed.map((x) => x[1]).join(', ')).toBeGreaterThanOrEqual(0.97);
+    expect(mapped / data.shapes.length, missed.join(', ')).toBeGreaterThanOrEqual(0.96);
+  });
+
+  it('does not guess between same-named icons of different services', () => {
+    // "Instance" exists for EC2, Aurora and RDS; only the EC2 shape name says which.
+    expect(ctx.matcher.match(['instance2'], ['resource', 'general', 'service'])?.icon.id).toBe('aws/resource/amazon-ec2.instance');
+    expect(ctx.matcher.match(['topic'], ['resource', 'general', 'service'])).toBeNull();
   });
 
   it('picks the right icon for well-known shapes', () => {
@@ -277,10 +293,23 @@ describe('draw.io AWS shape coverage', () => {
       ['shape', 'application_load_balancer', 'aws/resource/elastic-load-balancing.application-load-balancer'],
       ['shape', 'generic_database', 'aws/general/database'],
       ['shape', 'c5_instance', 'aws/resource/amazon-ec2.instance'],
+      ['shape', 'instance2', 'aws/resource/amazon-ec2.instance'],
+      ['shape', 'rds_instance', 'aws/resource/amazon-aurora.amazon-rds-instance'],
+      ['shape', 'documents3', 'aws/resource/aws-systems-manager.documents'],
     ];
     for (const [kind, name, id] of cases) {
       const title = data.shapes.find(([k, n]) => k === kind && n === name)?.[2];
       expect(m.match([name, title], [...pref(kind)])?.icon.id, name).toBe(id);
     }
+  });
+});
+
+describe('shipped example', () => {
+  it('examples/three-tier-web-app.drawio imports completely', async () => {
+    const bytes = new Uint8Array(readFileSync(join(ROOT, 'examples', 'three-tier-web-app.drawio')));
+    const { diagram, report } = await importBytes(bytes);
+    expect(report).toMatchObject({ icons: 12, groups: 11, edges: 10, unmapped: [], skipped: [] });
+    expect(report.approximate.map((a) => a.icon)).toEqual(['Amazon EC2 Instance', 'Amazon EC2 Instance']);
+    expect(byId(diagram, byLabel(diagram, 'Primary database').parentId)?.label).toBe('Private data subnet A');
   });
 });
