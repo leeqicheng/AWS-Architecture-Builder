@@ -3,6 +3,10 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 14 — rectangle selection
+
+- Shift- or Ctrl-drag on empty canvas draws a selection rectangle; everything wholly inside it is added to the selection, live as the rectangle grows. A plain drag on empty canvas still pans.
+
 ## Revision 13 — pinned connection sides
 
 - A selected connection shows a diamond at each end. Drag it to another side of its shape to pin the line to that side, onto another shape to reconnect, or onto empty canvas to leave the end free. Double-click a pinned diamond to let the router choose again. The properties panel has *Leaves from* and *Arrives at* menus too.
@@ -31,7 +35,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 13)
+## Current state (revision 14)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -49,7 +53,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - **Status:** all checks passed at the last run.
   - `npm test`: 216 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 30 end-to-end checks
+  - `npm run test:e2e`: 31 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 
@@ -215,7 +219,6 @@ Playwright installation if it isn't a project dependency; see `scripts/lib/playw
 
 - Robotics isn't a category in package 07312026; the audit reports it as absent.
 - VPC Lattice has only a service icon. Its sub-components use stand-in shapes.
-- There is no multi-select marquee yet. Shift-click or Ctrl+A selects several items.
 - `dist/` is not committed. The `app/` folder is the committed, ready-to-use copy of the standalone build.
 
 ## Revision log

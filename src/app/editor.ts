@@ -8,6 +8,7 @@ type Drag =
   | { mode: 'move'; ids: string[]; lastX: number; lastY: number; moved: boolean }
   | { mode: 'resize'; id: string; corner: string; start: { x: number; y: number; w: number; h: number }; sx: number; sy: number }
   | { mode: 'pan'; sx: number; sy: number; vx: number; vy: number; moved: boolean }
+  | { mode: 'marquee'; x0: number; y0: number; base: Set<string>; moved: boolean }
   | { mode: 'connect'; from: string; x: number; y: number }
   | { mode: 'bend'; edge: string; index: number; moved: boolean }
   | { mode: 'end'; edge: string; end: 'from' | 'to'; moved: boolean };
@@ -305,9 +306,19 @@ export class Editor {
       app.selection = new Set([edgeId]);
       app.selectionChanged();
       this.drag = null;
+    } else if (e.shiftKey || e.metaKey || e.ctrlKey) {
+      // Shift- or Ctrl-drag on the empty canvas draws a selection rectangle.
+      this.drag = { mode: 'marquee', x0: p.x, y0: p.y, base: new Set(app.selection), moved: false };
     } else {
       this.drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, vx: this.view.x, vy: this.view.y, moved: false };
     }
+  }
+
+  /** Items lying wholly inside a rectangle. */
+  private inside(r: { x: number; y: number; w: number; h: number }): string[] {
+    return this.app.diagram.nodes
+      .filter((n) => n.x >= r.x && n.y >= r.y && n.x + n.w <= r.x + r.w && n.y + n.h <= r.y + r.h)
+      .map((n) => n.id);
   }
 
   private onMove(e: PointerEvent): void {
@@ -320,6 +331,16 @@ export class Editor {
       this.view.y = d.vy + (e.clientY - d.sy);
       d.moved = d.moved || Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) > 3;
       this.viewport.setAttribute('transform', `translate(${this.view.x} ${this.view.y}) scale(${this.view.zoom})`);
+    } else if (d.mode === 'marquee') {
+      const r = { x: Math.min(d.x0, p.x), y: Math.min(d.y0, p.y), w: Math.abs(p.x - d.x0), h: Math.abs(p.y - d.y0) };
+      d.moved = d.moved || r.w + r.h > 4 / this.view.zoom;
+      if (!d.moved) return;
+      const next = new Set([...d.base, ...this.inside(r)]);
+      if (next.size !== app.selection.size || [...next].some((id) => !app.selection.has(id))) {
+        app.selection = next;
+        app.selectionChanged();
+      }
+      this.renderOverlay(`<rect class="marquee" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>`);
     } else if (d.mode === 'move') {
       const snap = (v: number) => (e.altKey ? v : Math.round(v / GRID) * GRID);
       const dx = snap(p.x - d.lastX);
@@ -387,6 +408,8 @@ export class Editor {
         app.selectionChanged();
       }
       this.render();
+    } else if (d.mode === 'marquee') {
+      this.renderOverlay();
     } else if (d.mode === 'move') {
       if (d.moved) {
         reparentAll(app.diagram);
