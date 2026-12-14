@@ -3,6 +3,11 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 18 — two-way arrows and four-side connection handles
+
+- A selected box or icon shows a connector handle on each side. Dropping near a target edge pins the arrival side; dropping in the centre keeps automatic routing.
+- Connections can have arrowheads at either end, at both ends, or neither. Native saves and SVG exports preserve them. draw.io import reads its start and end arrow settings.
+
 ## Revision 17 — VPC Lattice and other networking symbols
 
 - Checked the AWS Architecture Icons ZIP and both official PowerPoint decks for July 2026. They contain an official VPC Lattice service logo. The service network and other Lattice resources appear in AWS documentation diagrams, with no standalone artwork for those components in the checked packages.
@@ -52,7 +57,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 17)
+## Current state (revision 18)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -68,9 +73,9 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 225 unit tests, including the routing stress tests
+  - `npm test`: 226 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 33 end-to-end checks
+  - `npm run test:e2e`: 34 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 

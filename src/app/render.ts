@@ -213,10 +213,13 @@ export function renderEdges(d: Diagram, selected: Set<string> = new Set()): stri
     const pts = routes.get(e.id);
     if (!pts) continue;
     const sel = selected.has(e.id);
+    const arrows = e.arrowheads ?? 'end';
+    const startMarker = arrows === 'start' || arrows === 'both' ? ' marker-start="url(#arrow)"' : '';
+    const endMarker = arrows === 'end' || arrows === 'both' ? ' marker-end="url(#arrow)"' : '';
     const list = pts.map((p) => `${round(p[0])},${round(p[1])}`).join(' ');
     s += `<g class="edge${sel ? ' selected' : ''}" data-edge="${esc(e.id)}">`;
     s += `<polyline points="${list}" fill="none" stroke="transparent" stroke-width="12"/>`;
-    s += `<polyline points="${list}" fill="none" stroke="${sel ? '#0972D3' : '#545B64'}" stroke-width="${sel ? 2.5 : 1.6}" stroke-linejoin="round"${e.dashed ? ' stroke-dasharray="6 4"' : ''} marker-end="url(#arrow)"/>`;
+    s += `<polyline points="${list}" fill="none" stroke="${sel ? '#0972D3' : '#545B64'}" stroke-width="${sel ? 2.5 : 1.6}" stroke-linejoin="round"${e.dashed ? ' stroke-dasharray="6 4"' : ''}${startMarker}${endMarker}/>`;
     if (e.label) {
       const [mx, my] = midpoint(pts);
       const w = e.label.length * 6.4 + 10;

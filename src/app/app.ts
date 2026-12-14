@@ -2,7 +2,7 @@
 import { IconLibrary, TABS, type CatalogItem, type CustomIcon, type InstalledLibrary, type TabId } from '../icon-library/library.ts';
 import { inspectSvg, sanitizeSvg, bytesToBase64, pngSize } from '../icon-library/core/svg.ts';
 import { Editor, DRAG_MIME } from './editor.ts';
-import { byId, deleteNodes, groupAt, isAnnotation, moveNodes, emptyDiagram, newId, nextStepNumber, renumberSteps, reparentAll, STEP_COLOR, STEP_SIZE, usedIconRefs, validateDiagram, type Diagram, type DiagramNode, type Side } from './model.ts';
+import { ARROWHEADS, byId, deleteNodes, groupAt, isAnnotation, moveNodes, emptyDiagram, newId, nextStepNumber, renumberSteps, reparentAll, STEP_COLOR, STEP_SIZE, usedIconRefs, validateDiagram, type Arrowheads, type Diagram, type DiagramNode, type Side } from './model.ts';
 import { diagramBounds, esc, exportHtml, exportJson, exportSvg } from './render.ts';
 import { prefs, loadCustomIcons, saveCustomIcons, saveDraft } from './store.ts';
 import { openAdmin } from './admin.ts';
@@ -587,7 +587,7 @@ export class App {
         <dt>AWS icon package</dt><dd>${esc(m.package.version)} (${m.icons.filter((i) => i.status !== 'legacy').length} icons)</dd></dl>
         <p class="hint">Drag icons from the library onto the canvas, or click an icon to add it at the centre.
         Drop resources inside a boundary to nest them; moving a boundary moves its contents.
-        Select a node and drag the blue dot to connect it.
+        Select a node and drag a blue dot from the side you want to connect.
         Shift-drag on empty canvas to select everything inside a rectangle; Shift-click adds or removes one item.</p>
         <p class="hint">For a walkthrough (for example a TRA), select a component and click <b>+ Step</b>: it gets the next number and points at that component.</p>
         ${d.nodes.some((n) => n.type === 'step') ? `<fieldset><legend>Steps</legend>
@@ -614,6 +614,9 @@ export class App {
           <option value="orthogonal">Right angles, around shapes</option>
           <option value="straight" ${edge.route === 'straight' ? 'selected' : ''}>Straight</option>
         </select></label>
+        <label>Arrowheads<select id="p-arrowheads">
+          ${ARROWHEADS.map((v) => `<option value="${v}" ${v === (edge.arrowheads ?? 'end') ? 'selected' : ''}>${{ end: 'End only', both: 'Both ends', start: 'Start only', none: 'None' }[v]}</option>`).join('')}
+        </select></label>
         <div class="grid4">${sideSelect('p-fromside', 'Leaves from', edge.fromSide)}${sideSelect('p-toside', 'Arrives at', edge.toSide)}</div>
         <label class="chk"><input type="checkbox" id="p-dashed" ${edge.dashed ? 'checked' : ''}> Dashed</label>
         <p class="hint">Drag a blue square on the line to bend it there. Drag a white dot to move a bend; double-click it to remove it.
@@ -622,6 +625,12 @@ export class App {
       p.querySelector('#p-route')!.addEventListener('change', (e) => {
         if ((e.target as HTMLSelectElement).value === 'straight') edge.route = 'straight';
         else delete edge.route;
+        this.commit();
+      });
+      p.querySelector('#p-arrowheads')!.addEventListener('change', (e) => {
+        const value = (e.target as HTMLSelectElement).value as Arrowheads;
+        if (value === 'end') delete edge.arrowheads;
+        else edge.arrowheads = value;
         this.commit();
       });
       for (const [id, key] of [['p-fromside', 'fromSide'], ['p-toside', 'toSide']] as const) {

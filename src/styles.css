@@ -69,6 +69,7 @@ input, select { font: inherit; border: 1px solid var(--line); border-radius: 4px
 .canvas .bend-add { fill: var(--accent); stroke: #fff; stroke-width: 1; opacity: .75; cursor: copy; vector-effect: non-scaling-stroke; }
 .canvas .bend-add:hover { opacity: 1; }
 .canvas .rubber { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; vector-effect: non-scaling-stroke; }
+.canvas .connector-target { fill: #fff; stroke: var(--accent); stroke-width: 2; pointer-events: none; vector-effect: non-scaling-stroke; }
 .canvas .connector.aim { fill: #D13212; }
 .canvas .end-handle { fill: #fff; stroke: var(--accent); stroke-width: 2; cursor: move; vector-effect: non-scaling-stroke; }
 .canvas .end-handle.pinned { fill: var(--accent); }
