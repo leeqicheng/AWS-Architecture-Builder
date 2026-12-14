@@ -40,6 +40,8 @@ function variants(key: string): string[] {
   };
   strip(/ (resource|resources)$/);
   strip(/ (icon|2|alt)$/);
+  strip(/(?<=[a-z])\d+$/); // draw.io version suffixes: instance2, documents3, shield2
+  strip(/ (light|dark)$/);
   for (const k of [...out]) out.add(k.replace(/\bservice\b/g, '').replace(/\s+/g, ' ').trim());
   return [...out].filter(Boolean);
 }
@@ -116,9 +118,15 @@ export class AwsIconMatcher {
     // AWS IoT): prefer the one whose service shares the most words with the draw.io name.
     const qWords = new Set(keys.flatMap((k) => k.split(' ')));
     const overlap = (i: IconEntry) => (i.service ? matchKey(i.service).split(' ').filter((w) => qWords.has(w)).length : 0);
+    // A name shared by icons of several services that the draw.io name cannot tell
+    // apart (e.g. "Instance": EC2, Aurora, RDS) is ambiguous: no guess is made.
     for (const k of keys) {
       const list = this.byKey.get(k);
-      if (list?.length) return { icon: [...list].sort((a, b) => rank(a) - rank(b) || overlap(b) - overlap(a))[0], via: 'name' };
+      if (!list?.length) continue;
+      const sorted = [...list].sort((a, b) => rank(a) - rank(b) || overlap(b) - overlap(a));
+      const [a, b] = sorted;
+      if (b && rank(a) === rank(b) && overlap(a) === overlap(b) && a.service !== b.service) continue;
+      return { icon: a, via: 'name' };
     }
     for (const k of keys) {
       const hit = unique(this.byAlias.get(k));

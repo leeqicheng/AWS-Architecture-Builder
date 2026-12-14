@@ -20,6 +20,7 @@ import type { BoundaryPreset } from '../icon-library/groups.ts';
 import type { IconKind } from '../icon-library/core/types.ts';
 import { bytesToBase64, inspectSvg, sanitizeSvg } from '../icon-library/core/svg.ts';
 import { AwsIconMatcher } from './drawio-match.ts';
+import { DRAWIO_AWS_TITLES } from './drawio-aws-titles.ts';
 import { emptyDiagram, newId, reparentAll, type BoxStyle, type Diagram, type DiagramEdge, type DiagramNode, type EmbeddedIcon } from './model.ts';
 
 /* ================================================================ XML */
@@ -419,15 +420,21 @@ function dashOf(c: Cell): string {
   return p && /^[\d.\s]+$/.test(p) ? p : '6 4';
 }
 
-function nameOfShape(c: Cell): { name: string; kind: IconKind[] } | null {
+function nameOfShape(c: Cell): { name: string; title?: string; kind: IconKind[] } | null {
   const s = c.style;
   const shape = s.shape ?? '';
   const service: IconKind[] = ['service', 'resource', 'general', 'group', 'category'];
   const resource: IconKind[] = ['resource', 'general', 'service', 'group', 'category'];
-  if (/^mxgraph\.aws\d*\.resourceIcon$/.test(shape) && s.resIcon) return { name: s.resIcon.replace(AWS_SHAPE, '$1'), kind: service };
-  if (/^mxgraph\.aws\d*\.productIcon$/.test(shape) && s.prIcon) return { name: s.prIcon.replace(AWS_SHAPE, '$1'), kind: service };
+  if (/^mxgraph\.aws\d*\.resourceIcon$/.test(shape) && s.resIcon) {
+    const name = s.resIcon.replace(AWS_SHAPE, '$1');
+    return { name, title: DRAWIO_AWS_TITLES[`r:${name}`], kind: service };
+  }
+  if (/^mxgraph\.aws\d*\.productIcon$/.test(shape) && s.prIcon) {
+    const name = s.prIcon.replace(AWS_SHAPE, '$1');
+    return { name, title: DRAWIO_AWS_TITLES[`r:${name}`], kind: service };
+  }
   const m = AWS_SHAPE.exec(shape);
-  if (m && !/^group/.test(m[1])) return { name: m[1], kind: resource };
+  if (m && !/^group/.test(m[1])) return { name: m[1], title: DRAWIO_AWS_TITLES[`s:${m[1]}`], kind: resource };
   // Pictures from draw.io's AWS image library, e.g. img/lib/aws/compute/Lambda.svg
   if (shape === 'image' && s.image && /img\/lib\/(aws|mscae\/aws)/i.test(s.image)) {
     const file = s.image.split('/').pop()!.replace(/\.(svg|png)$/i, '');
@@ -523,7 +530,12 @@ export function convertPage(page: DrawioPage, ctx: ImportContext, meta: { file: 
       const aws = nameOfShape(c);
       if (aws) {
         const text = label(c);
-        const hit = ctx.matcher.match([aws.name, text], aws.kind);
+        // The shape name decides; the user's own label is only a last resort (always reported).
+        let hit = ctx.matcher.match([aws.name, aws.title], aws.kind);
+        if (!hit && text) {
+          const byLabel = ctx.matcher.match([text], aws.kind);
+          if (byLabel?.via === 'name') hit = { icon: byLabel.icon, via: 'approximate' };
+        }
         if (hit) {
           report.icons++;
           if (hit.via === 'approximate') report.approximate.push({ label: text || hit.icon.name, drawio: aws.name, icon: hit.icon.fullName });

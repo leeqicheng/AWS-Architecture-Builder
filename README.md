@@ -1,90 +1,126 @@
 # AWS Architecture Builder
 
-> Continuing this work? Read [REVISION.md](REVISION.md) first.
+**Draw AWS architecture diagrams with the complete, official AWS Architecture Icons — in one HTML file that
+runs offline in your browser.** Bring your existing draw.io diagrams along: they import as editable diagrams.
 
-An offline, standalone AWS architecture diagram editor that bundles the **complete official AWS Architecture
-Icons library**. The catalogue isn't a hand-maintained list. A build-time generator produces it from the
-official package, and an automated audit proves that every icon is included.
+![The editor showing a three-tier web application imported from draw.io](docs/images/editor.png)
 
-- **Icon package:** `Icon-package_07312026` from <https://aws.amazon.com/architecture/icons/>
-  (SHA-256 `d2d166c453526471749d520e0db022c459abef759d2946cf2dd1d1c992dc6526`).
-- **Coverage:** 809 of 809 unique icons (100%). See [AWS-ICON-AUDIT.md](AWS-ICON-AUDIT.md) and
-  [aws-icon-audit.json](aws-icon-audit.json).
-- **No runtime dependencies, no backend, no network access.** `dist/AWS-Architecture-Builder.html` is a single
-  file that runs from disk.
+- **Every official AWS icon:** 809 of 809 icons from AWS's own icon package (`Icon-package_07312026`),
+  generated from the package and proven complete by an [automated audit](AWS-ICON-AUDIT.md).
+- **Import from draw.io:** open `.drawio` files and draw.io PNG/SVG exports, and get the official icons,
+  proper boundaries and your connections back.
+- **Nothing to install, nothing sent anywhere:** a single HTML file with no server, no sign-in and no
+  network access. It works on a plane.
 
-## Just want to use it?
+## Get started in 30 seconds
 
-Copy the [`app/`](app/) folder anywhere and double-click **`AWS Architecture Builder.html`**. It opens
-in your browser and works offline, with no installation. Refresh the folder after code changes with
-`npm run release`.
+1. Get the app. Either:
+   - open [`app/AWS Architecture Builder.html`](app/AWS%20Architecture%20Builder.html) on GitHub and
+     click **Download raw file** (about 3.5 MB), or
+   - choose **Code → Download ZIP** and use the `app/` folder inside it.
+2. Double-click the file. It opens in your browser. It is tested in Chrome and Edge; current Firefox
+   and Safari should also work.
+3. Drag icons from the library onto the canvas, or click **Open / Import** and choose a draw.io file.
 
-## Quick start
+To try an example, open [`examples/three-tier-web-app.drawio`](examples/three-tier-web-app.drawio).
 
-```bash
-npm install
-npm run build            # -> dist/AWS-Architecture-Builder.html (single file, works from file://)
-                         #    dist/index.html + assets (for static hosting)
-npm run dev              # development server
-```
+## Examples
 
-Open `dist/AWS-Architecture-Builder.html` in a browser. Nothing else is needed.
+| File | What it is |
+|---|---|
+| [`three-tier-web-app.drawio`](examples/three-tier-web-app.drawio) | A draw.io diagram drawn with draw.io's AWS shapes: CloudFront, WAF, Route 53, S3, an ALB, and EC2 and RDS in two Availability Zones |
+| [`three-tier-web-app.awsarch.json`](examples/three-tier-web-app.awsarch.json) | The same diagram after import, saved by this app. It embeds every icon it uses. |
+| [`three-tier-web-app.svg`](examples/three-tier-web-app.svg) | The SVG export, which is self-contained and ready for documents and wikis |
+
+## Import your draw.io diagrams
+
+Click **Open / Import**, or drop a file onto the canvas.
+
+| You have | What you get |
+|---|---|
+| A `.drawio` or `.xml` file (compressed or not, one or many pages) | An editable diagram. For files with several pages, you choose which page. |
+| A PNG or SVG exported from draw.io (with draw.io's default *Include a copy of my diagram*) | An editable diagram, read from the copy hidden inside the image |
+| Any other picture: a screenshot, a whiteboard photo or an old Visio export | A locked background picture to trace over with real icons |
+
+![The import summary after opening a draw.io file](docs/images/drawio-import-report.png)
+
+What the import does:
+
+- **AWS shapes become official icons.** 873 of draw.io's 902 AWS shapes map onto the official package
+  (97%). Where the match isn't exact, for example draw.io's per-type EC2 icons, the summary lists the
+  closest official icon it used.
+- **Shapes that can't be matched aren't guessed.** They become clearly labelled grey boxes, and the
+  summary lists them.
+- **AWS groups become boundaries.** These include AWS Cloud, Region, VPC, public and private subnets,
+  Auto Scaling group and account. Rectangles you drew around other shapes become boundaries too, so
+  nesting works: move a VPC and everything inside moves with it.
+- **Text, boxes, pictures and connections stay editable.** Connection labels and dashed lines are kept.
+- **Limitation:** connections are drawn as straight arrows, so bends from draw.io aren't kept.
 
 ## Features
 
-- **Library tabs:** All AWS Icons, AWS Services, AWS Resources, AWS Architecture Groups, AWS Networking,
-  AWS Security, Enterprise Infrastructure, Custom Icons, Favourites and Recently Used. A category filter
-  lists every category found in the package.
-- **Search:** case-insensitive, with partial matches, abbreviations and alternative names. For example
-  `Lattice`, `VPCE`, `PrivateLink`, `TGW`, `NLB`, `ALB`, `GWLB`, `ENI`, `R53`, `SG`, `NACL`, `IPAM` and
-  `Cloud WAN` all work.
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**Search that understands AWS shorthand.** `TGW`, `VPCE`, `NLB`, `R53`, `SG`, `NACL` and `IPAM` find
+the right icon, as do partial and alternative names such as `Lattice` or `PrivateLink`.
+
+<img src="docs/images/search.png" alt="Searching for TGW" width="300">
+
+</td>
+<td width="50%" valign="top">
+
+**Boundaries for every architecture zone.** All official AWS group styles, plus Organization, OU, AZ,
+security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and restyle.
+
+<img src="docs/images/boundaries.png" alt="Architecture group boundaries" width="300">
+
+</td>
+</tr>
+</table>
+
+- **Library tabs:** All AWS Icons, Services, Resources, Architecture Groups, Networking, Security,
+  Enterprise Infrastructure, Custom Icons, Favourites and Recently Used, plus a filter for every category.
 - **Canvas:**
-  - Drag any catalogue entry onto the canvas, or click or press Enter on it to add it at the centre.
-  - Move, resize (corner handles), lock, relabel, duplicate and delete items. Change their z-order.
+  - Drag and drop, move, resize, lock, relabel, duplicate and delete.
   - Connect items by dragging the blue dot. Connections can have labels and dashed lines.
-  - Undo and redo, pan and zoom, and keyboard shortcuts.
-  - The diagram is saved automatically in the browser.
-- **Boundaries (architecture groups):**
-  - Every official AWS group icon becomes a boundary preset automatically.
-  - 21 more configurable boundaries cover the remaining zones: Organization, OU, AZ, isolated subnet,
-    security group, Lattice service network, TGW network, Cloud WAN segment, Outposts, EKS, ECS and
-    OpenShift clusters, Kubernetes namespace, corporate network, security zone, DMZ, shared services,
-    management, application and database zones, and a custom boundary.
-  - Boundaries nest by geometry. Moving a boundary moves its contents. Boundaries can be resized and
-    locked, and have custom labels and styles.
-- **Resource shapes:** 26 components have no official icon, for example Lattice listeners, Transit Gateway
-  route tables and security groups. Each one is a neutral, dashed tile with a visible `SHAPE` tag, so it is
-  never mistaken for AWS artwork. Generic enterprise symbols are tagged `GENERIC`, and official icons use
-  their original artwork unchanged.
-- **Import from draw.io / diagrams.net** (*Open / Import*, or drop the file on the canvas):
-  - Reads `.drawio` / `.xml` files, compressed or not, and PNG and SVG images exported from draw.io with
-    the diagram embedded (draw.io's default *Include a copy of my diagram*). Multi-page files ask which page to import.
-  - AWS shapes (`mxgraph.aws4`, older `aws3` and draw.io's AWS image library) become icons of the
-    installed official package. They are matched by name against the generated catalogue, with no
-    hand-kept mapping list: 883 of draw.io's 902 AWS 2025 shapes map (98%). EC2 instance-type shapes use
-    the EC2 Instance icon.
-  - AWS groups become the matching boundaries (AWS Cloud, Region, VPC, public and private subnet,
-    Auto Scaling group, account, data centre and so on). Containers and plain rectangles drawn around
-    other shapes become boundaries with their draw.io colours, and nesting is rebuilt.
-  - Text, rectangles, rounded boxes, ellipses and embedded pictures stay editable. Connections keep
-    their labels and dashed style, and are drawn as straight arrows.
-  - After the import, a report lists closest-match icons, AWS shapes with no official icon (kept as
-    labelled grey boxes, never guessed) and anything simplified or skipped, such as lines that are not
-    connected at both ends.
-  - Any other picture (PNG, JPG, SVG) is placed as a locked background to trace over.
-    Unlock it to move or delete it.
-- **Exports:** a self-contained SVG and an HTML page (all icons embedded as `data:` URIs), PNG, and diagram
-  JSON with a snapshot of every icon it uses. A saved diagram therefore opens correctly even in an
-  installation whose library no longer contains those icons.
-- **Offline icon library management** (*Icon Library* button):
-  - View the installed package's version, source, download date and SHA-256.
-  - Import a newer official ZIP from disk and review the changes: new icons are previewed, and updated,
-    renamed and removed icons are listed.
-  - On install, removed icons are kept as *legacy* icons and renamed icons get redirects, so existing
-    diagrams keep working.
-  - Rebuild the search index, export the catalogue (manifest JSON) or the library bundle, or revert to the
-    bundled package.
-  - The application never checks for updates online.
+  - Undo and redo, and pan and zoom.
+  - Autosaves in the browser.
+- **Honest artwork:** official icons are used exactly as AWS ships them. 26 components with no official
+  icon, such as Lattice listeners and TGW route tables, get neutral stand-ins tagged `SHAPE`. They are
+  never made to look like AWS artwork.
+- **Your own icons:** upload SVG or PNG icons into the *Custom Icons* tab. SVGs are sanitised first.
+- **Exports:** self-contained SVG, PNG, HTML page, and a diagram file (`.awsarch.json`) that embeds every
+  icon it uses, so it opens anywhere.
+- **Offline icon updates:** when AWS publishes a new icon package, download the ZIP on any connected
+  machine and import it under **Icon Library**.
+  - You review what was added, updated, renamed and removed before installing.
+  - Existing diagrams keep working: removed icons are kept as legacy icons, and renamed icons are
+    redirected.
+
+![Offline icon library management](docs/images/icon-library.png)
+
+## Privacy and security
+
+- **No network access at all.** The page's Content-Security-Policy blocks network requests
+  (`connect-src 'none'`), and there are no update checks, analytics or fonts from the web.
+- **Your diagrams stay on your computer:** in your browser's storage and in files you save.
+- **Imported files are treated as untrusted.** SVGs are sanitised; icons are shown only as images, where
+  scripts can't run; and every label is escaped. More detail is in [Security](#security) below.
+
+## Build from source
+
+```bash
+npm install
+npm run build             # -> dist/AWS-Architecture-Builder.html (single file, works from file://)
+npm run dev               # development server
+npm run release           # rebuild the portable app/ folder
+npm run docs:screenshots  # regenerate README screenshots and examples/ exports (after a build)
+```
+
+Requirements: Node.js 22 or newer. The app itself has no runtime dependencies.
+Contributors and AI agents continuing the work should read [REVISION.md](REVISION.md) first.
 
 ## How the icon catalogue is built
 
