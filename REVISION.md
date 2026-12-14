@@ -3,7 +3,7 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
-## Current state (revision 6)
+## Current state (revision 7)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -19,9 +19,9 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 157 unit tests
+  - `npm test`: 181 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 20 of 20 end-to-end checks
+  - `npm run test:e2e`: 21 of 21 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 
@@ -104,16 +104,47 @@ Playwright installation if it isn't a project dependency; see `scripts/lib/playw
   - **Cost:** length, plus 30 per bend, plus 1.5 × the length that runs on top of a line routed earlier.
   - **Obstacles:** icons including their labels, shapes and text, and boundary title bands. Boundary
     borders are crossed freely.
+    - Icon labels are measured as drawn: `src/app/labels.ts` wraps them the same way for the canvas and
+      the router, at about 6.8 px per character.
+    - Lines attach to the icon's own sides (`Rect.sx`), not to the edges of a wider label.
   - **Ports:** each side's midpoint, plus a point level with the other end when the two face each other.
-  - **Search area:** a corridor of 160 px around the two ends, widened 3× if nothing is found. If still
-    nothing is found, the line is drawn straight.
+  - **Search:** A* with a turn-aware estimate, weighted by `GREED` (1.5). Routes may be a little longer
+    than the exact shortest, and the search is about 10× faster. Each search expands at most
+    `MAX_EXPANSIONS` states.
+  - **Fallbacks, in order:**
+    1. A corridor of 160 px around the two ends.
+    2. The same corridor, widened 3×.
+    3. The wide corridor with a tight 3 px clearance, for shapes packed closer than the usual 14 px.
+    4. Right angles that ignore other shapes, for an end that is walled in.
+    5. A straight line, which only happens when the two ends overlap.
+  - **Grid size:** lanes beside lines already drawn are added for the nearest `MAX_LANES` (40) lines only,
+    so busy diagrams don't blow up the grid. Obstacles are marked rectangle by rectangle with binary
+    search.
+  - **Cache:** `routeAll` keeps the last result, keyed on layout only (node geometry, boundary titles,
+    edge ends, route and bends), so the canvas, the handles and exports share one computation.
 - **Edge fields:**
   - `route: 'straight'` opts out of routing.
   - `points` are manual bends. Each leg between bends is routed separately, and a leg can't leave a bend
     back the way it came.
+    - On legs between bends, the two end shapes are walls, so a line never runs back through them.
+    - A bend on, inside or right next to an end shape is joined to that shape's nearest side by
+      `attach()`.
+    - Bends stay corners of the path even on a straight run, so the editor can find their handles.
   - `moveNodes` moves the bends when both ends of the connection move.
-- **Speed:** about 60–80 ms for 100 connections among 80 icons, on every frame while dragging. If large
-  diagrams get slow, cache routes per edge, keyed by the geometry of their corridor.
+- **Speed:** routing runs on every frame while you drag.
+  - Realistic diagrams take 4–26 ms per re-route, for 10 to 200 connections.
+  - The worst case tested, 300 random cross-diagram connections among 200 icons, takes about 2 s. If that
+    ever matters, the next step is incremental re-routing of only the affected edges while dragging.
+- **Stress tests:** `tests/routing-stress.test.ts`, with generators and a rule checker in
+  `tests/routing-stress-lib.ts`.
+  - Diagrams: 2,600 seeded random diagrams of scattered icons, grids, nested boundaries, and mixed icons,
+    shapes and text, which is about 40,000 routes.
+  - Every route is checked: finite coordinates; ends on the shapes' borders; no repeated points; right
+    angles; never through another shape or back through its own ends; bends kept, in order; and zero
+    fallbacks.
+  - Also covered: edge cases (self-loops, overlapping and touching shapes, tight gaps, walled-in
+    targets, huge and negative coordinates, awkward bends), determinism, the cache, and performance.
+  - To replay a failure, build the same seed with the generators in the lib file.
 - **Editor:** a selected connection shows `.bend-add` squares (drag to add a bend) and `.bend` circles
   (drag to move one, double-click to remove it). Double-clicks are timed in `onDown`, because the canvas
   captures the pointer.
@@ -137,6 +168,30 @@ Playwright installation if it isn't a project dependency; see `scripts/lib/playw
 - `dist/` is not committed. The `app/` folder is the committed, ready-to-use copy of the standalone build.
 
 ## Revision log
+
+### Revision 7 — 2026-12-14
+- Stress-tested connection routing, and fixed what the tests found:
+  - **Speed.** 300 connections among 200 icons took 211 s and now take about 2 s; realistic diagrams take
+    4–26 ms. The fixes were range-based obstacle marking, a turn-aware weighted search, capped lanes, an
+    expansion budget, and a layout-keyed cache.
+  - **Bend points vanished from the path** when a straight run went through them. The editor then
+    couldn't place their handles. Bends are now kept as corners.
+  - **Lines ran back through their own end shapes** on legs between bends. The ends are now walls there.
+  - **Lines gave up and were drawn straight through everything**, about 1.6% of random routes. This
+    happened when shapes were packed closer than the clearance, or a bend sat near a shape. Now there is
+    a tight-clearance retry, a right-angle fallback for walled-in ends, `attach()` for bends on a shape,
+    and bends inside another shape's clearance no longer block themselves. There are 0 fallbacks in about
+    40,000 routes.
+  - **A repeated point** appeared on straight lines whose bend lies on the border.
+  - **Lines ran through icon labels wider than their icon**, such as "Web/app server A" in the example.
+    Labels are now measured as drawn.
+  - **A bend near a shape switched that shape off as an obstacle.** Now only a bend actually on a shape
+    does that, and a bend merely near one uses the tight-clearance try.
+- New tests:
+  - `tests/routing-stress.test.ts`, with 24 tests.
+  - An end-to-end step that, with the real mouse, makes 40 drags and 5 bends and checks every line on
+    screen after each. It then undoes and redoes all 45 steps, and times redraws: 22 ms with 60 icons and
+    109 connections.
 
 ### Revision 6 — 2026-12-14
 - Connections now route around icons, their labels, shapes and boundary titles, with right angles.

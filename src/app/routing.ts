@@ -10,6 +10,7 @@
  * Pure module (no DOM): used for the canvas, every export, and tests.
  */
 import type { Diagram, DiagramEdge, DiagramNode } from './model.ts';
+import { iconLabelBox } from './labels.ts';
 
 export type Pt = [number, number];
 export interface Rect {
@@ -19,25 +20,31 @@ export interface Rect {
   h: number;
   /** Height at which lines attach to the left and right sides (an icon's middle, above its label). */
   cy?: number;
+  /** Left and right sides lines attach to, when narrower than the rectangle (an icon under a wide label). */
+  sx?: [number, number];
 }
 
 /** Clearance kept between lines and shapes. */
 const MARGIN = 14;
+/** Clearance used when shapes are packed too tightly for the usual one. */
+const TIGHT_MARGIN = 3;
 /** A bend costs as much as this many pixels of extra length. */
 const BEND = 30;
 /** Extra room around a connection's endpoints the router may use to go round obstacles. */
 const CORRIDOR = 160;
-/** Space below an icon taken by its label. */
-const ICON_LABEL = 34;
 
 const inflate = (r: Rect, m: number): Rect => ({ x: r.x - m, y: r.y - m, w: r.w + 2 * m, h: r.h + 2 * m });
 const intersects = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const containsRect = (outer: Rect, inner: Rect) => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
-const inside = (r: Rect, x: number, y: number) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
 
-/** Area a node occupies for routing purposes (icons include their label). */
+/** Area a node occupies for routing purposes (icons include their label, as drawn). */
 export function footprint(n: DiagramNode): Rect {
-  return n.type === 'icon' ? { x: n.x - 6, y: n.y, w: n.w + 12, h: n.h + ICON_LABEL } : { x: n.x, y: n.y, w: n.w, h: n.h };
+  if (n.type !== 'icon') return { x: n.x, y: n.y, w: n.w, h: n.h };
+  const label = iconLabelBox(n);
+  const x1 = Math.min(n.x - 6, label?.x ?? Infinity);
+  const x2 = Math.max(n.x + n.w + 6, label ? label.x + label.w : -Infinity);
+  const bottom = label ? label.y + label.h : n.y + n.h + 4;
+  return { x: x1, y: n.y, w: x2 - x1, h: bottom - n.y };
 }
 
 /** Title area at the top-left of a boundary. */
@@ -91,6 +98,16 @@ function push<K, V>(m: Map<K, V[]>, k: K, v: V): void {
 
 /** Gap kept between parallel lines. */
 const LANE = 10;
+/** Most lines next to which a connection gets its own lane, per direction. */
+const MAX_LANES = 40;
+/**
+ * How strongly the search heads for the goal (1 = exact shortest route). A little
+ * greed makes busy diagrams an order of magnitude faster for routes that are at
+ * most a few corners longer.
+ */
+const GREED = 1.5;
+/** Most grid states one search may expand before giving up (keeps the editor responsive). */
+const MAX_EXPANSIONS = 150_000;
 
 /* --------------------------------------------------------------- A* */
 
@@ -107,22 +124,23 @@ interface Port {
   dir: Dir;
 }
 
-function portsOf(r: Rect, isPoint: boolean, toward: Pt): Port[] {
+function portsOf(r: Rect, isPoint: boolean, toward: Pt, margin: number): Port[] {
   if (isPoint) return ([0, 1, 2, 3] as Dir[]).map((dir) => ({ at: [r.x, r.y], stub: [r.x, r.y], dir }));
-  const s = MARGIN + 2;
+  const s = margin + 2;
   const cy = r.cy ?? r.y + r.h / 2;
   // Side midpoints, plus a point level with the other end when it faces this side,
   // so nearly-aligned shapes get one straight line instead of a small jog.
-  const xs = [r.x + r.w / 2];
+  const xs = [(r.sx ? (r.sx[0] + r.sx[1]) / 2 : r.x + r.w / 2)];
   const ys = [cy];
   const inset = Math.min(8, r.w / 4, r.h / 4);
   const sideBottom = r.cy !== undefined ? 2 * r.cy - r.y : r.y + r.h;
-  if (toward[0] > r.x + inset && toward[0] < r.x + r.w - inset && Math.abs(toward[0] - xs[0]) > 0.5) xs.push(Math.round(toward[0]));
+  const [left, right] = r.sx ?? [r.x, r.x + r.w];
+  if (toward[0] > left + inset && toward[0] < right - inset && Math.abs(toward[0] - xs[0]) > 0.5) xs.push(Math.round(toward[0]));
   if (toward[1] > r.y + inset && toward[1] < sideBottom - inset && Math.abs(toward[1] - cy) > 0.5) ys.push(Math.round(toward[1]));
   const out: Port[] = [];
   for (const y of ys) {
-    out.push({ at: [r.x + r.w, y], stub: [r.x + r.w + s, y], dir: 0 });
-    out.push({ at: [r.x, y], stub: [r.x - s, y], dir: 2 });
+    out.push({ at: [right, y], stub: [r.x + r.w + s, y], dir: 0 });
+    out.push({ at: [left, y], stub: [r.x - s, y], dir: 2 });
   }
   for (const x of xs) {
     out.push({ at: [x, r.y + r.h], stub: [x, r.y + r.h + s], dir: 1 });
@@ -173,19 +191,19 @@ class Heap {
  * Orthogonal path from `a` to `b` avoiding `blocks`. A zero-size rect is a
  * point (a manual bend). Returns null when no route exists inside `bounds`.
  */
-export function routeOrthogonal(a: Rect, b: Rect, blocks: Rect[], bounds: Rect, arrivedFrom?: Pt, used?: UsedLanes): Pt[] | null {
+export function routeOrthogonal(a: Rect, b: Rect, blocks: Rect[], bounds: Rect, arrivedFrom?: Pt, used?: UsedLanes, margin = MARGIN): Pt[] | null {
   const aPoint = a.w === 0 && a.h === 0;
   const bPoint = b.w === 0 && b.h === 0;
   const centre = (r: Rect): Pt => [r.x + r.w / 2, r.cy ?? r.y + r.h / 2];
-  let starts = portsOf(a, aPoint, centre(b));
+  let starts = portsOf(a, aPoint, centre(b), margin);
   // Leaving a bend point straight back along the line that arrived would hide the bend.
   if (aPoint && arrivedFrom) {
     const back: Dir = arrivedFrom[0] < a.x ? 2 : arrivedFrom[0] > a.x ? 0 : arrivedFrom[1] < a.y ? 3 : 1;
     starts = starts.filter((p) => p.dir !== back);
   }
-  const ends = portsOf(b, bPoint, centre(a));
+  const ends = portsOf(b, bPoint, centre(a), margin);
   // The endpoints themselves are obstacles too (lines leave through a side, never across the shape).
-  const solid = [...blocks.map((r) => inflate(r, MARGIN)), ...(aPoint ? [] : [inflate(a, MARGIN)]), ...(bPoint ? [] : [inflate(b, MARGIN)])];
+  const solid = [...blocks.map((r) => inflate(r, margin)), ...(aPoint ? [] : [inflate(a, margin)]), ...(bPoint ? [] : [inflate(b, margin)])];
 
   const xsSet = new Set<number>([bounds.x, bounds.x + bounds.w]);
   const ysSet = new Set<number>([bounds.y, bounds.y + bounds.h]);
@@ -205,27 +223,55 @@ export function routeOrthogonal(a: Rect, b: Rect, blocks: Rect[], bounds: Rect, 
   xsSet.add(Math.round((acx + bcx) / 2));
   ysSet.add(Math.round((acy + bcy) / 2));
   // Lanes beside lines already drawn, so this one can run parallel instead of on top.
+  // Only the lines nearest this connection get lanes, so a busy diagram cannot blow up the grid.
   if (used) {
-    for (const x of used.v.keys()) if (x >= bounds.x && x <= bounds.x + bounds.w) (xsSet.add(x - LANE), xsSet.add(x + LANE));
-    for (const y of used.h.keys()) if (y >= bounds.y && y <= bounds.y + bounds.h) (ysSet.add(y - LANE), ysSet.add(y + LANE));
+    const lo = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) };
+    const hi = { x: Math.max(a.x + a.w, b.x + b.w), y: Math.max(a.y + a.h, b.y + b.h) };
+    const dist = (v: number, l: number, h: number) => (v < l ? l - v : v > h ? v - h : 0);
+    const nearest = (keys: Iterable<number>, l: number, h: number, min: number, max: number) =>
+      [...keys]
+        .filter((k) => k >= min && k <= max)
+        .sort((p, q) => dist(p, l, h) - dist(q, l, h) || p - q)
+        .slice(0, MAX_LANES);
+    for (const x of nearest(used.v.keys(), lo.x, hi.x, bounds.x, bounds.x + bounds.w)) (xsSet.add(x - LANE), xsSet.add(x + LANE));
+    for (const y of nearest(used.h.keys(), lo.y, hi.y, bounds.y, bounds.y + bounds.h)) (ysSet.add(y - LANE), ysSet.add(y + LANE));
   }
   const xs = [...xsSet].filter((x) => x >= bounds.x && x <= bounds.x + bounds.w).sort((p, q) => p - q);
   const ys = [...ysSet].filter((y) => y >= bounds.y && y <= bounds.y + bounds.h).sort((p, q) => p - q);
   const W = xs.length;
   const H = ys.length;
+  // Grid points inside an obstacle, and grid steps whose middle is inside one. Every
+  // obstacle edge is a grid line, so a step is either wholly inside or wholly outside.
+  // Marked rectangle by rectangle with binary search: cost follows the covered area,
+  // not grid size times obstacle count.
   const blocked = new Uint8Array(W * H);
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (solid.some((r) => inside(r, xs[i], ys[j]))) blocked[j * W + i] = 1;
+  const hStep = new Uint8Array(W * H); // step (i,j) → (i+1,j)
+  const vStep = new Uint8Array(W * H); // step (i,j) → (i,j+1)
+  const xm = xs.slice(1).map((x, i) => (x + xs[i]) / 2);
+  const ym = ys.slice(1).map((y, j) => (y + ys[j]) / 2);
+  for (const r of solid) {
+    const [i0, i1] = openRange(xs, r.x, r.x + r.w);
+    const [j0, j1] = openRange(ys, r.y, r.y + r.h);
+    const [mi0, mi1] = openRange(xm, r.x, r.x + r.w);
+    const [mj0, mj1] = openRange(ym, r.y, r.y + r.h);
+    for (let j = j0; j < j1; j++) {
+      for (let i = i0; i < i1; i++) blocked[j * W + i] = 1;
+      for (let i = mi0; i < mi1; i++) hStep[j * W + i] = 1;
+    }
+    for (let j = mj0; j < mj1; j++) for (let i = i0; i < i1; i++) vStep[j * W + i] = 1;
+  }
   const xi = new Map(xs.map((x, i) => [x, i]));
   const yi = new Map(ys.map((y, i) => [y, i]));
 
-  // Is the step from (i,j) in direction d clear (its midpoint outside every obstacle)?
+  // Is the step from (i,j) in direction d clear?
   const stepOk = (i: number, j: number, d: Dir) => {
     const ni = i + DX[d];
     const nj = j + DY[d];
     if (ni < 0 || nj < 0 || ni >= W || nj >= H || blocked[nj * W + ni]) return false;
-    const mx = (xs[i] + xs[ni]) / 2;
-    const my = (ys[j] + ys[nj]) / 2;
-    return !solid.some((r) => inside(r, mx, my));
+    if (d === 0) return !hStep[j * W + i];
+    if (d === 2) return !hStep[j * W + ni];
+    if (d === 1) return !vStep[j * W + i];
+    return !vStep[nj * W + i];
   };
 
   const N = W * H * 4;
@@ -238,8 +284,18 @@ export function routeOrthogonal(a: Rect, b: Rect, blocks: Rect[], bounds: Rect, 
     const j = yi.get(p.stub[1]);
     if (i !== undefined && j !== undefined && !blocked[j * W + i]) goal.set(j * W + i, p);
   }
-  const [gx, gy] = [b.x + b.w / 2, b.y + b.h / 2];
-  const h = (i: number, j: number) => Math.abs(xs[i] - gx) + Math.abs(ys[j] - gy);
+  // Lower bound of the remaining cost: distance to the nearest goal, plus the corners
+  // the line must still make to get there (right-angle routes have very many equally
+  // short paths, and counting corners lets the search skip almost all of them).
+  const targets = [...goal.values()].map((p) => ({ x: p.stub[0], y: p.stub[1], tail: Math.abs(p.stub[0] - p.at[0]) + Math.abs(p.stub[1] - p.at[1]) }));
+  const h = (i: number, j: number, d: Dir) => {
+    let best = Infinity;
+    for (const t of targets) {
+      const v = Math.abs(t.x - xs[i]) + Math.abs(t.y - ys[j]) + t.tail + BEND * turnsNeeded(t.x - xs[i], t.y - ys[j], d);
+      if (v < best) best = v;
+    }
+    return best;
+  };
   for (const p of starts) {
     const i = xi.get(p.stub[0]);
     const j = yi.get(p.stub[1]);
@@ -248,20 +304,24 @@ export function routeOrthogonal(a: Rect, b: Rect, blocks: Rect[], bounds: Rect, 
     const c = Math.abs(p.stub[0] - p.at[0]) + Math.abs(p.stub[1] - p.at[1]);
     if (c < cost[s]) {
       cost[s] = c;
-      heap.push(c + h(i, j), s);
+      heap.push(c + GREED * h(i, j, p.dir), s);
     }
   }
   let best = -1;
   let bestCost = Infinity;
+  let expansions = 0;
   while (heap.size) {
+    if (++expansions > MAX_EXPANSIONS) break;
     const [f, s] = heap.pop();
-    if (f >= bestCost) break;
     const c = cost[s];
-    if (f - h(((s >> 2) % W), Math.floor((s >> 2) / W)) > c + 1e-6) continue; // stale entry
     const cell = s >> 2;
     const dir = (s & 3) as Dir;
     const i = cell % W;
     const j = (cell - i) / W;
+    const rest = h(i, j, dir);
+    if (f - GREED * rest > c + 1e-6) continue; // stale entry
+    // Stop once the most promising state left cannot beat the route already found.
+    if (c + rest >= bestCost) break;
     const g = goal.get(cell);
     if (g) {
       // Arrive travelling into the target: opposite of the port's outward direction.
@@ -285,7 +345,7 @@ export function routeOrthogonal(a: Rect, b: Rect, blocks: Rect[], bounds: Rect, 
       if (nc < cost[ns]) {
         cost[ns] = nc;
         prev[ns] = s;
-        heap.push(nc + h(ni, nj), ns);
+        heap.push(nc + GREED * h(ni, nj, nd), ns);
       }
     }
   }
@@ -303,9 +363,37 @@ export function routeOrthogonal(a: Rect, b: Rect, blocks: Rect[], bounds: Rect, 
   return simplify([startPort.at, ...cells, endPort.at]);
 }
 
+/**
+ * Fewest corners needed to reach a point (dx, dy) away when heading `d`, with
+ * nothing in the way. Never more than the true number, so the search stays exact.
+ */
+function turnsNeeded(dx: number, dy: number, d: Dir): number {
+  if (dx === 0 && dy === 0) return 0;
+  const along = DX[d] * dx + DY[d] * dy; // progress available straight ahead
+  const across = DX[d] === 0 ? dx : dy; // offset sideways
+  if (across === 0) return along > 0 ? 0 : 2;
+  return along > 0 || along === 0 ? 1 : 2;
+}
+
+/** Indices [lo, hi) of the sorted values strictly between a and b. */
+function openRange(sorted: number[], a: number, b: number): [number, number] {
+  const lower = (v: number, strict: boolean) => {
+    let lo = 0;
+    let hi = sorted.length;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (strict ? sorted[m] <= v : sorted[m] < v) lo = m + 1;
+      else hi = m;
+    }
+    return lo;
+  };
+  return [lower(a, true), lower(b, false)];
+}
+
 /** Removes duplicate and collinear points. */
-export function simplify(pts: Pt[]): Pt[] {
+export function simplify(pts: Pt[], keep?: Pt[]): Pt[] {
   const out: Pt[] = [];
+  const kept = (q: Pt) => !!keep && keep.some((k) => k[0] === q[0] && k[1] === q[1]);
   for (const p of pts) {
     const q = out[out.length - 1];
     if (q && q[0] === p[0] && q[1] === p[1]) continue;
@@ -314,7 +402,8 @@ export function simplify(pts: Pt[]): Pt[] {
     const between = (u: number, v: number, w: number) => (u <= v && v <= w) || (u >= v && v >= w);
     const vertical = r && q && r[0] === q[0] && q[0] === p[0] && between(r[1], q[1], p[1]);
     const horizontal = r && q && r[1] === q[1] && q[1] === p[1] && between(r[0], q[0], p[0]);
-    if (vertical || horizontal) out[out.length - 1] = p;
+    // Manual bend points stay as corners even on a straight run, so they keep their handle.
+    if ((vertical || horizontal) && !kept(q)) out[out.length - 1] = p;
     else out.push(p);
   }
   return out;
@@ -338,7 +427,15 @@ export function borderPoint(r: Rect, tx: number, ty: number): Pt {
 const shapeRect = (n: DiagramNode): Rect => ({ x: n.x, y: n.y, w: n.w, h: n.h });
 
 /** What a line attaches to: icons include their label, so lines never run through it. */
-const endpointRect = (n: DiagramNode): Rect => (n.type === 'icon' ? { x: n.x, y: n.y, w: n.w, h: n.h + ICON_LABEL, cy: n.y + n.h / 2 } : shapeRect(n));
+export function endpointRect(n: DiagramNode): Rect {
+  if (n.type !== 'icon') return shapeRect(n);
+  // The icon with its label; lines still attach to the icon's own sides.
+  const f = footprint(n);
+  const label = iconLabelBox(n);
+  const x1 = Math.min(n.x, label?.x ?? Infinity);
+  const x2 = Math.max(n.x + n.w, label ? label.x + label.w : -Infinity);
+  return { x: x1, y: n.y, w: x2 - x1, h: f.h, cy: n.y + n.h / 2, sx: [n.x, n.x + n.w] };
+}
 
 /** Straight polyline from shape to shape through the manual bend points. */
 function straightPath(a: DiagramNode, b: DiagramNode, points: Pt[]): Pt[] {
@@ -346,7 +443,10 @@ function straightPath(a: DiagramNode, b: DiagramNode, points: Pt[]): Pt[] {
   const rb = shapeRect(b);
   const first = points[0] ?? [rb.x + rb.w / 2, rb.y + rb.h / 2];
   const last = points[points.length - 1] ?? [ra.x + ra.w / 2, ra.y + ra.h / 2];
-  return [borderPoint(ra, first[0], first[1]), ...points, borderPoint(rb, last[0], last[1])];
+  const pts = [borderPoint(ra, first[0], first[1]), ...points, borderPoint(rb, last[0], last[1])];
+  // A bend exactly on a border would repeat that point.
+  const out = pts.filter((p, k) => k === 0 || p[0] !== pts[k - 1][0] || p[1] !== pts[k - 1][1]);
+  return out.length >= 2 ? out : [pts[0], pts[pts.length - 1]];
 }
 
 export interface RouteContext {
@@ -363,6 +463,26 @@ export function routeContext(d: Diagram): RouteContext {
  * lines routed before it. The canvas, exports and handles all use this.
  */
 export function routeAll(d: Diagram): Map<string, Pt[]> {
+  // The canvas, the bend handles and exports all ask for the same routes: compute them once per layout.
+  const key = layoutKey(d);
+  if (cache && cache.key === key) return cache.routes;
+  const routes = routeAllUncached(d);
+  cache = { key, routes };
+  return routes;
+}
+
+let cache: { key: string; routes: Map<string, Pt[]> } | null = null;
+
+/** Everything routing depends on, and nothing else (colours, styles and the labels of lines do not matter). */
+function layoutKey(d: Diagram): string {
+  const parts: Array<string | number> = [];
+  for (const n of d.nodes) parts.push(n.id, n.type, n.x, n.y, n.w, n.h, n.type === 'group' ? `${n.label.length}:${n.iconRef ? 1 : 0}` : n.type === 'icon' ? n.label : '');
+  parts.push('|');
+  for (const e of d.edges) parts.push(e.id, e.from, e.to, e.route ?? '', JSON.stringify(e.points ?? []));
+  return JSON.stringify(parts);
+}
+
+function routeAllUncached(d: Diagram): Map<string, Pt[]> {
   const ctx = routeContext(d);
   const nodes = new Map(d.nodes.map((n) => [n.id, n]));
   const out = new Map<string, Pt[]>();
@@ -384,29 +504,85 @@ export function edgePath(d: Diagram, e: DiagramEdge, ctx: RouteContext = routeCo
   if (e.route === 'straight') return straightPath(a, b, points);
   // Connections between a boundary and something inside it cannot leave through a side: draw them straight.
   if (containsRect(shapeRect(a), shapeRect(b)) || containsRect(shapeRect(b), shapeRect(a))) return straightPath(a, b, points);
-  const stops: Rect[] = [endpointRect(a), ...points.map(([x, y]) => ({ x, y, w: 0, h: 0 })), endpointRect(b)];
+  const ra = endpointRect(a);
+  const rb = endpointRect(b);
+  const stops: Rect[] = [ra, ...points.map(([x, y]) => ({ x, y, w: 0, h: 0 })), rb];
+  // The two end shapes are walls for the legs between bend points, so a line never runs back through them.
+  const ends = [
+    { id: a.id, rect: ra },
+    { id: b.id, rect: rb },
+  ];
   const out: Pt[] = [];
   for (let k = 0; k < stops.length - 1; k++) {
-    const leg = routeLeg(stops[k], stops[k + 1], ctx, [a.id, b.id], out.length >= 2 ? out[out.length - 2] : undefined);
+    const skip = [...(k === 0 ? [a.id] : []), ...(k === stops.length - 2 ? [b.id] : [])];
+    const walls = ends.filter((x) => !skip.includes(x.id) && x.rect !== stops[k] && x.rect !== stops[k + 1]);
+    const [s0, s1] = [stops[k], stops[k + 1]];
+    const leg = isPoint(s1) && !isPoint(s0) && nearRect(s0, s1)
+      ? attach([s1.x, s1.y], s0).reverse()
+      : isPoint(s0) && !isPoint(s1) && nearRect(s1, s0)
+        ? attach([s0.x, s0.y], s1)
+        : routeLeg(s0, s1, ctx, [a.id, b.id], walls, out.length >= 2 ? out[out.length - 2] : undefined);
     if (!leg) return straightPath(a, b, points);
     out.push(...(out.length ? leg.slice(1) : leg));
   }
-  return simplify(out);
+  return simplify(out, points);
 }
 
-function routeLeg(s: Rect, t: Rect, ctx: RouteContext, endpoints: string[], arrivedFrom?: Pt): Pt[] | null {
-  for (const pad of [CORRIDOR, CORRIDOR * 3]) {
+const isPoint = (r: Rect) => r.w === 0 && r.h === 0;
+
+/**
+ * Right-angle link from a bend point placed on, inside or right next to a shape,
+ * to the nearest point of that shape's border (there is no room to route around).
+ */
+function attach(p: Pt, r: Rect): Pt[] {
+  const [x, y] = p;
+  const x2 = r.x + r.w;
+  const y2 = r.y + r.h;
+  const inX = x >= r.x && x <= x2;
+  const inY = y >= r.y && y <= y2;
+  if (inX && inY) {
+    // Inside: out through the nearest side.
+    const d = [x - r.x, x2 - x, y - r.y, y2 - y];
+    const m = d.indexOf(Math.min(...d));
+    const q: Pt = m === 0 ? [r.x, y] : m === 1 ? [x2, y] : m === 2 ? [x, r.y] : [x, y2];
+    return simplify([p, q]);
+  }
+  const cx = Math.min(Math.max(x, r.x), x2);
+  const cy = Math.min(Math.max(y, r.y), y2);
+  if (inX || inY) return simplify([p, [cx, cy]]);
+  // Beside a corner: across, then onto the corner's side.
+  return simplify([p, [cx, y], [cx, cy]]);
+}
+
+/** Is the point (zero-size rect) `p` within `m` of the rectangle `r`, border included? */
+const within = (r: Rect, p: Rect, m: number) => p.x >= r.x - m && p.x <= r.x + r.w + m && p.y >= r.y - m && p.y <= r.y + r.h + m;
+/** A bend this close to an end shape has no room to route round: it is joined to the shape directly. */
+const nearRect = (r: Rect, p: Rect) => within(r, p, MARGIN + 1);
+
+function routeLeg(s: Rect, t: Rect, ctx: RouteContext, endpoints: string[], walls: Array<{ id: string; rect: Rect }>, arrivedFrom?: Pt): Pt[] | null {
+  const tries: Array<{ pad: number; avoid: boolean; margin: number }> = [
+    { pad: CORRIDOR, avoid: true, margin: MARGIN },
+    { pad: CORRIDOR * 3, avoid: true, margin: MARGIN },
+    // Packed tightly: squeeze through gaps narrower than the usual clearance.
+    { pad: CORRIDOR * 3, avoid: true, margin: TIGHT_MARGIN },
+    // Walled in: still draw right angles, just not around the other shapes.
+    { pad: CORRIDOR, avoid: false, margin: MARGIN },
+  ];
+  for (const { pad, avoid, margin } of tries) {
     const x1 = Math.min(s.x, t.x) - pad;
     const y1 = Math.min(s.y, t.y) - pad;
     const x2 = Math.max(s.x + s.w, t.x + t.w) + pad;
     const y2 = Math.max(s.y + s.h, t.y + t.h) + pad;
     const bounds = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
-    const blocks = ctx.obstacles
-      .filter((o) => !endpoints.includes(o.id) && intersects(o.rect, bounds))
-      // Never treat an area an endpoint sits in (e.g. a box under an icon) as a wall.
-      .filter((o) => !intersects(o.rect, s) && !intersects(o.rect, t))
+    const candidates = avoid ? [...ctx.obstacles.filter((o) => !endpoints.includes(o.id)), ...walls] : walls;
+    const blocks = candidates
+      .filter((o) => intersects(o.rect, bounds))
+      // Never treat an area an end or a bend point sits in (e.g. a box under an icon) as a wall.
+      // A bend only switches off a shape it is actually on; one merely close to a shape is
+      // handled by the tight-clearance try.
+      .filter((o) => (isPoint(s) ? !within(o.rect, s, TIGHT_MARGIN) : !intersects(o.rect, s)) && (isPoint(t) ? !within(o.rect, t, TIGHT_MARGIN) : !intersects(o.rect, t)))
       .map((o) => o.rect);
-    const path = routeOrthogonal(s, t, blocks, bounds, arrivedFrom, ctx.used);
+    const path = routeOrthogonal(s, t, blocks, bounds, arrivedFrom, ctx.used, margin);
     if (path) return path;
   }
   return null;
