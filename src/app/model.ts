@@ -14,11 +14,31 @@ export interface BoxStyle {
   valign?: 'top' | 'middle' | 'bottom';
 }
 
-export type NodeType = 'icon' | 'group' | 'box' | 'image';
+export type NodeType = 'icon' | 'group' | 'box' | 'image' | 'step' | 'legend';
+
+/** A numbered step callout (e.g. for a TRA walkthrough), pointing at a component. */
+export interface StepInfo {
+  /** The number shown in the badge. */
+  n: number;
+  /** Id of the component the step points at. */
+  target?: string;
+  /** Badge and pointer colour. */
+  color: string;
+  /** Hide the description beside the badge (it still appears in the steps legend). */
+  hideText?: boolean;
+}
+
+/** Default colour of step badges. */
+export const STEP_COLOR = '#D13212';
+/** Size of a step badge. */
+export const STEP_SIZE = 28;
 
 export interface DiagramNode {
   id: string;
-  /** icon: catalogue icon; group: boundary; box: shape/text; image: picture (e.g. a traced background). */
+  /**
+   * icon: catalogue icon; group: boundary; box: shape/text; image: picture (e.g. a traced background);
+   * step: numbered callout (label = description); legend: list of all steps, kept up to date.
+   */
   type: NodeType;
   x: number;
   y: number;
@@ -34,6 +54,25 @@ export interface DiagramNode {
   preset?: string;
   style?: BoundaryStyle;
   box?: BoxStyle;
+  step?: StepInfo;
+}
+
+/** Steps and legends annotate the diagram: they are not connected, nested or routed around like components. */
+export const isAnnotation = (n: DiagramNode | undefined): boolean => n?.type === 'step' || n?.type === 'legend';
+
+/** Steps in number order (ties keep document order). */
+export function stepsInOrder(d: Diagram): DiagramNode[] {
+  return d.nodes.filter((n) => n.type === 'step' && n.step).sort((a, b) => a.step!.n - b.step!.n);
+}
+
+/** Number for a new step: one more than the highest so far. */
+export function nextStepNumber(d: Diagram): number {
+  return d.nodes.reduce((m, n) => (n.type === 'step' && n.step ? Math.max(m, n.step.n) : m), 0) + 1;
+}
+
+/** Renumbers the steps 1, 2, 3… in their current order, closing gaps and duplicates. */
+export function renumberSteps(d: Diagram): void {
+  stepsInOrder(d).forEach((n, i) => (n.step!.n = i + 1));
 }
 
 export interface DiagramEdge {
@@ -108,14 +147,15 @@ export function depth(d: Diagram, n: DiagramNode): number {
   return k;
 }
 
-/** Canvas layer of a node: pictures and boundaries below connections, icons and shapes above. */
+/** Canvas layer of a node: pictures and boundaries below connections; icons, shapes and annotations above. */
 export function layerOf(n: DiagramNode): 'group' | 'icon' {
   return n.type === 'group' || n.type === 'image' ? 'group' : 'icon';
 }
 
 /** Draw order: images, then groups by nesting depth (outermost first), then icons and shapes. Stable otherwise. */
 export function drawOrder(d: Diagram): DiagramNode[] {
-  const base = (n: DiagramNode) => (n.type === 'image' ? -1000 : n.type === 'group' ? 0 : 1000);
+  // Steps and legends go on top of everything so their pointers stay visible.
+  const base = (n: DiagramNode) => (n.type === 'image' ? -1000 : n.type === 'group' ? 0 : isAnnotation(n) ? 2000 : 1000);
   return d.nodes
     .map((n, i) => ({ n, i, k: base(n) + depth(d, n) }))
     .sort((a, b) => a.k - b.k || a.i - b.i)
@@ -150,6 +190,11 @@ export function reparent(d: Diagram, id: string): void {
   const n = byId(d, id);
   if (!n) return;
   if (n.locked) return;
+  if (isAnnotation(n)) {
+    // Steps follow the component they point at, not a boundary.
+    n.parentId = null;
+    return;
+  }
   const g = groupAt(d, n.x + n.w / 2, n.y + n.h / 2, n.id, n.type === 'group' ? n.w * n.h : 0);
   n.parentId = g ? g.id : null;
 }
@@ -179,6 +224,14 @@ export function moveNodes(d: Diagram, ids: string[], dx: number, dy: number): vo
       m.y += dy;
     }
   }
+  // A step follows the component it points at.
+  for (const n of d.nodes) {
+    if (n.type === 'step' && n.step?.target && moved.has(n.step.target) && !moved.has(n.id) && !n.locked) {
+      moved.add(n.id);
+      n.x += dx;
+      n.y += dy;
+    }
+  }
   // Bend points travel with connections whose both ends moved.
   for (const e of d.edges) {
     if (e.points && moved.has(e.from) && moved.has(e.to)) for (const p of e.points) (p.x += dx), (p.y += dy);
@@ -188,7 +241,7 @@ export function moveNodes(d: Diagram, ids: string[], dx: number, dy: number): vo
 export function resizeNode(d: Diagram, id: string, rect: { x: number; y: number; w: number; h: number }, keepAspect = false): void {
   const n = byId(d, id);
   if (!n || n.locked) return;
-  const min = n.type === 'group' ? 80 : n.type === 'box' ? 8 : 16;
+  const min = n.type === 'group' ? 80 : n.type === 'box' ? 8 : n.type === 'legend' ? 120 : 16;
   let { x, y, w, h } = rect;
   if (keepAspect && n.w > 0 && n.h > 0) {
     const r = n.w / n.h;
@@ -209,6 +262,8 @@ export function deleteNodes(d: Diagram, ids: string[]): void {
     for (const c of children(d, id)) c.parentId = n.parentId ?? null;
   }
   d.nodes = d.nodes.filter((n) => !del.has(n.id));
+  // Steps that pointed at a deleted component stay, pointing at nothing.
+  for (const n of d.nodes) if (n.step?.target && del.has(n.step.target)) delete n.step.target;
   d.edges = d.edges.filter((e) => !del.has(e.from) && !del.has(e.to) && !del.has(e.id));
 }
 
@@ -243,11 +298,17 @@ export function validateDiagram(x: unknown): Diagram {
       ...(typeof n.preset === 'string' ? { preset: n.preset } : {}),
       ...(n.style && typeof n.style === 'object' ? { style: sanitizeStyle(n.style) } : {}),
       ...(n.type === 'box' ? { box: sanitizeBox(n.box) } : {}),
+      ...(n.type === 'step' ? { step: sanitizeStep(n.step) } : {}),
     });
   }
   for (const n of nodes) if (n.parentId && !ids.has(n.parentId)) n.parentId = null;
+  for (const n of nodes) {
+    if (isAnnotation(n)) n.parentId = null;
+    if (n.step?.target && (!ids.has(n.step.target) || isAnnotation(nodes.find((m) => m.id === n.step!.target)))) delete n.step.target;
+  }
+  const annotation = new Set(nodes.filter(isAnnotation).map((n) => n.id));
   const edges = d.edges
-    .filter((e) => e && typeof e.id === 'string' && ids.has(e.from) && ids.has(e.to))
+    .filter((e) => e && typeof e.id === 'string' && ids.has(e.from) && ids.has(e.to) && !annotation.has(e.from) && !annotation.has(e.to))
     .map((e) => {
       const points = Array.isArray(e.points)
         ? e.points.filter((p) => p && num(p.x) && num(p.y)).slice(0, 100).map((p) => ({ x: p.x, y: p.y }))
@@ -279,7 +340,7 @@ export function validateDiagram(x: unknown): Diagram {
   };
 }
 
-const NODE_TYPES: string[] = ['icon', 'group', 'box', 'image'];
+const NODE_TYPES: string[] = ['icon', 'group', 'box', 'image', 'step', 'legend'];
 export const EMBED_MIMES = ['image/svg+xml', 'image/png', 'image/jpeg'];
 
 const COLOR = /^(#[0-9a-fA-F]{3,8}|none|transparent|[a-zA-Z]{3,20})$/;
@@ -300,6 +361,16 @@ export function sanitizeBox(b: any): BoxStyle {
     valign: pick(b.valign, ['top', 'middle', 'bottom'] as const, 'middle'),
   };
 }
+export function sanitizeStep(st: any): StepInfo {
+  st = st && typeof st === 'object' ? st : {};
+  return {
+    n: typeof st.n === 'number' && Number.isFinite(st.n) ? Math.max(0, Math.min(9999, Math.round(st.n))) : 1,
+    ...(typeof st.target === 'string' ? { target: st.target } : {}),
+    color: typeof st.color === 'string' && COLOR.test(st.color) ? st.color : STEP_COLOR,
+    ...(st.hideText ? { hideText: true } : {}),
+  };
+}
+
 function sanitizeStyle(s: any): BoundaryStyle {
   const c = (v: unknown, dflt: string) => (typeof v === 'string' && COLOR.test(v) ? v : dflt);
   return {

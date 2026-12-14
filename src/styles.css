@@ -69,6 +69,9 @@ input, select { font: inherit; border: 1px solid var(--line); border-radius: 4px
 .canvas .bend-add { fill: var(--accent); stroke: #fff; stroke-width: 1; opacity: .75; cursor: copy; vector-effect: non-scaling-stroke; }
 .canvas .bend-add:hover { opacity: 1; }
 .canvas .rubber { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; vector-effect: non-scaling-stroke; }
+.canvas .connector.aim { fill: #D13212; }
+.canvas .rubber.aim { stroke: #D13212; }
+.canvas .node.step, .canvas .node.legend { cursor: move; }
 .status { padding: 4px 10px; font-size: 12px; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line); }
 
 .props { background: var(--panel); border-left: 1px solid var(--line); padding: 10px 12px; overflow-y: auto; }

@@ -2,11 +2,12 @@
 import { IconLibrary, TABS, type CatalogItem, type CustomIcon, type InstalledLibrary, type TabId } from '../icon-library/library.ts';
 import { inspectSvg, sanitizeSvg, bytesToBase64, pngSize } from '../icon-library/core/svg.ts';
 import { Editor, DRAG_MIME } from './editor.ts';
-import { byId, deleteNodes, groupAt, moveNodes, emptyDiagram, newId, reparentAll, usedIconRefs, validateDiagram, type Diagram, type DiagramNode } from './model.ts';
-import { esc, exportHtml, exportJson, exportSvg } from './render.ts';
+import { byId, deleteNodes, groupAt, isAnnotation, moveNodes, emptyDiagram, newId, nextStepNumber, renumberSteps, reparentAll, STEP_COLOR, STEP_SIZE, usedIconRefs, validateDiagram, type Diagram, type DiagramNode } from './model.ts';
+import { diagramBounds, esc, exportHtml, exportJson, exportSvg } from './render.ts';
 import { prefs, loadCustomIcons, saveCustomIcons } from './store.ts';
 import { openAdmin } from './admin.ts';
 import { OPEN_ACCEPT, openFile } from './importer.ts';
+import { placeStep } from './steps.ts';
 
 const DEFAULT_SIZE: Record<string, number> = { service: 64, resource: 48, general: 48, category: 64, group: 40, shape: 64, enterprise: 56, custom: 64 };
 
@@ -62,6 +63,10 @@ export class App {
     <span id="zoom" class="zoom">100%</span>
     <button data-act="zoom-in" title="Zoom in">+</button>
     <button data-act="fit" title="Fit diagram">Fit</button>
+  </div>
+  <div class="tb-group">
+    <button data-act="add-step" title="Add a numbered step pointing at the selected component (for walkthroughs such as a TRA)">+ Step</button>
+    <button data-act="add-legend" title="Add a list of all steps with their descriptions, kept up to date">Steps legend</button>
   </div>
   <div class="tb-group right">
     <button data-act="admin" title="Manage the offline AWS icon library">Icon Library</button>
@@ -218,6 +223,69 @@ export class App {
     return node.id;
   }
 
+  /**
+   * Adds the next numbered step. With one component selected the step points at
+   * it and sits just above-left of it; otherwise it goes in the middle of the view.
+   */
+  addStep(targetId?: string): string {
+    const d = this.diagram;
+    const sel = [...this.selection];
+    const picked = byId(d, targetId ?? (sel.length === 1 ? sel[0] : undefined));
+    // Adding a step while a step is selected points the new one at the same component.
+    const target = picked?.type === 'step' ? byId(d, picked.step?.target) : picked && !isAnnotation(picked) ? picked : undefined;
+    const S = STEP_SIZE;
+    let x: number;
+    let y: number;
+    if (target) {
+      // The spot around the component that covers the least of the drawing.
+      ({ x, y } = placeStep(d, target));
+    } else {
+      const c = this.editor.centre();
+      x = c.x - S / 2;
+      y = c.y - S / 2;
+      // Never cover another step's badge: stack upwards.
+      for (let k = 0; k < 50 && d.nodes.some((n) => n.type === 'step' && Math.abs(n.x - x) < S && Math.abs(n.y - y) < S); k++) y -= S + 8;
+    }
+    const last = [...d.nodes].reverse().find((n) => n.type === 'step');
+    const node: DiagramNode = {
+      id: newId('s'),
+      type: 'step',
+      x: Math.round(x),
+      y: Math.round(y),
+      w: S,
+      h: S,
+      label: '',
+      parentId: null,
+      step: { n: nextStepNumber(d), color: last?.step?.color ?? STEP_COLOR, ...(target ? { target: target.id } : {}) },
+    };
+    d.nodes.push(node);
+    this.selection = new Set([node.id]);
+    this.commit();
+    this.editor.reveal(node);
+    this.focusLabel();
+    return node.id;
+  }
+
+  /** Adds the steps legend to the right of the diagram, or selects the one already there. */
+  addLegend(): string {
+    const d = this.diagram;
+    const existing = d.nodes.find((n) => n.type === 'legend');
+    if (existing) {
+      this.selection = new Set([existing.id]);
+      this.selectionChanged();
+      this.editor.reveal(existing);
+      return existing.id;
+    }
+    const others = { ...d, nodes: d.nodes.filter((n) => n.type !== 'legend') };
+    const b = others.nodes.length ? diagramBounds(others) : { x: 0, y: 0, w: 0, h: 0 };
+    const node: DiagramNode = { id: newId('l'), type: 'legend', x: Math.round(b.x + b.w + 20), y: Math.round(b.y + 30), w: 320, h: 60, label: 'Steps', parentId: null };
+    d.nodes.push(node);
+    this.selection = new Set([node.id]);
+    this.commit();
+    this.editor.reveal(node);
+    return node.id;
+  }
+
   /* -------------------------------------------------------------- toolbar */
 
   private bindToolbar(root: HTMLElement): void {
@@ -265,6 +333,12 @@ export class App {
           break;
         case 'admin':
           openAdmin(this);
+          break;
+        case 'add-step':
+          this.addStep();
+          break;
+        case 'add-legend':
+          this.addLegend();
           break;
       }
     });
@@ -470,6 +544,10 @@ export class App {
         <p class="hint">Drag icons from the library onto the canvas, or click an icon to add it at the centre.
         Drop resources inside a boundary to nest them; moving a boundary moves its contents.
         Select a node and drag the blue dot to connect it.</p>
+        <p class="hint">For a walkthrough (for example a TRA), select a component and click <b>+ Step</b>: it gets the next number and points at that component.</p>
+        ${d.nodes.some((n) => n.type === 'step') ? `<fieldset><legend>Steps</legend>
+          <div class="btns"><button id="p-renumber" title="Number the steps 1, 2, 3… in their current order, closing gaps">Renumber 1, 2, 3…</button>${d.nodes.some((n) => n.type === 'legend') ? '' : '<button id="p-addlegend">Add steps legend</button>'}</div>
+        </fieldset>` : ''}
         ${d.edges.length ? `<fieldset><legend>All connections</legend>
           <div class="btns"><button id="p-all-orth" title="Right-angled lines that go around shapes">Right angles</button><button id="p-all-straight">Straight</button><button id="p-all-unbend" title="Remove manual bends and let every line route itself">Reset bends</button></div>
         </fieldset>` : ''}
@@ -479,6 +557,8 @@ export class App {
       p.querySelector('#p-all-orth')?.addEventListener('click', () => (d.edges.forEach((e) => delete e.route), this.commit()));
       p.querySelector('#p-all-straight')?.addEventListener('click', () => (d.edges.forEach((e) => (e.route = 'straight')), this.commit()));
       p.querySelector('#p-all-unbend')?.addEventListener('click', () => (d.edges.forEach((e) => delete e.points), this.commit()));
+      p.querySelector('#p-renumber')?.addEventListener('click', () => (renumberSteps(d), this.commit()));
+      p.querySelector('#p-addlegend')?.addEventListener('click', () => this.addLegend());
       return;
     }
     const edge = sel.length === 1 ? d.edges.find((e) => e.id === sel[0]) : undefined;
@@ -526,12 +606,16 @@ export class App {
       return;
     }
     const n = nodes[0];
+    if (n.type === 'step' || n.type === 'legend') {
+      this.renderAnnotationProps(n);
+      return;
+    }
     const item = n.iconRef ? this.lib.resolve(n.iconRef) : undefined;
     const embedded = n.iconRef && !item ? d.embeddedIcons?.[n.iconRef] : undefined;
     const prov = item ? item.provenance : embedded ? `${embedded.provenance} (embedded in diagram; not in installed library)` : n.iconRef ? 'Missing icon' : 'No icon';
     const parent = byId(d, n.parentId);
     const num = (id: string, v: number, label: string) => `<label>${label}<input id="${id}" type="number" value="${Math.round(v)}" ${n.locked ? 'disabled' : ''}></label>`;
-    const title = { group: 'Boundary', icon: 'Resource', box: n.box?.shape === 'text' ? 'Text' : 'Shape', image: 'Picture' }[n.type];
+    const title = { group: 'Boundary', icon: 'Resource', box: n.box?.shape === 'text' ? 'Text' : 'Shape', image: 'Picture', step: 'Step', legend: 'Steps legend' }[n.type];
     p.innerHTML = `<h3>${title}</h3>
       ${n.type === 'box' ? `<label>Text<textarea id="p-label" rows="3" maxlength="2000">${esc(n.label)}</textarea></label>` : `<label>Label<input id="p-label" value="${esc(n.label)}" maxlength="500"></label>`}
       ${n.type === 'box' ? '' : `<p class="prov">${esc(prov)}${item?.icon ? `<br><code>${esc(item.icon.sourceName)}</code>` : ''}</p>`}
@@ -608,6 +692,68 @@ export class App {
     on('p-delete', 'click', () => this.deleteSelection());
   }
 
+  /** Properties of a step or of the steps legend. */
+  private renderAnnotationProps(n: DiagramNode): void {
+    const p = this.el.props;
+    const d = this.diagram;
+    const hasLegend = d.nodes.some((x) => x.type === 'legend');
+    if (n.type === 'step') {
+      const st = n.step!;
+      const hex = /^#[0-9a-f]{6}$/i.test(st.color) ? st.color : STEP_COLOR;
+      const nameOf = (x: DiagramNode) => (x.label.trim().split('\n')[0] || { group: 'Boundary', icon: 'Resource', box: 'Shape', image: 'Picture' }[x.type as 'icon']) ?? x.type;
+      const targets = d.nodes.filter((x) => !isAnnotation(x)).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+      p.innerHTML = `<h3>Step ${st.n}</h3>
+        <div class="grid4"><label>Number<input id="p-stepn" type="number" min="0" max="9999" value="${st.n}"></label><label>Colour<input id="p-stepcolor" type="color" value="${hex}"></label></div>
+        <label>Description<textarea id="p-label" rows="4" maxlength="2000" placeholder="What happens at this step">${esc(n.label)}</textarea></label>
+        <label>Points to<select id="p-steptarget"><option value="">Nothing</option>${targets
+          .map((x) => `<option value="${esc(x.id)}" ${x.id === st.target ? 'selected' : ''}>${esc(nameOf(x))}</option>`)
+          .join('')}</select></label>
+        <label class="chk"><input type="checkbox" id="p-steptext" ${st.hideText ? '' : 'checked'}> Show the description beside the number</label>
+        <label class="chk"><input type="checkbox" id="p-lock" ${n.locked ? 'checked' : ''}> Locked</label>
+        <p class="hint">Drag the step to place it; it moves with the component it points at. To point at another component, drag the dot under the badge onto it.</p>
+        <div class="btns"><button id="p-nextstep">+ Next step</button><button id="p-renumber">Renumber all</button>${hasLegend ? '' : '<button id="p-addlegend">Add steps legend</button>'}<button id="p-delete" class="danger" ${n.locked ? 'disabled' : ''}>Delete</button></div>`;
+      const q = (id: string) => p.querySelector(`#${id}`) as HTMLInputElement;
+      q('p-stepn').addEventListener('change', (e) => {
+        const v = Number((e.target as HTMLInputElement).value);
+        if (Number.isFinite(v)) st.n = Math.max(0, Math.min(9999, Math.round(v)));
+        this.commit();
+      });
+      q('p-stepcolor').addEventListener('input', (e) => ((st.color = (e.target as HTMLInputElement).value), this.editor.scheduleRender()));
+      q('p-stepcolor').addEventListener('change', () => this.commit());
+      q('p-steptarget').addEventListener('change', (e) => {
+        const v = (e.target as HTMLSelectElement).value;
+        if (v) st.target = v;
+        else delete st.target;
+        this.commit();
+      });
+      q('p-steptext').addEventListener('change', (e) => {
+        if ((e.target as HTMLInputElement).checked) delete st.hideText;
+        else st.hideText = true;
+        this.commit();
+      });
+      q('p-nextstep').addEventListener('click', () => this.addStep());
+    } else {
+      p.innerHTML = `<h3>Steps legend</h3>
+        <label>Title<input id="p-label" value="${esc(n.label)}" maxlength="200"></label>
+        <label>Width<input id="p-legendw" type="number" min="120" value="${Math.round(n.w)}"></label>
+        <label class="chk"><input type="checkbox" id="p-lock" ${n.locked ? 'checked' : ''}> Locked</label>
+        <p class="hint">Lists every step in number order with its description, and updates itself as you add, edit or renumber steps.</p>
+        <div class="btns"><button id="p-renumber">Renumber steps</button><button id="p-delete" class="danger" ${n.locked ? 'disabled' : ''}>Delete</button></div>`;
+      p.querySelector('#p-legendw')!.addEventListener('change', (e) => {
+        const v = Number((e.target as HTMLInputElement).value);
+        if (Number.isFinite(v)) n.w = Math.max(120, Math.min(2000, v));
+        this.commit();
+      });
+    }
+    const label = p.querySelector('#p-label') as HTMLInputElement;
+    label.addEventListener('input', () => ((n.label = label.value), this.editor.scheduleRender()));
+    label.addEventListener('change', () => this.commit());
+    p.querySelector('#p-lock')!.addEventListener('change', (e) => ((n.locked = (e.target as HTMLInputElement).checked), this.commit()));
+    p.querySelector('#p-renumber')?.addEventListener('click', () => (renumberSteps(d), this.commit()));
+    p.querySelector('#p-addlegend')?.addEventListener('click', () => this.addLegend());
+    p.querySelector('#p-delete')!.addEventListener('click', () => this.deleteSelection());
+  }
+
   private reorder(n: DiagramNode, where: 'front' | 'back'): void {
     const arr = this.diagram.nodes.filter((x) => x !== n);
     this.diagram.nodes = where === 'front' ? [...arr, n] : [n, ...arr];
@@ -634,14 +780,22 @@ export class App {
     };
     ids.forEach(collect);
     for (const id of all) map.set(id, newId('n'));
+    let nextStep = nextStepNumber(this.diagram);
     for (const id of all) {
       const n = byId(this.diagram, id)!;
-      clones.push({ ...structuredClone(n), id: map.get(id)!, x: n.x + 30, y: n.y + 30, locked: false, parentId: n.parentId && map.has(n.parentId) ? map.get(n.parentId)! : n.parentId });
+      const c: DiagramNode = { ...structuredClone(n), id: map.get(id)!, x: n.x + 30, y: n.y + 30, locked: false, parentId: n.parentId && map.has(n.parentId) ? map.get(n.parentId)! : n.parentId };
+      // A copied step gets the next number and points at the copy of its component, if that was copied too.
+      if (c.step) {
+        c.step.n = nextStep++;
+        if (c.step.target && map.has(c.step.target)) c.step.target = map.get(c.step.target)!;
+      }
+      if (c.type === 'legend' && this.diagram.nodes.some((x) => x.type === 'legend')) continue; // one legend is enough
+      clones.push(c);
     }
     this.diagram.nodes.push(...clones);
     for (const e of [...this.diagram.edges]) if (map.has(e.from) && map.has(e.to)) this.diagram.edges.push({ ...e, id: newId('e'), from: map.get(e.from)!, to: map.get(e.to)! });
     reparentAll(this.diagram);
-    this.selection = new Set(ids.map((id) => map.get(id)!));
+    this.selection = new Set(ids.map((id) => map.get(id)!).filter((id) => byId(this.diagram, id)));
     this.commit();
   }
 

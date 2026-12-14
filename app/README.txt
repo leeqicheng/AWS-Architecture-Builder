@@ -29,6 +29,14 @@ BRINGING IN DIAGRAMS FROM DRAW.IO
   Any other picture (PNG, JPG, SVG) is placed as a locked background
   that you can trace over with real icons.
 
+NUMBERED STEPS (FOR WALKTHROUGHS SUCH AS A TRA)
+  Select a component and click "+ Step": a numbered badge (1, 2, 3...)
+  appears next to it with an arrow pointing at it. Type the words for the
+  step in the panel on the right. The step moves with its component; to
+  point it elsewhere, drag the red dot under the badge onto another
+  component. "Steps legend" adds a box listing every step in order, kept
+  up to date. "Renumber" closes gaps after deleting a step.
+
 BROWSERS
   Tested with Chromium-based browsers (Google Chrome, Microsoft Edge).
   Use a current version of Chrome, Edge, Firefox or Safari.

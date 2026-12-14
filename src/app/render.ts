@@ -5,7 +5,7 @@
  */
 import type { IconLibrary } from '../icon-library/library.ts';
 import { toDataUrl } from '../icon-library/library.ts';
-import { drawOrder, layerOf, type Diagram, type DiagramNode } from './model.ts';
+import { byId, drawOrder, isAnnotation, layerOf, stepsInOrder, STEP_COLOR, type Diagram, type DiagramNode } from './model.ts';
 import { midpoint, routeAll } from './routing.ts';
 import { iconLabelLines, wrapLabel } from './labels.ts';
 
@@ -97,6 +97,106 @@ function renderBox(n: DiagramNode): string {
   return s + '</g>';
 }
 
+/* ---------------------------------------------------------------- steps */
+
+/** Characters per line of a step's description beside its badge. */
+const STEP_TEXT_CHARS = 30;
+/** Approximate width of one character of 12 px text. */
+const CHAR_W = 6.6;
+
+/** Where a step's pointer runs: from the badge's edge to the nearest point of its component. */
+export function stepPointer(d: Diagram, n: DiagramNode): { from: [number, number]; to: [number, number] } | null {
+  const t = n.step?.target ? byId(d, n.step.target) : undefined;
+  if (!t || isAnnotation(t)) return null;
+  const r = n.w / 2;
+  const cx = n.x + r;
+  const cy = n.y + n.h / 2;
+  // Nearest point of the component (an icon's picture, not its label).
+  const tx = Math.min(Math.max(cx, t.x), t.x + t.w);
+  const ty = Math.min(Math.max(cy, t.y), t.y + t.h);
+  const dist = Math.hypot(tx - cx, ty - cy);
+  if (dist < r + 6) return null; // the badge sits on the component itself
+  return { from: [cx + ((tx - cx) / dist) * r, cy + ((ty - cy) / dist) * r], to: [tx, ty] };
+}
+
+/** Lines of a step's description shown beside its badge. */
+export function stepTextLines(n: DiagramNode): string[] {
+  if (n.step?.hideText) return [];
+  return n.label.split('\n').flatMap((l) => wrapLabel(l, STEP_TEXT_CHARS)).slice(0, 6);
+}
+
+function badge(cx: number, cy: number, r: number, num: number, color: string): string {
+  const fs = Math.max(9, Math.round(r * 0.95));
+  return (
+    `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${esc(color)}" stroke="#ffffff" stroke-width="2"/>` +
+    `<text x="${cx}" y="${cy + fs * 0.36}" ${FONT} font-size="${fs}" font-weight="700" fill="#ffffff" text-anchor="middle">${num}</text>`
+  );
+}
+
+function renderStep(d: Diagram, n: DiagramNode): string {
+  const st = n.step ?? { n: 0, color: STEP_COLOR };
+  const color = st.color || STEP_COLOR;
+  let s = `<g class="node step" data-id="${esc(n.id)}" data-step="${st.n}">`;
+  const ptr = stepPointer(d, n);
+  if (ptr) {
+    const [[x1, y1], [x2, y2]] = [ptr.from, ptr.to];
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len];
+    const head = Math.min(9, len / 2);
+    const [bx, by] = [x2 - ux * head, y2 - uy * head];
+    s += `<line class="step-pointer" x1="${round(x1)}" y1="${round(y1)}" x2="${round(bx)}" y2="${round(by)}" stroke="${esc(color)}" stroke-width="2"/>`;
+    s += `<path d="M${round(x2)} ${round(y2)}L${round(bx - uy * 4.5)} ${round(by + ux * 4.5)}L${round(bx + uy * 4.5)} ${round(by - ux * 4.5)}Z" fill="${esc(color)}"/>`;
+  }
+  s += badge(n.x + n.w / 2, n.y + n.h / 2, n.w / 2, st.n, color);
+  const lines = stepTextLines(n);
+  if (lines.length) {
+    const total = lines.length * 14;
+    const top = n.y + n.h / 2 - total / 2;
+    const width = Math.max(...lines.map((l) => l.length)) * CHAR_W + 8;
+    s += `<rect x="${n.x + n.w + 3}" y="${round(top - 2)}" width="${round(width)}" height="${total + 4}" rx="3" fill="#ffffff" opacity="0.9"/>`;
+    lines.forEach((line, i) => {
+      s += `<text x="${n.x + n.w + 7}" y="${round(top + 11 + i * 14)}" ${FONT} font-size="12" fill="#232F3E">${esc(line)}</text>`;
+    });
+  }
+  if (n.locked) s += lockGlyph(n.x + n.w - 6, n.y - 10);
+  return s + '</g>';
+}
+
+/** Rows of a steps legend and the height it needs at its current width. */
+export function legendLayout(d: Diagram, n: DiagramNode): { rows: Array<{ step: DiagramNode; lines: string[]; y: number; h: number }>; h: number } {
+  const chars = Math.max(8, Math.floor((n.w - 44) / CHAR_W));
+  const rows: Array<{ step: DiagramNode; lines: string[]; y: number; h: number }> = [];
+  let y = n.y + 34;
+  for (const step of stepsInOrder(d)) {
+    const lines = step.label.split('\n').flatMap((l) => wrapLabel(l, chars)).slice(0, 12);
+    const h = Math.max(24, lines.length * 15 + 8);
+    rows.push({ step, lines: lines.length ? lines : [''], y, h });
+    y += h;
+  }
+  return { rows, h: Math.max(60, y - n.y + 8) };
+}
+
+/** Legends grow and shrink with their steps: set their height before drawing or routing. */
+export function syncLegends(d: Diagram): void {
+  for (const n of d.nodes) if (n.type === 'legend') n.h = legendLayout(d, n).h;
+}
+
+function renderLegend(d: Diagram, n: DiagramNode): string {
+  const { rows } = legendLayout(d, n);
+  let s = `<g class="node legend" data-id="${esc(n.id)}">`;
+  s += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="4" fill="#ffffff" stroke="#545B64" stroke-width="1"/>`;
+  s += `<text x="${n.x + 12}" y="${n.y + 21}" ${FONT} font-size="13" font-weight="700" fill="#232F3E">${esc(n.label || 'Steps')}</text>`;
+  if (!rows.length) s += `<text x="${n.x + 12}" y="${n.y + 46}" ${FONT} font-size="12" fill="#5F6B7A">No steps yet: select a component and click “Step”.</text>`;
+  for (const r of rows) {
+    s += badge(n.x + 22, r.y + 11, 10, r.step.step!.n, r.step.step!.color || STEP_COLOR);
+    r.lines.forEach((line, i) => {
+      s += `<text x="${n.x + 40}" y="${r.y + 15 + i * 15}" ${FONT} font-size="12" fill="#232F3E">${esc(line)}</text>`;
+    });
+  }
+  if (n.locked) s += lockGlyph(n.x + n.w - 14, n.y + 4);
+  return s + '</g>';
+}
+
 function renderImage(lib: IconLibrary, d: Diagram, n: DiagramNode): string {
   const img = resolveImage(lib, d, n.iconRef);
   let s = `<g class="node image" data-id="${esc(n.id)}" data-via="${img.via}">`;
@@ -133,7 +233,17 @@ export function renderNodes(lib: IconLibrary, d: Diagram, kind: 'group' | 'icon'
   return drawOrder(d)
     .filter((n) => layerOf(n) === kind)
     .map((n) =>
-      n.type === 'group' ? renderGroup(lib, d, n) : n.type === 'box' ? renderBox(n) : n.type === 'image' ? renderImage(lib, d, n) : renderIcon(lib, d, n),
+      n.type === 'group'
+        ? renderGroup(lib, d, n)
+        : n.type === 'box'
+          ? renderBox(n)
+          : n.type === 'image'
+            ? renderImage(lib, d, n)
+            : n.type === 'step'
+              ? renderStep(d, n)
+              : n.type === 'legend'
+                ? renderLegend(d, n)
+                : renderIcon(lib, d, n),
     )
     .join('');
 }
@@ -158,6 +268,12 @@ export function diagramBounds(d: Diagram): { x: number; y: number; w: number; h:
     y2 = Math.max(y2, n.y + n.h + (n.type === 'icon' ? 60 : 0));
     x1 = Math.min(x1, n.type === 'icon' ? n.x - 40 : n.x);
     x2 = Math.max(x2, n.type === 'icon' ? n.x + n.w + 40 : n.x + n.w);
+    if (n.type === 'step') {
+      const lines = stepTextLines(n);
+      if (lines.length) x2 = Math.max(x2, n.x + n.w + 12 + Math.max(...lines.map((l) => l.length)) * CHAR_W);
+      y2 = Math.max(y2, n.y + n.h / 2 + lines.length * 7 + 4);
+      y1 = Math.min(y1, n.y + n.h / 2 - lines.length * 7 - 4);
+    }
   }
   const pad = 30;
   return { x: x1 - pad, y: y1 - pad, w: x2 - x1 + pad * 2, h: y2 - y1 + pad * 2 };
@@ -165,6 +281,7 @@ export function diagramBounds(d: Diagram): { x: number; y: number; w: number; h:
 
 /** A standalone SVG document with no external references. */
 export function exportSvg(lib: IconLibrary, d: Diagram): string {
+  syncLegends(d);
   const b = diagramBounds(d);
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n` +

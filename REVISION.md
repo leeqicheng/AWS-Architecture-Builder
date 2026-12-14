@@ -3,7 +3,7 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
-## Current state (revision 7)
+## Current state (revision 8)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -19,9 +19,9 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 181 unit tests, including the routing stress tests
+  - `npm test`: 194 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 21 of 21 end-to-end checks
+  - `npm run test:e2e`: 22 of 22 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 
@@ -149,6 +149,31 @@ Playwright installation if it isn't a project dependency; see `scripts/lib/playw
   (drag to move one, double-click to remove it). Double-clicks are timed in `onDown`, because the canvas
   captures the pointer.
 
+## Numbered steps (TRA walkthroughs)
+
+- **Model:** node type `step`, with `step: { n, target?, color, hideText? }`; its `label` holds the
+  description. Node type `legend` lists the steps.
+  - `isAnnotation()` marks both types. Annotations are never nested in boundaries, never connected (the
+    editor refuses, and `validateDiagram` drops such edges), and are drawn on top of everything.
+  - `moveNodes` moves a step with its target. `deleteNodes` keeps a step but drops a deleted target.
+  - `nextStepNumber` and `renumberSteps` handle numbering.
+- **Rendering (`render.ts`):**
+  - `stepPointer` runs from the badge's edge to the nearest point of the component, with an
+    arrowhead.
+  - The description sits beside the badge, at most 30 characters a line.
+  - `legendLayout` and `syncLegends` set a legend's height from its steps. The editor and `exportSvg`
+    call it before drawing. Connections route around legends; steps don't block lines.
+- **Placement (`steps.ts`):** `placeStep` scores six spots around the component by how much of the
+  drawing the badge and its text would cover (icons with labels, shapes, boundary titles, lines, other
+  steps) and takes the best.
+- **UI:**
+  - Toolbar buttons **+ Step** and **Steps legend**.
+  - A step's properties: number, colour, description, "Points to", show or hide the text,
+    **+ Next step**, **Renumber all**, and **Add steps legend**.
+  - On a step, the connector dot becomes a red aim dot under the badge; dropping it on a component
+    re-targets the step.
+  - `editor.reveal()` scrolls to a newly added step or legend.
+
 ## Rules to keep
 
 - The official package is the only source of the icon list. Never hand-maintain a list of icons.
@@ -168,6 +193,17 @@ Playwright installation if it isn't a project dependency; see `scripts/lib/playw
 - `dist/` is not committed. The `app/` folder is the committed, ready-to-use copy of the standalone build.
 
 ## Revision log
+
+### Revision 8 — 2026-12-14
+- Numbered steps for walkthroughs such as a TRA:
+  - Badges with a description and an arrow to their component. They follow the component, can be
+    re-aimed with the mouse, and are placed automatically where they cover the least.
+  - A self-updating steps legend, renumbering, per-step colour, and hiding the text beside a badge.
+  - Steps are included in every export.
+- Tests: `tests/steps.test.ts` (13 tests) and an end-to-end step that adds steps with the toolbar,
+  describes them, moves a component, re-aims a step by dragging, and checks the legend and SVG export.
+- Docs: a README section with `docs/images/steps.png`, and a section in `app/README.txt`.
+- On hold, at the user's request: incremental re-routing while dragging, for very large diagrams.
 
 ### Revision 7 — 2026-12-14
 - Stress-tested connection routing, and fixed what the tests found:
