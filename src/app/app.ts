@@ -584,7 +584,8 @@ export class App {
         <dt>AWS icon package</dt><dd>${esc(m.package.version)} (${m.icons.filter((i) => i.status !== 'legacy').length} icons)</dd></dl>
         <p class="hint">Drag icons from the library onto the canvas, or click an icon to add it at the centre.
         Drop resources inside a boundary to nest them; moving a boundary moves its contents.
-        Select a node and drag the blue dot to connect it.</p>
+        Select a node and drag the blue dot to connect it.
+        Shift-drag on empty canvas to select everything inside a rectangle; Shift-click adds or removes one item.</p>
         <p class="hint">For a walkthrough (for example a TRA), select a component and click <b>+ Step</b>: it gets the next number and points at that component.</p>
         ${d.nodes.some((n) => n.type === 'step') ? `<fieldset><legend>Steps</legend>
           <div class="btns"><button id="p-renumber" title="Number the steps 1, 2, 3… in their current order, closing gaps">Renumber 1, 2, 3…</button>${d.nodes.some((n) => n.type === 'legend') ? '' : '<button id="p-addlegend">Add steps legend</button>'}</div>

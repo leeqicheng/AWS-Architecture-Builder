@@ -109,6 +109,8 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
     double-click it to remove it. Any line can also be switched to *Straight*, or all at once.
   - To choose where a line attaches, drag the diamond at its end to another side of the shape. Drop it
     on another shape to reconnect, or on empty canvas to leave the end free. Double-click it to unpin.
+  - Select several items by Shift-dragging a rectangle on empty canvas, or Shift-click them one by one;
+    then move, duplicate or delete them together.
   - Undo and redo, and pan and zoom.
   - Autosaves in the browser.
 - **Honest artwork:** official icons are used exactly as AWS ships them. 26 components with no official

@@ -932,6 +932,46 @@ async function main() {
     return 'pinned to top, reconnected on the left, unpinned, freed and undone';
   });
 
+  await step('marquee: Shift-drag on empty canvas selects everything inside the rectangle', async () => {
+    const nodes = await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      a.selection = new Set();
+      a.selectionChanged();
+      return a.diagram.nodes;
+    });
+    const boxes = await Promise.all(nodes.map((n: any) => p3.locator(`#canvas .node[data-id="${n.id}"] image`).boundingBox()));
+    const [first, second, third] = boxes as any[];
+    // A rectangle around the first two icons only, starting on empty canvas above and left of them.
+    await p3.keyboard.down('Shift');
+    await p3.mouse.move(first.x - 30, first.y - 30);
+    await p3.mouse.down();
+    await p3.mouse.move(second.x + second.width + 40, second.y + second.height + 60, { steps: 8 });
+    const live = await p3.locator('#canvas .marquee').count();
+    await p3.mouse.up();
+    await p3.keyboard.up('Shift');
+    const sel = await p3.evaluate(() => [...(window as any).__awsab.selection]);
+    assert(live === 1, 'no selection rectangle drawn');
+    assert(sel.length === 2 && sel.includes(nodes[0].id) && sel.includes(nodes[1].id), `selected ${JSON.stringify(sel)}`);
+    assert((await p3.locator('#canvas .marquee').count()) === 0, 'rectangle left behind');
+    // Selected items move together.
+    await p3.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+    await p3.mouse.down();
+    await p3.mouse.move(first.x + first.width / 2 + 40, first.y + first.height / 2 + 40, { steps: 5 });
+    await p3.mouse.up();
+    const after = await p3.evaluate(() => (window as any).__awsab.diagram.nodes);
+    const moved = after.map((n: any, i: number) => [n.x - nodes[i].x, n.y - nodes[i].y]);
+    assert(moved[0][0] === moved[1][0] && moved[0][0] !== 0 && moved[2][0] === 0, `moved ${JSON.stringify(moved)}`);
+    // A plain drag on empty canvas still pans.
+    const view = await p3.evaluate(() => ({ ...(window as any).__awsab.editor.view }));
+    await p3.mouse.move(third.x + third.width + 80, third.y + 200);
+    await p3.mouse.down();
+    await p3.mouse.move(third.x + third.width + 20, third.y + 150, { steps: 4 });
+    await p3.mouse.up();
+    const view2 = await p3.evaluate(() => ({ ...(window as any).__awsab.editor.view }));
+    assert(view2.x !== view.x, 'plain drag did not pan');
+    return `selected 2 of 3 by rectangle, moved them by ${JSON.stringify(moved[0])}, plain drag still pans`;
+  });
+
   await p3ctx.close();
 
   await step('no network requests and no page errors', async () => {
