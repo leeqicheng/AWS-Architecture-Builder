@@ -167,7 +167,7 @@ describe('draw.io import (uncompressed .drawio)', () => {
     expect(byLabel(d, 'Legacy thing').type).toBe('box');
   });
 
-  it('keeps connections with labels and dash style, and reports unconnected lines', () => {
+  it('keeps connections with labels, dash style and free endpoints', () => {
     const id = (l: string) => byLabel(d, l).id;
     const edge = (a: string, b: string) => d.edges.find((e) => e.from === id(a) && e.to === id(b));
     expect(edge('Users', 'NAT gateway')?.label).toBe('HTTPS');
@@ -178,8 +178,8 @@ describe('draw.io import (uncompressed .drawio)', () => {
     // Edges without waypoints are routed around shapes.
     expect(edge('Users', 'NAT gateway')?.route).toBeUndefined();
     expect(edge('On-prem', 'Cloud')).toBeTruthy();
-    expect(r.edges).toBe(5);
-    expect(r.skipped.some((s) => s.includes('"dangling"'))).toBe(true);
+    expect(r.edges).toBe(6);
+    expect(d.edges.find((e) => e.label === 'dangling')).toMatchObject({ from: id('Assets'), toPoint: { x: 1100, y: 300 } });
   });
 
   it('produces a valid diagram that survives save and reopen', () => {

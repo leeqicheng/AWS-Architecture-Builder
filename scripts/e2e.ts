@@ -362,7 +362,7 @@ async function main() {
     await p3.click('#import-pages [data-page="0"]');
     await p3.waitForSelector('#import-report[open]');
     const report = await p3.textContent('#import-report');
-    assert(/5 AWS icons/.test(report ?? '') && /5 boundaries/.test(report ?? '') && /5 connections/.test(report ?? ''), `report: ${report}`);
+    assert(/5 AWS icons/.test(report ?? '') && /5 boundaries/.test(report ?? '') && /6 connections/.test(report ?? ''), `report: ${report}`);
     assert(/totally_unknown_widget/.test(report ?? ''), 'unmapped shape not reported');
     await p3.screenshot({ path: join(OUT, 'e2e-drawio-report.png') });
     await p3.click('#import-report button.primary');
@@ -377,7 +377,7 @@ async function main() {
         rendered: document.querySelectorAll('#canvas .node').length,
       };
     });
-    assert(r.name === 'Production' && r.icons === 5 && r.groups === 5 && r.edges === 5 && r.missing === 0, JSON.stringify(r));
+    assert(r.name === 'Production' && r.icons === 5 && r.groups === 5 && r.edges === 6 && r.missing === 0, JSON.stringify(r));
     await p3.screenshot({ path: join(OUT, 'e2e-drawio-imported.png') });
     return JSON.stringify(r);
   });
@@ -724,6 +724,95 @@ async function main() {
     assert(n === 2, `nodes ${n}`);
     await p3.screenshot({ path: join(OUT, 'e2e-picture-trace.png') });
     return JSON.stringify(r.nodes[0]);
+  });
+  await step('large tracing pictures survive autosave and storage failures are visible', async () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100"/><!--${'x'.repeat(6 * 1024 * 1024)}--></svg>`;
+    await p3.setInputFiles('#open-file', { name: 'large-trace.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
+    await p3.click('#import-report button.primary');
+    await p3.waitForSelector('#status[data-autosave="ready"]');
+    await p3.reload();
+    await p3.waitForSelector('.tile');
+    assert(await p3.locator('#canvas .node.image image').count() === 1, 'large image was not restored');
+    try {
+      await p3.evaluate(() => {
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (value, key) {
+          if (key === 'diagram') throw new DOMException('Test storage limit', 'QuotaExceededError');
+          return put.call(this, value, key);
+        };
+      });
+      await p3.locator('.tile').first().click();
+      await p3.waitForSelector('#status[data-autosave="failed"]');
+      assert((await p3.locator('#status').textContent())!.includes('Use Save'), 'no manual save guidance');
+    } finally {
+      await p3.reload();
+      await p3.waitForSelector('.tile');
+    }
+  });
+
+  await step('New clears stale redo but can still be undone', async () => {
+    await p3.locator('.tile').first().click();
+    await p3.click('[data-act="undo"]');
+    p3.once('dialog', (d: any) => d.accept());
+    await p3.click('[data-act="new"]');
+    await p3.click('[data-act="redo"]');
+    assert(await p3.locator('#canvas .node').count() === 0, 'redo resurrected the previous drawing');
+    await p3.click('[data-act="undo"]');
+    assert(await p3.locator('#canvas .node.image').count() === 1, 'New could not be undone');
+  });
+
+  await step('removing a custom icon keeps its artwork on canvas and in the next saved file', async () => {
+    await p3.click('[data-tab="custom"]');
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="6"/></svg>';
+    await p3.setInputFiles('#custom-file', { name: 'Company badge.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
+    const tile = p3.locator('.tile').filter({ hasText: 'Company badge' });
+    await tile.click();
+    p3.once('dialog', (d: any) => d.accept());
+    await tile.locator('.remove').click();
+    await tile.waitFor({ state: 'detached' });
+    await p3.waitForSelector('#canvas .node.icon[data-via="embedded"] image');
+    const [dl] = await Promise.all([p3.waitForEvent('download'), p3.locator('[data-act="save"]').first().click()]);
+    const saved = JSON.parse(readFileSync(await dl.path(), 'utf8'));
+    const icon = saved.nodes.find((n: any) => n.label === 'Company badge');
+    assert(saved.embeddedIcons[icon.iconRef]?.payload === svg, 'custom icon payload missing from the next save');
+  });
+
+  await step('duplicating a manually bent connector copies and offsets its waypoints', async () => {
+    const box = (id: string, x: number) => ({ id, x, y: 0, w: 70, h: 50, type: 'box', label: id });
+    const fixture = {
+      format: 'aws-architecture-builder', version: 1, name: 'Bend fixture',
+      nodes: [box('A', 0), box('B', 230)],
+      edges: [{ id: 'edge', from: 'A', to: 'B', route: 'straight', points: [{ x: 135, y: 120 }] }],
+    };
+    await p3.setInputFiles('#open-file', { name: 'bend.awsarch.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)) });
+    await p3.waitForFunction(() => (window as any).__awsab.diagram.name === 'Bend fixture');
+    await p3.locator('#canvas').focus();
+    await p3.keyboard.press('Control+a');
+    await p3.keyboard.press('Control+d');
+    const points = await p3.evaluate(() => (window as any).__awsab.diagram.edges.map((edge: any) => edge.points));
+    assert(JSON.stringify(points) === JSON.stringify([[{ x: 135, y: 120 }], [{ x: 165, y: 150 }]]), JSON.stringify(points));
+  });
+
+  await step('draw.io self-loops and free endpoints render and survive a native save and reopen', async () => {
+    const xml = `<mxGraphModel><root>
+      <mxCell id="0"/><mxCell id="1" parent="0"/>
+      <mxCell id="service" vertex="1" parent="1" value="Service"><mxGeometry x="50" y="50" width="100" height="70" as="geometry"/></mxCell>
+      <mxCell id="loop" value="Retry loop" edge="1" source="service" target="service" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+      <mxCell id="loose" value="Future link" edge="1" source="service" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="260" y="100" as="targetPoint"/></mxGeometry></mxCell>
+    </root></mxGraphModel>`;
+    await p3.setInputFiles('#open-file', { name: 'connectors.drawio', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+    await p3.click('#import-report button.primary');
+    const [dl] = await Promise.all([p3.waitForEvent('download'), p3.locator('[data-act="save"]').first().click()]);
+    const bytes = readFileSync(await dl.path());
+    const saved = JSON.parse(bytes.toString('utf8'));
+    assert(saved.edges.length === 2 && saved.edges[0].from === saved.edges[0].to, 'loop missing from save');
+    assert(saved.edges[1].toPoint?.x === 260 && saved.edges[1].toPoint.y === 100, 'free endpoint missing from save');
+    p3.once('dialog', (d: any) => d.accept());
+    await p3.click('[data-act="new"]');
+    await p3.setInputFiles('#open-file', { name: 'connectors.awsarch.json', mimeType: 'application/json', buffer: bytes });
+    await p3.waitForFunction(() => document.querySelectorAll('#canvas .edge').length === 2);
+    const paths = await p3.locator('#canvas .edge polyline[marker-end]').evaluateAll((els: Element[]) => els.map((el) => el.getAttribute('points')));
+    assert(paths[0].split(' ').length >= 4 && paths[1].endsWith('260,100'), JSON.stringify(paths));
   });
   await p3ctx.close();
 

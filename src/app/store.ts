@@ -1,6 +1,6 @@
 /**
  * Local persistence (no server): IndexedDB for the installed icon library and
- * custom icons, localStorage for small UI state and the autosaved diagram.
+ * custom icons and the autosaved diagram, localStorage for small UI state.
  */
 import type { CustomIcon, InstalledLibrary } from '../icon-library/library.ts';
 
@@ -23,14 +23,21 @@ function openDb(): Promise<IDBDatabase> {
 async function kv<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest): Promise<T> {
   const db = await openDb();
   return new Promise<T>((resolve, reject) => {
-    const tx = db.transaction('kv', mode);
-    const req = fn(tx.objectStore('kv'));
-    tx.oncomplete = () => {
+    try {
+      const tx = db.transaction('kv', mode);
+      const req = fn(tx.objectStore('kv'));
+      tx.oncomplete = () => {
+        db.close();
+        resolve(req.result as T);
+      };
+      tx.onabort = () => {
+        db.close();
+        reject(tx.error ?? new Error('Storage transaction aborted'));
+      };
+    } catch (err) {
       db.close();
-      resolve(req.result as T);
-    };
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
+      reject(err);
+    }
   });
 }
 
@@ -80,6 +87,13 @@ export const prefs = {
     const r = [id, ...lsGet<string[]>('awsab.recent', []).filter((x) => x !== id)].slice(0, 40);
     lsSet('awsab.recent', r);
   },
-  diagram: () => lsGet<unknown>('awsab.diagram', null),
-  setDiagram: (d: unknown) => lsSet('awsab.diagram', d),
 };
+
+export async function loadDraft(): Promise<unknown> {
+  const draft = await db.get<unknown>('diagram');
+  return draft ?? lsGet<unknown>('awsab.diagram', null);
+}
+
+export function saveDraft(json: string): Promise<void> {
+  return db.set('diagram', JSON.parse(json));
+}

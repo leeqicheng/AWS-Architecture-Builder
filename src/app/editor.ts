@@ -130,7 +130,7 @@ export class Editor {
   fit(): void {
     const { diagram } = this.app;
     const r = this.svg.getBoundingClientRect();
-    if (!diagram.nodes.length || !r.width) {
+    if ((!diagram.nodes.length && !diagram.edges.length) || !r.width) {
       this.view = { x: 40, y: 40, zoom: 1 };
     } else {
       let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
@@ -139,6 +139,14 @@ export class Editor {
         y1 = Math.min(y1, n.y);
         x2 = Math.max(x2, n.x + n.w);
         y2 = Math.max(y2, n.y + n.h + 40);
+      }
+      for (const points of routeAll(diagram).values()) {
+        for (const [x, y] of points) {
+          x1 = Math.min(x1, x - 10);
+          y1 = Math.min(y1, y - 10);
+          x2 = Math.max(x2, x + 10);
+          y2 = Math.max(y2, y + 10);
+        }
       }
       const zoom = Math.max(0.1, Math.min(2, Math.min((r.width - 80) / (x2 - x1), (r.height - 80) / (y2 - y1))));
       this.view = { zoom, x: (r.width - (x2 - x1) * zoom) / 2 - x1 * zoom, y: (r.height - (y2 - y1) * zoom) / 2 - y1 * zoom };

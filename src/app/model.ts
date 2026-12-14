@@ -77,8 +77,11 @@ export function renumberSteps(d: Diagram): void {
 
 export interface DiagramEdge {
   id: string;
+  /** Node IDs, or an empty string when the endpoint has a canvas position. */
   from: string;
   to: string;
+  fromPoint?: { x: number; y: number };
+  toPoint?: { x: number; y: number };
   label?: string;
   dashed?: boolean;
   /** 'orthogonal' (default): right-angled, routed around shapes. 'straight': direct line. */
@@ -307,22 +310,30 @@ export function validateDiagram(x: unknown): Diagram {
     if (n.step?.target && (!ids.has(n.step.target) || isAnnotation(nodes.find((m) => m.id === n.step!.target)))) delete n.step.target;
   }
   const annotation = new Set(nodes.filter(isAnnotation).map((n) => n.id));
-  const edges = d.edges
-    .filter((e) => e && typeof e.id === 'string' && ids.has(e.from) && ids.has(e.to) && !annotation.has(e.from) && !annotation.has(e.to))
-    .map((e) => {
-      const points = Array.isArray(e.points)
-        ? e.points.filter((p) => p && num(p.x) && num(p.y)).slice(0, 100).map((p) => ({ x: p.x, y: p.y }))
-        : [];
-      return {
-        id: e.id,
-        from: e.from,
-        to: e.to,
-        ...(e.label ? { label: String(e.label).slice(0, 200) } : {}),
-        ...(e.dashed ? { dashed: true } : {}),
-        ...(e.route === 'straight' ? { route: 'straight' as const } : {}),
-        ...(points.length ? { points } : {}),
-      };
+  const isPosition = (p: DiagramEdge['fromPoint']): p is NonNullable<DiagramEdge['fromPoint']> =>
+    !!p && num(p.x) && num(p.y);
+  const edges: DiagramEdge[] = [];
+  for (const e of d.edges) {
+    if (!e || typeof e.id !== 'string') continue;
+    const fromPoint = e.from === '' && isPosition(e.fromPoint) ? { x: e.fromPoint.x, y: e.fromPoint.y } : undefined;
+    const toPoint = e.to === '' && isPosition(e.toPoint) ? { x: e.toPoint.x, y: e.toPoint.y } : undefined;
+    if (!(fromPoint || (ids.has(e.from) && !annotation.has(e.from)))) continue;
+    if (!(toPoint || (ids.has(e.to) && !annotation.has(e.to)))) continue;
+    const points = Array.isArray(e.points)
+      ? e.points.filter(isPosition).slice(0, 100).map(({ x, y }) => ({ x, y }))
+      : [];
+    edges.push({
+      id: e.id,
+      from: e.from,
+      to: e.to,
+      ...(fromPoint ? { fromPoint } : {}),
+      ...(toPoint ? { toPoint } : {}),
+      ...(e.label ? { label: String(e.label).slice(0, 200) } : {}),
+      ...(e.dashed ? { dashed: true } : {}),
+      ...(e.route === 'straight' ? { route: 'straight' as const } : {}),
+      ...(points.length ? { points } : {}),
     });
+  }
   const embedded: Record<string, EmbeddedIcon> = {};
   for (const [k, v] of Object.entries(d.embeddedIcons ?? {})) {
     if (v && EMBED_MIMES.includes(v.mime) && typeof v.payload === 'string') {

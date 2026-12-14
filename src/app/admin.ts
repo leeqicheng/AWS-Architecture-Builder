@@ -10,10 +10,9 @@ import { buildCatalogue } from '../icon-library/core/catalogue.ts';
 import { diffManifests, mergeForInstall, type LibraryDiff } from '../icon-library/core/update.ts';
 import type { CatalogueBuild, IconEntry, IconManifest } from '../icon-library/core/types.ts';
 import { bundledLibrary, toDataUrl, type InstalledLibrary } from '../icon-library/library.ts';
-import { clearInstalledOverride, saveInstalledOverride } from './store.ts';
+import { clearInstalledOverride, loadDraft, saveInstalledOverride } from './store.ts';
 import { esc } from './render.ts';
 import { usedIconRefs, validateDiagram } from './model.ts';
-import { prefs } from './store.ts';
 
 export function openAdmin(app: App): void {
   let dlg = document.getElementById('admin') as HTMLDialogElement | null;
@@ -106,7 +105,7 @@ function renderOverview(app: App, dlg: HTMLDialogElement): void {
         },
       });
       if (build.manifest.icons.length === 0) throw new Error('No AWS icons found in this ZIP. Is it the official Icon package?');
-      renderReview(app, dlg, build, diffManifests(m, build.manifest));
+      renderReview(app, dlg, build, diffManifests(m, build.manifest), await savedRefs());
     } catch (e) {
       prog.textContent = `Import failed: ${(e as Error).message}`;
     }
@@ -117,10 +116,10 @@ function preview(entry: IconEntry, src: string | undefined, extra = ''): string 
   return `<figure class="pv" title="${esc(entry.fullName)}\n${esc(entry.sourceName)}">${src ? `<img src="${src}" alt="">` : '<span class="noimg">?</span>'}<figcaption>${esc(entry.name)}${extra}</figcaption></figure>`;
 }
 
-function usedRefs(): Set<string> {
+async function savedRefs(): Promise<Set<string>> {
   const refs = new Set<string>();
   try {
-    const saved = prefs.diagram();
+    const saved = await loadDraft();
     if (saved) usedIconRefs(validateDiagram(saved)).forEach((r) => refs.add(r));
   } catch {
     /* ignore */
@@ -128,12 +127,12 @@ function usedRefs(): Set<string> {
   return refs;
 }
 
-function renderReview(app: App, dlg: HTMLDialogElement, build: CatalogueBuild, diff: LibraryDiff): void {
+function renderReview(app: App, dlg: HTMLDialogElement, build: CatalogueBuild, diff: LibraryDiff, saved: Set<string>): void {
   const inst = app.lib.installed;
   const newM = build.manifest;
   const newSrc = (e: IconEntry) => toDataUrl(newM.assets[e.assets.light].mime, build.payloads[e.assets.light]);
   const oldSrc = (e: IconEntry) => app.lib.dataUrl(e.assets.light);
-  const used = new Set([...usedRefs(), ...usedIconRefs(app.diagram)]);
+  const used = new Set([...saved, ...usedIconRefs(app.diagram)]);
   const older = newM.package.version.localeCompare(inst.manifest.package.version) < 0 && /^\d{8}$/.test(newM.package.version);
   const cap = 300;
   dlg.innerHTML = `

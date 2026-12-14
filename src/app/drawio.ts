@@ -284,6 +284,8 @@ interface Cell {
   source?: string;
   target?: string;
   geo: { x: number; y: number; w: number; h: number; relative: boolean };
+  sourcePoint?: DiagramEdge['fromPoint'];
+  targetPoint?: DiagramEdge['toPoint'];
   /** Edge waypoints (relative to the edge's parent). */
   points: Array<{ x: number; y: number }>;
   attrs: Record<string, string>;
@@ -340,6 +342,10 @@ function collectCells(model: XmlEl): Cell[] {
     const { name, map } = parseStyle(a.style ?? '');
     const g = cellEl.children.find((c) => c.name === 'mxGeometry');
     const num = (v: string | undefined) => (v !== undefined && Number.isFinite(Number(v)) ? Number(v) : 0);
+    const endpoint = (name: string) => {
+      const point = g?.children.find((c) => c.name === 'mxPoint' && c.attrs.as === name);
+      return point ? { x: num(point.attrs.x), y: num(point.attrs.y) } : undefined;
+    };
     cells.push({
       id,
       parent: a.parent ?? '',
@@ -351,6 +357,8 @@ function collectCells(model: XmlEl): Cell[] {
       ...(a.source ? { source: a.source } : {}),
       ...(a.target ? { target: a.target } : {}),
       geo: { x: num(g?.attrs.x), y: num(g?.attrs.y), w: num(g?.attrs.width), h: num(g?.attrs.height), relative: g?.attrs.relative === '1' },
+      sourcePoint: endpoint('sourcePoint'),
+      targetPoint: endpoint('targetPoint'),
       points: (g?.children.find((c) => c.name === 'Array' && c.attrs.as === 'points')?.children ?? [])
         .filter((c) => c.name === 'mxPoint')
         .map((c) => ({ x: num(c.attrs.x), y: num(c.attrs.y) })),
@@ -606,22 +614,27 @@ export function convertPage(page: DrawioPage, ctx: ImportContext, meta: { file: 
     const from = resolveEnd(c.source);
     const to = resolveEnd(c.target);
     const text = [label(c), ...(edgeLabels.get(c.id) ?? [])].filter(Boolean).join(' ');
-    if (!from || !to || from === to) {
-      report.skipped.push(`Line${text ? ` "${text}"` : ''} is not connected to two shapes`);
-      continue;
-    }
-    // Waypoints are relative to the edge's parent (a layer, or a container).
+    // Edge geometry is relative to the edge's parent (a layer or container).
     const parent = byId.get(c.parent);
     const off = parent?.vertex ? absOf(parent) : { x: 0, y: 0 };
-    const points = c.points.map((p) => ({ x: Math.round(p.x + off.x), y: Math.round(p.y + off.y) }));
+    const absolute = (p: { x: number; y: number }) => ({ x: Math.round(p.x + off.x), y: Math.round(p.y + off.y) });
+    const fromPoint = !from && c.sourcePoint ? absolute(c.sourcePoint) : undefined;
+    const toPoint = !to && c.targetPoint ? absolute(c.targetPoint) : undefined;
+    if ((!from && !fromPoint) || (!to && !toPoint)) {
+      report.skipped.push(`Line${text ? ` "${text}"` : ''} is missing an endpoint`);
+      continue;
+    }
+    const points = c.points.map(absolute);
     // draw.io's default edge is a straight line; with waypoints it is drawn through them. Without
     // waypoints, lines are routed around shapes (right angles) so they do not cut through the diagram.
     const es = c.style.edgeStyle ?? '';
     const straight = points.length > 0 && (es === '' || es === 'none') && c.style.orthogonal !== '1';
     const e: DiagramEdge = {
       id: newId('e'),
-      from,
-      to,
+      from: from ?? '',
+      to: to ?? '',
+      ...(fromPoint ? { fromPoint } : {}),
+      ...(toPoint ? { toPoint } : {}),
       ...(text ? { label: text.slice(0, 200) } : {}),
       ...(c.style.dashed === '1' ? { dashed: true } : {}),
       ...(straight ? { route: 'straight' as const } : {}),
