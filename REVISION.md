@@ -3,13 +3,18 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 10 — draw.io PNG import
+
+- Accept older draw.io CLI PNGs with raw DEFLATE and PNGs with double-encoded metadata. Large text chunks can be read without passing every byte as a function argument.
+- When a PNG contains no editable draw.io data, explain how to export an editable copy and ask before placing the image as a locked background.
+
 ## Revision 9 — desktop editing and import fixes
 
 - Drafts now use IndexedDB and fall back to reading the previous localStorage draft. The editor reports autosave failures so users can save manually.
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 9)
+## Current state (revision 10)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -25,7 +30,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 194 unit tests, including the routing stress tests
+  - `npm test`: 197 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
   - `npm run test:e2e`: 27 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable

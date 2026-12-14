@@ -58,7 +58,7 @@ async function compressedMxfile(xml: string): Promise<string> {
   return out + '</mxfile>';
 }
 
-function pngWithChunk(type: 'tEXt' | 'zTXt', data: Uint8Array): Uint8Array {
+function pngWithChunk(type: 'tEXt' | 'zTXt' | 'iTXt', data: Uint8Array): Uint8Array {
   const chunk = (t: string, d: Uint8Array) => {
     const out = new Uint8Array(12 + d.length);
     new DataView(out.buffer).setUint32(0, d.length);
@@ -221,6 +221,25 @@ describe('draw.io import: other containers', () => {
     const found = await readDrawioPages(ztxt);
     expect(found?.source).toBe('png');
     same(convertPage(found!.pages[0], ctx, { file: 'x.png', source: 'png', pages: [] }).diagram);
+  });
+
+  it('reads older desktop CLI PNGs with raw DEFLATE and form-encoded XML', async () => {
+    const xml = await compressedMxfile(FIXTURE);
+    const raw = await deflateRaw(encodeURIComponent(xml).replace(/%20/g, '+'));
+    const png = pngWithChunk('zTXt', new Uint8Array([...enc.encode('mxfile'), 0, 0, ...raw]));
+    same((await importBytes(png)).diagram);
+  });
+
+  it('reads double-encoded metadata in large draw.io PNG exports', async () => {
+    const xml = `<!--${'diagram notes '.repeat(15000)}-->${FIXTURE}`;
+    const png = pngWithChunk('tEXt', enc.encode(`mxfile\0${encodeURIComponent(encodeURIComponent(xml))}`));
+    same((await importBytes(png)).diagram);
+  });
+
+  it('reads UTF-8 PNG metadata without changing percent escapes inside raw XML', async () => {
+    const xml = '<mxfile><diagram name="設計 100%20"><mxGraphModel/></diagram></mxfile>';
+    const png = pngWithChunk('iTXt', enc.encode(`mxfile\0\0\0ja\0設計\0${xml}`));
+    expect((await readDrawioPages(png))?.pages[0].name).toBe('設計 100%20');
   });
 
   it('reads SVG exports with the diagram embedded', async () => {
