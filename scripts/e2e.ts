@@ -199,7 +199,7 @@ async function main() {
       a.selection = new Set([id]);
       a.selectionChanged();
     }, lambda.id);
-    const c = (await page.locator('[data-handle="connect"]').boundingBox())!;
+    const c = (await page.locator('[data-handle="connect"][data-side="right"]').boundingBox())!;
     await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + 20 + nat.x + nat.w / 2, box.y + 20 + nat.y + nat.h / 2, { steps: 6 });
@@ -873,7 +873,7 @@ async function main() {
     const icons = nodes.map((n: any) => p3.locator(`#canvas .node[data-id="${n.id}"] image`));
     for (let i = 0; i < 2; i++) {
       await icons[i].click();
-      const start = (await p3.locator('[data-handle="connect"]').boundingBox())!;
+      const start = (await p3.locator('[data-handle="connect"][data-side="right"]').boundingBox())!;
       const end = (await icons[i + 1].boundingBox())!;
       await p3.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
       await p3.mouse.down();
@@ -912,7 +912,7 @@ async function main() {
     await drag({ x: mid.x + mid.width / 2, y: mid.y + 3 });
     let e = await edge();
     assert(e.to === nodes[1].id && e.toSide === 'top', `pin: ${JSON.stringify(e)}`);
-    assert((await p3.locator('#canvas .end-handle.pinned').count()) === 1, 'pinned end not marked');
+    assert((await p3.locator('#canvas .end-handle.pinned[data-end="to"]').count()) === 1, 'pinned end not marked');
     // Onto another shape: reconnected.
     const far = (await p3.locator(`#canvas .node[data-id="${nodes[2].id}"] image`).boundingBox())!;
     await drag({ x: far.x + 3, y: far.y + far.height / 2 });
@@ -1053,6 +1053,63 @@ async function main() {
     const saved = JSON.parse(readFileSync(await download.path(), 'utf8'));
     const artwork = saved.embeddedIcons[nodes[1].iconRef];
     assert(artwork?.payload.includes('SHAPE') && artwork.payload.includes('<path'), 'saved Service Network artwork lacks its graphic or label');
+  });
+
+  await step('all four connector sides and two-way arrows survive saving and reopening', async () => {
+    const box = (id: string, x: number, y: number) => ({
+      id, type: 'box', x, y, w: 100, h: 70, label: id, box: { shape: 'rect', fill: '#ffffff', stroke: '#232f3e' },
+    });
+    const fixture = {
+      format: 'aws-architecture-builder', version: 1, name: 'Four sides',
+      nodes: [box('hub', 260, 220), box('north', 260, 30), box('east', 500, 220), box('south', 260, 410), box('west', 20, 220)],
+      edges: [],
+    };
+    const jsonFile = (payload: Buffer) => ({ name: 'four-sides.awsarch.json', mimeType: 'application/json', buffer: payload });
+    await p3.setInputFiles('#open-file', jsonFile(Buffer.from(JSON.stringify(fixture))));
+    await p3.waitForFunction(() => (window as any).__awsab.diagram.name === 'Four sides');
+    await p3.locator('#canvas [data-id="hub"] text').click();
+    const links = [
+      ['top', 'north', 'bottom'], ['right', 'east', 'left'], ['bottom', 'south', 'top'], ['left', 'west', 'right'],
+    ];
+    assert(await p3.locator('#canvas [data-handle="connect"][data-side]').count() === 4, 'expected one connector per side');
+    for (const [from, node, to] of links) {
+      const dot = (await p3.locator(`#canvas [data-handle="connect"][data-side="${from}"]`).boundingBox())!;
+      const target = (await p3.locator(`#canvas [data-id="${node}"] rect`).boundingBox())!;
+      const x = to === 'left' ? target.x + 3 : to === 'right' ? target.x + target.width - 3 : target.x + target.width / 2;
+      const y = to === 'top' ? target.y + 3 : to === 'bottom' ? target.y + target.height - 3 : target.y + target.height / 2;
+      await p3.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
+      await p3.mouse.down();
+      await p3.mouse.move(x, y, { steps: 8 });
+      await p3.mouse.up();
+    }
+    const edges = await p3.evaluate(() => (window as any).__awsab.diagram.edges);
+    assert(edges.length === 4 && links.every(([from, node, to], i) => edges[i].from === 'hub' &&
+      edges[i].to === node && edges[i].fromSide === from && edges[i].toSide === to), JSON.stringify(edges));
+    await p3.evaluate((edgeId: string) => {
+      const app = (window as any).__awsab;
+      app.selection = new Set([edgeId]);
+      app.selectionChanged();
+    }, edges[0].id);
+    const line = p3.locator(`#canvas [data-edge="${edges[0].id}"] polyline`).last();
+    await p3.locator('#p-arrowheads').selectOption('start');
+    assert(await line.getAttribute('marker-start') && await line.getAttribute('marker-end') === null, 'start-only arrow was not rendered');
+    await p3.locator('#p-arrowheads').selectOption('none');
+    assert(await line.getAttribute('marker-start') === null && await line.getAttribute('marker-end') === null, 'plain line still has an arrowhead');
+    await p3.locator('#p-arrowheads').selectOption('both');
+    assert(await line.getAttribute('marker-start') && await line.getAttribute('marker-end'), 'both arrowheads were not rendered');
+    await p3.click('[data-act="export-menu"]');
+    const [svgDl] = await Promise.all([p3.waitForEvent('download'), p3.click('[data-act="export-svg"]')]);
+    const svg = readFileSync(await svgDl.path(), 'utf8');
+    assert(/marker-start="url\(#arrow\)" marker-end="url\(#arrow\)"/.test(svg), 'two-way arrows were missing from SVG export');
+    const [jsonDl] = await Promise.all([p3.waitForEvent('download'), p3.locator('[data-act="save"]').first().click()]);
+    const saved = readFileSync(await jsonDl.path());
+    p3.once('dialog', (d: any) => d.accept());
+    await p3.click('[data-act="new"]');
+    await p3.setInputFiles('#open-file', jsonFile(saved));
+    await p3.waitForFunction(() => (window as any).__awsab.diagram.edges.length === 4);
+    assert(await line.getAttribute('marker-start') && await line.getAttribute('marker-end'), 'two-way arrow did not survive reopening');
+    const savedEdges = await p3.evaluate(() => (window as any).__awsab.diagram.edges);
+    assert(links.every(([from, , to], i) => savedEdges[i].fromSide === from && savedEdges[i].toSide === to), 'endpoint sides did not survive reopening');
   });
 
   await p3ctx.close();

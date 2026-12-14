@@ -102,7 +102,8 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
   They are available offline, and diagrams embed the SVGs they use.
 - **Canvas:**
   - Drag and drop, move, resize, lock, relabel, duplicate and delete.
-  - Connect items by dragging the blue dot. Connections can have labels and dashed lines.
+  - Connect items by dragging a blue dot from any side. Drop near a side of the target to pin it there.
+     Select the connection and choose **Arrowheads → Both ends** for a two-way arrow. Connections can also have labels and dashed lines.
   - **Lines route themselves around icons, labels and boundary titles** with right angles, and keep
     off each other where they can. They re-route live as you move things; on big diagrams only the
     lines near what you drag move until you let go.

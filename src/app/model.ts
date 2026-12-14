@@ -87,6 +87,10 @@ export function nearestSide(n: { x: number; y: number; w: number; h: number }, p
   return dy > 0 ? 'bottom' : 'top';
 }
 
+/** Arrowheads along a connection. Existing connections default to the end only. */
+export type Arrowheads = 'end' | 'start' | 'both' | 'none';
+export const ARROWHEADS: readonly Arrowheads[] = ['end', 'both', 'start', 'none'];
+
 export interface DiagramEdge {
   id: string;
   /** Node IDs, or an empty string when the endpoint has a canvas position. */
@@ -100,6 +104,7 @@ export interface DiagramEdge {
   toSide?: Side;
   label?: string;
   dashed?: boolean;
+  arrowheads?: Arrowheads;
   /** 'orthogonal' (default): right-angled, routed around shapes. 'straight': direct line. */
   route?: 'orthogonal' | 'straight';
   /** Manual bend points the connection passes through, in canvas coordinates. */
@@ -346,6 +351,7 @@ export function validateDiagram(x: unknown): Diagram {
       ...(toPoint ? { toPoint } : {}),
       ...(e.label ? { label: String(e.label).slice(0, 200) } : {}),
       ...(e.dashed ? { dashed: true } : {}),
+      ...(e.arrowheads && e.arrowheads !== 'end' && ARROWHEADS.includes(e.arrowheads) ? { arrowheads: e.arrowheads } : {}),
       ...(e.route === 'straight' ? { route: 'straight' as const } : {}),
       ...(SIDES.includes(e.fromSide as Side) && !fromPoint ? { fromSide: e.fromSide } : {}),
       ...(SIDES.includes(e.toSide as Side) && !toPoint ? { toSide: e.toSide } : {}),

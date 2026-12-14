@@ -1,21 +1,26 @@
 /** Interactive SVG canvas: pan/zoom, drag & drop, move, resize, nesting, connections. */
 import type { App } from './app.ts';
 import { ARROW_DEFS, esc, renderEdges, renderNodes, syncLegends } from './render.ts';
-import { byId, descendants, isAnnotation, moveNodes, nearestSide, reparentAll, resizeNode, newId, type DiagramNode } from './model.ts';
-import { routeAll, setQuickRouting } from './routing.ts';
+import { byId, descendants, isAnnotation, moveNodes, nearestSide, reparentAll, resizeNode, newId, SIDES, type Side, type DiagramNode } from './model.ts';
+import { endpointRect, routeAll, setQuickRouting, sideMid } from './routing.ts';
 
 type Drag =
   | { mode: 'move'; ids: string[]; lastX: number; lastY: number; moved: boolean }
   | { mode: 'resize'; id: string; corner: string; start: { x: number; y: number; w: number; h: number }; sx: number; sy: number }
   | { mode: 'pan'; sx: number; sy: number; vx: number; vy: number; moved: boolean }
   | { mode: 'marquee'; x0: number; y0: number; base: Set<string>; moved: boolean }
-  | { mode: 'connect'; from: string; x: number; y: number }
+  | { mode: 'connect'; from: string; side?: Side }
   | { mode: 'bend'; edge: string; index: number; moved: boolean }
   | { mode: 'end'; edge: string; end: 'from' | 'to'; moved: boolean };
 
 export const DRAG_MIME = 'application/x-awsab-item';
 const GRID = 10;
+const SIDE_OFFSET: Record<Side, [number, number]> = { top: [0, -1], right: [1, 0], bottom: [0, 1], left: [-1, 0] };
 const snapTo = (v: number) => Math.round(v / GRID) * GRID;
+// Leave room for an icon's label, as the orthogonal router does.
+const connectionPoint = (node: DiagramNode, side: Side) =>
+  sideMid(side === 'bottom' ? endpointRect(node) : node, side);
+
 
 export class Editor {
   readonly svg: SVGSVGElement;
@@ -94,7 +99,12 @@ export class Editor {
         // Below the badge (its description is on the right): drag onto a component to point at it.
         s += `<circle class="connector aim" data-handle="connect" cx="${n.x + n.w / 2}" cy="${n.y + n.h + 14 / this.view.zoom}" r="${r}"><title>Drag onto a component to point this step at it</title></circle>`;
       } else if (n.type !== 'legend') {
-        s += `<circle class="connector" data-handle="connect" cx="${n.x + n.w + 14 / this.view.zoom}" cy="${n.y + n.h / 2}" r="${r}"><title>Drag to another node to connect</title></circle>`;
+        const gap = 14 / this.view.zoom;
+        for (const side of SIDES) {
+          const [x, y] = connectionPoint(n, side);
+          const [dx, dy] = SIDE_OFFSET[side];
+          s += `<circle class="connector" data-handle="connect" data-side="${side}" cx="${x + dx * gap}" cy="${y + dy * gap}" r="${r}"><title>Connect from the ${side} side</title></circle>`;
+        }
       }
     }
     this.layerOverlay.innerHTML = s + extra;
@@ -284,7 +294,10 @@ export class Editor {
     if (handle && app.selection.size === 1) {
       const id = [...app.selection][0];
       const n = byId(app.diagram, id)!;
-      if (handle === 'connect') this.drag = { mode: 'connect', from: id, x: p.x, y: p.y };
+      if (handle === 'connect') {
+        const side = t.closest('[data-side]')?.getAttribute('data-side') as Side | undefined;
+        this.drag = { mode: 'connect', from: id, side };
+      }
       else this.drag = { mode: 'resize', id, corner: handle, start: { x: n.x, y: n.y, w: n.w, h: n.h }, sx: p.x, sy: p.y };
       return;
     }
@@ -319,6 +332,22 @@ export class Editor {
     return this.app.diagram.nodes
       .filter((n) => n.x >= r.x && n.y >= r.y && n.x + n.w <= r.x + r.w && n.y + n.h <= r.y + r.h)
       .map((n) => n.id);
+  }
+
+  private connectionTarget(e: PointerEvent, exclude?: string): DiagramNode | undefined {
+    for (const el of document.elementsFromPoint(e.clientX, e.clientY)) {
+      const id = el.closest('[data-id]')?.getAttribute('data-id');
+      if (!id || id === exclude) continue;
+      const node = byId(this.app.diagram, id);
+      if (node && !isAnnotation(node)) return node;
+    }
+  }
+
+  /** Near an edge the pointer picks that side; at the centre the router chooses. */
+  private sideAtDrop(node: DiagramNode, x: number, y: number): Side | undefined {
+    if (x < node.x || y < node.y || x > node.x + node.w || y > node.y + node.h) return;
+    const distance = Math.min(x - node.x, node.x + node.w - x, y - node.y, node.y + node.h - y);
+    if (distance <= Math.min(12 / this.view.zoom, node.w / 4, node.h / 4)) return nearestSide(node, x, y);
   }
 
   private onMove(e: PointerEvent): void {
@@ -389,10 +418,14 @@ export class Editor {
       const o = other ? { x: other.x + other.w / 2, y: other.y + other.h / 2 } : edge && (d.end === 'from' ? edge.toPoint : edge.fromPoint);
       if (o) this.renderOverlay(`<line class="rubber" x1="${o.x}" y1="${o.y}" x2="${p.x}" y2="${p.y}"/>`);
     } else if (d.mode === 'connect') {
-      d.x = p.x;
-      d.y = p.y;
-      const from = byId(app.diagram, d.from)!;
-      this.renderOverlay(`<line class="rubber${from.type === 'step' ? ' aim' : ''}" x1="${from.x + from.w / 2}" y1="${from.y + from.h / 2}" x2="${p.x}" y2="${p.y}"/>`);
+      const from = byId(app.diagram, d.from);
+      if (!from) return;
+      const target = d.side ? this.connectionTarget(e, d.from) : undefined;
+      const side = target && this.sideAtDrop(target, p.x, p.y);
+      const [x1, y1] = d.side ? connectionPoint(from, d.side) : [from.x + from.w / 2, from.y + from.h / 2];
+      const [x2, y2] = target && side ? connectionPoint(target, side) : [p.x, p.y];
+      const port = side ? `<circle class="connector-target" cx="${x2}" cy="${y2}" r="${6 / this.view.zoom}"/>` : '';
+      this.renderOverlay(`<line class="rubber${from.type === 'step' ? ' aim' : ''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>${port}`);
     }
   }
 
@@ -428,13 +461,8 @@ export class Editor {
       const edge = app.diagram.edges.find((x) => x.id === d.edge);
       const p = this.toWorld(e.clientX, e.clientY);
       const fixed = edge && (d.end === 'from' ? edge.to : edge.from);
-      // The topmost component under the pointer, other than the line's other end.
-      const target = document
-        .elementsFromPoint(e.clientX, e.clientY)
-        .map((el) => el.closest('[data-id]')?.getAttribute('data-id'))
-        .find((id) => id && id !== fixed && !isAnnotation(byId(app.diagram, id)));
+      const node = this.connectionTarget(e, fixed);
       const current = edge && (d.end === 'from' ? edge.from : edge.to);
-      const node = byId(app.diagram, target ?? undefined);
       const [idKey, sideKey, pointKey] = d.end === 'from' ? (['from', 'fromSide', 'fromPoint'] as const) : (['to', 'toSide', 'toPoint'] as const);
       if (edge && d.moved && node) {
         // Dropped on a component: attach to the side facing the pointer.
@@ -442,7 +470,7 @@ export class Editor {
         edge[sideKey] = nearestSide(node, p.x, p.y);
         delete edge[pointKey];
         app.commit();
-      } else if (edge && d.moved && current && !target && (d.end === 'from' ? edge.to : edge.from)) {
+      } else if (edge && d.moved && current && !node && (d.end === 'from' ? edge.to : edge.from)) {
         // Dropped on the empty canvas: the end stays where it was let go.
         const cur = byId(app.diagram, current);
         const inside = cur && p.x >= cur.x && p.x <= cur.x + cur.w && p.y >= cur.y && p.y <= cur.y + cur.h;
@@ -459,19 +487,18 @@ export class Editor {
         app.commit();
       } else this.render();
     } else if (d.mode === 'connect') {
-      // The topmost component under the pointer (steps and legends are not connected to).
-      const target = document
-        .elementsFromPoint(e.clientX, e.clientY)
-        .map((el) => el.closest('[data-id]')?.getAttribute('data-id'))
-        .find((id) => id && id !== d.from && !isAnnotation(byId(app.diagram, id)));
       const from = byId(app.diagram, d.from);
+      const target = e.type === 'pointercancel' ? undefined : this.connectionTarget(e, d.from);
       if (from?.type === 'step' && from.step) {
         if (target) {
-          from.step.target = target;
+          from.step.target = target.id;
           app.commit();
         } else this.render();
-      } else if (target) {
-        app.diagram.edges.push({ id: newId('e'), from: d.from, to: target });
+      } else if (from && target) {
+        const p = this.toWorld(e.clientX, e.clientY);
+        const toSide = this.sideAtDrop(target, p.x, p.y);
+        app.diagram.edges.push({ id: newId('e'), from: from.id, to: target.id,
+          ...(d.side ? { fromSide: d.side } : {}), ...(toSide ? { toSide } : {}) });
         app.commit();
       } else this.render();
     }

@@ -80,6 +80,19 @@ function pngWithChunk(type: 'tEXt' | 'zTXt' | 'iTXt', data: Uint8Array): Uint8Ar
   return out;
 }
 
+it('preserves which ends of a draw.io connection have arrowheads', async () => {
+  const xml = `<mxGraphModel><root>
+    <mxCell id="0"/><mxCell id="1" parent="0"/>
+    <mxCell id="a" vertex="1" parent="1"><mxGeometry x="0" y="0" width="80" height="60" as="geometry"/></mxCell>
+    <mxCell id="b" vertex="1" parent="1"><mxGeometry x="240" y="0" width="80" height="60" as="geometry"/></mxCell>
+    ${['', 'startArrow=block;endArrow=classic;', 'startArrow=block;endArrow=none;', 'startArrow=none;endArrow=none;']
+      .map((style, index) => `<mxCell id="e${index}" edge="1" parent="1" source="a" target="b" style="${style}"/>`).join('')}
+  </root></mxGraphModel>`;
+  const { diagram } = await importBytes(enc.encode(xml));
+  expect(diagram.edges.map((e) => e.arrowheads ?? 'end')).toEqual(['end', 'both', 'start', 'none']);
+  expect(validateDiagram(diagram).edges.map((e) => e.arrowheads ?? 'end')).toEqual(['end', 'both', 'start', 'none']);
+});
+
 describe('draw.io XML helpers', () => {
   it('parses elements, attributes, entities, comments and CDATA', () => {
     const doc = parseXml('<?xml version="1.0"?><!-- c --><a x="1 &amp; 2" y=\'&lt;b&gt;\'><b/><c><![CDATA[<raw>]]>t&#233;xt</c></a>');

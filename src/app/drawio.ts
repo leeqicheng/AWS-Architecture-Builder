@@ -664,6 +664,11 @@ export function convertPage(page: DrawioPage, ctx: ImportContext, meta: { file: 
       ...(straight ? { route: 'straight' as const } : {}),
       ...(points.length ? { points: points.slice(0, 100) } : {}),
     };
+    // draw.io defaults to an end arrow unless the style explicitly disables it.
+    const hasStart = !!c.style.startArrow && c.style.startArrow !== 'none';
+    const hasEnd = c.style.endArrow !== 'none';
+    if (hasStart) e.arrowheads = hasEnd ? 'both' : 'start';
+    else if (!hasEnd) e.arrowheads = 'none';
     // Lines pinned to a side in draw.io (exitX/exitY, entryX/entryY) stay pinned to that side.
     const fromSide = sideOf(c.style.exitX, c.style.exitY);
     const toSide = sideOf(c.style.entryX, c.style.entryY);
