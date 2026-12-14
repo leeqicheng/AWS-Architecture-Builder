@@ -570,6 +570,86 @@ async function main() {
     return `${drags} drags and ${bends} bends, every line checked after each; undo/redo of ${steps} steps; redraw ${ms.toFixed(1)} ms, ${busy.ms.toFixed(1)} ms with 60 icons and ${busy.edges} connections`;
   });
 
+  await step('steps: numbered callouts point at components, follow them, re-aim, and fill the legend', async () => {
+    const history0: number = await p3.evaluate(() => (window as any).__awsab.undoStack.length);
+    const view0 = await p3.evaluate(() => ({ ...(window as any).__awsab.editor.view }));
+    const icons: Array<{ id: string; label: string }> = await p3.evaluate(() =>
+      (window as any).__awsab.diagram.nodes.filter((n: any) => n.type === 'icon').map((n: any) => ({ id: n.id, label: n.label })),
+    );
+    const select = (id: string) =>
+      p3.evaluate((nid: string) => {
+        const a = (window as any).__awsab;
+        a.selection = new Set([nid]);
+        a.selectionChanged();
+      }, id);
+    // Two steps, each added for the selected component with the toolbar button, described in the panel.
+    const texts = ['User request arrives over HTTPS', 'Traffic leaves through the NAT gateway'];
+    for (let k = 0; k < 2; k++) {
+      await select(icons[k].id);
+      await p3.click('[data-act="add-step"]');
+      await p3.fill('#p-label', texts[k]);
+      await p3.dispatchEvent('#p-label', 'change');
+    }
+    const steps = await p3.evaluate(() => (window as any).__awsab.diagram.nodes.filter((n: any) => n.type === 'step').map((n: any) => ({ ...n.step, id: n.id, x: n.x, y: n.y, label: n.label })));
+    assert(steps.length === 2 && steps[0].n === 1 && steps[1].n === 2, `steps ${JSON.stringify(steps)}`);
+    assert(steps[0].target === icons[0].id && steps[1].target === icons[1].id, 'steps do not point at the selected components');
+    assert(steps[0].label === texts[0], `description ${steps[0].label}`);
+    const drawn = await p3.evaluate(() => [...document.querySelectorAll('#canvas .node.step')].map((g) => ({ n: g.getAttribute('data-step'), pointer: !!g.querySelector('.step-pointer'), text: g.textContent })));
+    assert(drawn.length === 2 && drawn.every((g: { pointer: boolean }) => g.pointer), `drawn ${JSON.stringify(drawn)}`);
+    assert(drawn[0].text!.includes('1') && drawn[0].text!.includes('User request arrives'), `drawn text ${drawn[0].text}`);
+    // Moving the component moves its step with it.
+    const el = p3.locator(`#canvas .node.icon[data-id="${icons[0].id}"] image`).first();
+    const b = (await el.boundingBox())!;
+    await p3.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await p3.mouse.down();
+    await p3.mouse.move(b.x + b.width / 2 + 60, b.y + b.height / 2 + 40, { steps: 6 });
+    await p3.mouse.up();
+    const moved = await p3.evaluate((id: string) => {
+      const n = (window as any).__awsab.diagram.nodes.find((x: any) => x.id === id);
+      return { x: n.x, y: n.y };
+    }, steps[0].id);
+    assert(moved.x !== steps[0].x && moved.y !== steps[0].y, `step did not follow its component: ${JSON.stringify(moved)}`);
+    // Re-aim step 2 by dragging the dot under its badge onto a third component.
+    await select(steps[1].id);
+    const aim = (await p3.locator('#canvas .connector.aim').boundingBox())!;
+    const third = (await p3.locator(`#canvas .node.icon[data-id="${icons[2].id}"] image`).first().boundingBox())!;
+    await p3.mouse.move(aim.x + aim.width / 2, aim.y + aim.height / 2);
+    await p3.mouse.down();
+    await p3.mouse.move(third.x + third.width / 2, third.y + third.height / 2, { steps: 8 });
+    await p3.mouse.up();
+    const retarget = await p3.evaluate((id: string) => (window as any).__awsab.diagram.nodes.find((x: any) => x.id === id).step.target, steps[1].id);
+    assert(retarget === icons[2].id, `re-aimed at ${retarget}, expected ${icons[2].id}`);
+    const edges = await p3.evaluate(() => (window as any).__awsab.diagram.edges.length);
+    // The legend lists both steps, in order, and updates when a description changes.
+    await p3.click('[data-act="add-legend"]');
+    await select(steps[0].id);
+    await p3.fill('#p-label', 'Users call the API over HTTPS');
+    await p3.dispatchEvent('#p-label', 'change');
+    const legendText = await p3.evaluate(() => document.querySelector('#canvas .node.legend')?.textContent ?? '');
+    assert(legendText.indexOf('Users call the API over HTTPS') > 0 && legendText.indexOf('Users call') < legendText.indexOf('Traffic leaves'), `legend: ${legendText}`);
+    await p3.screenshot({ path: join(OUT, 'e2e-steps.png') });
+    const svg: string = await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      return a.__exports.exportSvg(a.lib, a.diagram);
+    });
+    assert(svg.includes('data-step="1"') && svg.includes('data-step="2"') && svg.includes('class="node legend"'), 'export is missing the steps');
+    // Leave the diagram as it was for the next steps.
+    await p3.evaluate(
+      ([h0, view]: [number, { x: number; y: number; zoom: number }]) => {
+        const a = (window as any).__awsab;
+        while (a.undoStack.length > h0) a.undo();
+        a.selection.clear();
+        a.selectionChanged();
+        a.editor.view = view;
+        a.editor.render();
+      },
+      [history0, view0] as [number, { x: number; y: number; zoom: number }],
+    );
+    const left = await p3.evaluate(() => (window as any).__awsab.diagram.nodes.filter((n: any) => n.type === 'step' || n.type === 'legend').length);
+    assert(left === 0, 'undo did not remove the steps');
+    return `steps 1 and 2 pointed at "${icons[0].label}" and "${icons[1].label}", followed a move, step 2 re-aimed at "${icons[2].label}" (${edges} connections unchanged); legend listed both; exported`;
+  });
+
   await step('draw.io import: imported shapes can be edited, moved with their boundary and exported', async () => {
     // Edit the title text box through the properties panel.
     const titleId = await p3.evaluate(() => (window as any).__awsab.diagram.nodes.find((n: any) => n.type === 'box' && n.box.shape === 'text').id);

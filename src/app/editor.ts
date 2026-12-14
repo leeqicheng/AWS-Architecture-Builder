@@ -1,7 +1,7 @@
 /** Interactive SVG canvas: pan/zoom, drag & drop, move, resize, nesting, connections. */
 import type { App } from './app.ts';
-import { ARROW_DEFS, esc, renderEdges, renderNodes } from './render.ts';
-import { byId, descendants, moveNodes, reparentAll, resizeNode, newId, type DiagramNode } from './model.ts';
+import { ARROW_DEFS, esc, renderEdges, renderNodes, syncLegends } from './render.ts';
+import { byId, descendants, isAnnotation, moveNodes, reparentAll, resizeNode, newId, type DiagramNode } from './model.ts';
 import { routeAll } from './routing.ts';
 
 type Drag =
@@ -52,6 +52,7 @@ export class Editor {
 
   render(): void {
     const { lib, diagram } = this.app;
+    syncLegends(diagram);
     this.viewport.setAttribute('transform', `translate(${this.view.x} ${this.view.y}) scale(${this.view.zoom})`);
     this.layerGroups.innerHTML = renderNodes(lib, diagram, 'group');
     this.layerEdges.innerHTML = renderEdges(diagram, this.app.selection);
@@ -87,7 +88,12 @@ export class Editor {
       ];
       for (const [c, x, y] of corners) s += `<rect class="handle h-${c}" data-handle="${c}" x="${x - hs / 2}" y="${y - hs / 2}" width="${hs}" height="${hs}"/>`;
       const r = 7 / this.view.zoom;
-      s += `<circle class="connector" data-handle="connect" cx="${n.x + n.w + 14 / this.view.zoom}" cy="${n.y + n.h / 2}" r="${r}"><title>Drag to another node to connect</title></circle>`;
+      if (n.type === 'step') {
+        // Below the badge (its description is on the right): drag onto a component to point at it.
+        s += `<circle class="connector aim" data-handle="connect" cx="${n.x + n.w / 2}" cy="${n.y + n.h + 14 / this.view.zoom}" r="${r}"><title>Drag onto a component to point this step at it</title></circle>`;
+      } else if (n.type !== 'legend') {
+        s += `<circle class="connector" data-handle="connect" cx="${n.x + n.w + 14 / this.view.zoom}" cy="${n.y + n.h / 2}" r="${r}"><title>Drag to another node to connect</title></circle>`;
+      }
     }
     this.layerOverlay.innerHTML = s + extra;
   }
@@ -137,6 +143,20 @@ export class Editor {
       const zoom = Math.max(0.1, Math.min(2, Math.min((r.width - 80) / (x2 - x1), (r.height - 80) / (y2 - y1))));
       this.view = { zoom, x: (r.width - (x2 - x1) * zoom) / 2 - x1 * zoom, y: (r.height - (y2 - y1) * zoom) / 2 - y1 * zoom };
     }
+    this.render();
+    this.app.updateStatus();
+  }
+
+  /** Scrolls the canvas to a node when it is not fully in view (zoom is kept). */
+  reveal(n: DiagramNode): void {
+    const r = this.svg.getBoundingClientRect();
+    if (!r.width) return;
+    const z = this.view.zoom;
+    const sx = n.x * z + this.view.x;
+    const sy = n.y * z + this.view.y;
+    if (sx >= 20 && sy >= 20 && sx + n.w * z <= r.width - 20 && sy + n.h * z <= r.height - 20) return;
+    this.view.x = Math.round(r.width / 2 - (n.x + n.w / 2) * z);
+    this.view.y = Math.round(r.height / 2 - (n.y + n.h / 2) * z);
     this.render();
     this.app.updateStatus();
   }
@@ -293,7 +313,7 @@ export class Editor {
         y = s.y + dy;
       }
       const n = byId(app.diagram, d.id)!;
-      resizeNode(app.diagram, d.id, { x, y, w, h }, n.type === 'icon' && !e.shiftKey);
+      resizeNode(app.diagram, d.id, { x, y, w, h }, (n.type === 'icon' && !e.shiftKey) || n.type === 'step');
       this.scheduleRender();
     } else if (d.mode === 'bend') {
       const edge = app.diagram.edges.find((x) => x.id === d.edge);
@@ -310,7 +330,7 @@ export class Editor {
       d.x = p.x;
       d.y = p.y;
       const from = byId(app.diagram, d.from)!;
-      this.renderOverlay(`<line class="rubber" x1="${from.x + from.w / 2}" y1="${from.y + from.h / 2}" x2="${p.x}" y2="${p.y}"/>`);
+      this.renderOverlay(`<line class="rubber${from.type === 'step' ? ' aim' : ''}" x1="${from.x + from.w / 2}" y1="${from.y + from.h / 2}" x2="${p.x}" y2="${p.y}"/>`);
     }
   }
 
@@ -337,8 +357,18 @@ export class Editor {
     } else if (d.mode === 'bend') {
       if (d.moved) app.commit();
     } else if (d.mode === 'connect') {
-      const target = (document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest('[data-id]')?.getAttribute('data-id');
-      if (target && target !== d.from) {
+      // The topmost component under the pointer (steps and legends are not connected to).
+      const target = document
+        .elementsFromPoint(e.clientX, e.clientY)
+        .map((el) => el.closest('[data-id]')?.getAttribute('data-id'))
+        .find((id) => id && id !== d.from && !isAnnotation(byId(app.diagram, id)));
+      const from = byId(app.diagram, d.from);
+      if (from?.type === 'step' && from.step) {
+        if (target) {
+          from.step.target = target;
+          app.commit();
+        } else this.render();
+      } else if (target) {
         app.diagram.edges.push({ id: newId('e'), from: d.from, to: target });
         app.commit();
       } else this.render();

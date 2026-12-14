@@ -59,7 +59,39 @@ await page.waitForTimeout(200);
 await shot('boundaries.png', { clip: { x: 0, y: 0, width: 340, height: 700 } });
 await page.click('[data-tab="all"]');
 
-// 5. Offline icon library management.
+// 5. Numbered steps for a walkthrough (e.g. a TRA), with the steps legend.
+const walkthrough: Array<[string, string]> = [
+  ['Users', 'Users reach the site over HTTPS through CloudFront'],
+  ['AWS WAF', 'AWS WAF filters malicious requests'],
+  ['Application Load Balancer', 'The load balancer spreads traffic across both AZs'],
+  ['Web/app server A', 'App servers run in private subnets with no public IP'],
+  ['Primary database', 'Data is encrypted in RDS and replicated to the standby'],
+];
+await page.evaluate((steps: Array<[string, string]>) => {
+  const a = (window as any).__awsab;
+  for (const [label, text] of steps) {
+    const n = a.diagram.nodes.find((x: any) => x.label.replace(/\n/g, ' ') === label);
+    const id = a.addStep(n?.id);
+    a.diagram.nodes.find((x: any) => x.id === id).label = text;
+  }
+  a.selection.clear();
+  a.addLegend();
+  a.selection.clear();
+  a.commit();
+}, walkthrough);
+await page.click('[data-act="fit"]');
+await page.waitForTimeout(200);
+// Crop to the drawing itself.
+const drawn = await page.evaluate(() => {
+  const r = document.querySelector('#viewport')!.getBoundingClientRect();
+  const c = document.querySelector('#canvas')!.getBoundingClientRect();
+  const x = Math.max(c.left, r.left - 16);
+  const y = Math.max(c.top, r.top - 16);
+  return { x, y, width: Math.min(c.right, r.right + 16) - x, height: Math.min(c.bottom, r.bottom + 16) - y };
+});
+await shot('steps.png', { clip: drawn });
+
+// 6. Offline icon library management.
 await page.click('[data-act="admin"]');
 await page.waitForSelector('#admin[open]');
 await shot('icon-library.png');

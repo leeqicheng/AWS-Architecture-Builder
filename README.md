@@ -80,6 +80,18 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
 </tr>
 </table>
 
+**Numbered steps for walkthroughs**, such as a Technology Risk Assessment (TRA):
+- Select a component and click **+ Step**. A numbered badge appears next to it, with an arrow pointing at
+  it, in the spot that covers the least of your drawing.
+- Type the words for the step in the properties panel.
+- Steps move with their component. To point a step somewhere else, drag the red dot under its badge onto
+  another component.
+- **Steps legend** adds a box that lists every step in order and keeps itself up to date.
+- **Renumber** closes gaps after you delete a step. Each step's colour can be changed, and its words can
+  be shown only in the legend.
+
+![Numbered steps pointing at components, with the steps legend](docs/images/steps.png)
+
 - **Library tabs:** All AWS Icons, Services, Resources, Architecture Groups, Networking, Security,
   Enterprise Infrastructure, Custom Icons, Favourites and Recently Used, plus a filter for every category.
 - **Canvas:**

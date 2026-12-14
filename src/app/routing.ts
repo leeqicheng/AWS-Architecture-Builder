@@ -60,7 +60,7 @@ export function groupLabelBand(n: DiagramNode): Rect {
 export function obstaclesOf(d: Diagram): Array<{ id: string; rect: Rect }> {
   const out: Array<{ id: string; rect: Rect }> = [];
   for (const n of d.nodes) {
-    if (n.type === 'icon' || n.type === 'box') out.push({ id: n.id, rect: footprint(n) });
+    if (n.type === 'icon' || n.type === 'box' || n.type === 'legend') out.push({ id: n.id, rect: footprint(n) });
     else if (n.type === 'group' && n.label) out.push({ id: n.id, rect: groupLabelBand(n) });
   }
   return out;
