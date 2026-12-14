@@ -380,6 +380,61 @@ async function main() {
     return JSON.stringify(r);
   });
 
+  await step('connections: routed around shapes, and bendable with the mouse', async () => {
+    // Every right-angle connection on the canvas avoids every icon except its own two ends.
+    const crossings = await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      const d = a.diagram;
+      const hits = (p: number[], q: number[], r: { x: number; y: number; w: number; h: number }) => {
+        let t0 = 0, t1 = 1;
+        const dx = q[0] - p[0], dy = q[1] - p[1];
+        for (const [pp, qq] of [[-dx, p[0] - r.x], [dx, r.x + r.w - p[0]], [-dy, p[1] - r.y], [dy, r.y + r.h - p[1]]]) {
+          if (pp === 0) { if (qq <= 0) return false; } else { const t = qq / pp; if (pp < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t); }
+        }
+        return t1 - t0 > 1e-6;
+      };
+      const out: string[] = [];
+      document.querySelectorAll('#canvas .edge').forEach((g) => {
+        const e = d.edges.find((x: any) => x.id === g.getAttribute('data-edge'));
+        if (!e || e.route === 'straight') return;
+        const pts = g.querySelectorAll('polyline')[1].getAttribute('points')!.split(' ').map((s) => s.split(',').map(Number));
+        for (const n of d.nodes) {
+          if (n.type !== 'icon' || n.id === e.from || n.id === e.to) continue;
+          for (let k = 1; k < pts.length; k++) if (hits(pts[k - 1], pts[k], { x: n.x, y: n.y, w: n.w, h: n.h })) out.push(`${e.label ?? e.id} crosses ${n.label}`);
+        }
+        for (let k = 1; k < pts.length; k++) if (pts[k][0] !== pts[k - 1][0] && pts[k][1] !== pts[k - 1][1]) out.push(`${e.id} has a diagonal segment`);
+      });
+      return out;
+    });
+    assert(crossings.length === 0, crossings.join('; '));
+    // Bend the Users -> NAT gateway line by dragging its middle handle, then remove the bend.
+    const edgeId = await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      const e = a.diagram.edges.find((x: any) => x.label === 'HTTPS');
+      a.selection = new Set([e.id]);
+      a.selectionChanged();
+      return e.id;
+    });
+    const handle = p3.locator('#canvas .bend-add').first();
+    const hb = (await handle.boundingBox())!;
+    await p3.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+    await p3.mouse.down();
+    await p3.mouse.move(hb.x + hb.width / 2, hb.y + 120, { steps: 6 });
+    await p3.mouse.up();
+    const bent = await p3.evaluate((id: string) => (window as any).__awsab.diagram.edges.find((x: any) => x.id === id).points, edgeId);
+    assert(bent?.length === 1, `points ${JSON.stringify(bent)}`);
+    await p3.screenshot({ path: join(OUT, 'e2e-bend.png') });
+    await p3.dblclick('#canvas .bend');
+    const after = await p3.evaluate((id: string) => (window as any).__awsab.diagram.edges.find((x: any) => x.id === id).points, edgeId);
+    assert(!after, 'bend not removed');
+    // Straight style from the properties panel.
+    await p3.selectOption('#p-route', 'straight');
+    const route = await p3.evaluate((id: string) => (window as any).__awsab.diagram.edges.find((x: any) => x.id === id).route, edgeId);
+    assert(route === 'straight', `route ${route}`);
+    await p3.selectOption('#p-route', 'orthogonal');
+    return `0 crossings; bend added at ${JSON.stringify(bent[0])} and removed; straight/orthogonal toggled`;
+  });
+
   await step('draw.io import: imported shapes can be edited, moved with their boundary and exported', async () => {
     // Edit the title text box through the properties panel.
     const titleId = await p3.evaluate(() => (window as any).__awsab.diagram.nodes.find((n: any) => n.type === 'box' && n.box.shape === 'text').id);

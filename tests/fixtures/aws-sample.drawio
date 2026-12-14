@@ -72,7 +72,7 @@
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="c4" style="html=1;" edge="1" parent="1" source="fn" target="s3">
-          <mxGeometry relative="1" as="geometry" />
+          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="860" y="120" /></Array></mxGeometry>
         </mxCell>
         <mxCell id="c5" value="dangling" style="html=1;" edge="1" parent="1" source="s3">
           <mxGeometry relative="1" as="geometry"><mxPoint x="1100" y="300" as="targetPoint" /></mxGeometry>

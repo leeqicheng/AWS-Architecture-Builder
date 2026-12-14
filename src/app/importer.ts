@@ -103,7 +103,7 @@ export function showReport(r: ImportReport): void {
            ${r.approximate.length ? `<span class="pill upd">${r.approximate.length} closest-match icons</span>` : ''}
            ${r.unmapped.length ? `<span class="pill rem">${r.unmapped.length} without an official icon</span>` : ''}
          </div>
-         <p class="hint">Icons are taken from the installed official AWS package; draw.io colours of AWS shapes are not copied. Connections are drawn as straight arrows.</p>
+         <p class="hint">Icons are taken from the installed official AWS package; draw.io colours of AWS shapes are not copied. Connections keep their draw.io bend points; the others are routed around shapes with right angles. Select a connection to bend it, or to make it straight.</p>
          ${r.approximate.length ? `<h3>Closest official icon used</h3>${li(r.approximate.map((a) => `${a.label || a.drawio} → ${a.icon}`))}` : ''}
          ${r.unmapped.length ? `<h3>No official icon found (kept as labelled grey shapes)</h3>${li(r.unmapped.map((u) => `${u.label || u.drawio} (draw.io: ${u.drawio})`))}` : ''}
          ${r.skipped.length ? `<h3>Not imported or simplified</h3>${li(r.skipped)}` : ''}`;

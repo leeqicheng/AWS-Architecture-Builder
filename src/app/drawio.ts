@@ -284,6 +284,8 @@ interface Cell {
   source?: string;
   target?: string;
   geo: { x: number; y: number; w: number; h: number; relative: boolean };
+  /** Edge waypoints (relative to the edge's parent). */
+  points: Array<{ x: number; y: number }>;
   attrs: Record<string, string>;
 }
 
@@ -349,6 +351,9 @@ function collectCells(model: XmlEl): Cell[] {
       ...(a.source ? { source: a.source } : {}),
       ...(a.target ? { target: a.target } : {}),
       geo: { x: num(g?.attrs.x), y: num(g?.attrs.y), w: num(g?.attrs.width), h: num(g?.attrs.height), relative: g?.attrs.relative === '1' },
+      points: (g?.children.find((c) => c.name === 'Array' && c.attrs.as === 'points')?.children ?? [])
+        .filter((c) => c.name === 'mxPoint')
+        .map((c) => ({ x: num(c.attrs.x), y: num(c.attrs.y) })),
       attrs,
     });
   }
@@ -605,7 +610,23 @@ export function convertPage(page: DrawioPage, ctx: ImportContext, meta: { file: 
       report.skipped.push(`Line${text ? ` "${text}"` : ''} is not connected to two shapes`);
       continue;
     }
-    const e: DiagramEdge = { id: newId('e'), from, to, ...(text ? { label: text.slice(0, 200) } : {}), ...(c.style.dashed === '1' ? { dashed: true } : {}) };
+    // Waypoints are relative to the edge's parent (a layer, or a container).
+    const parent = byId.get(c.parent);
+    const off = parent?.vertex ? absOf(parent) : { x: 0, y: 0 };
+    const points = c.points.map((p) => ({ x: Math.round(p.x + off.x), y: Math.round(p.y + off.y) }));
+    // draw.io's default edge is a straight line; with waypoints it is drawn through them. Without
+    // waypoints, lines are routed around shapes (right angles) so they do not cut through the diagram.
+    const es = c.style.edgeStyle ?? '';
+    const straight = points.length > 0 && (es === '' || es === 'none') && c.style.orthogonal !== '1';
+    const e: DiagramEdge = {
+      id: newId('e'),
+      from,
+      to,
+      ...(text ? { label: text.slice(0, 200) } : {}),
+      ...(c.style.dashed === '1' ? { dashed: true } : {}),
+      ...(straight ? { route: 'straight' as const } : {}),
+      ...(points.length ? { points: points.slice(0, 100) } : {}),
+    };
     diagram.edges.push(e);
     report.edges++;
   }

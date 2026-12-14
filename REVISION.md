@@ -3,7 +3,7 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
-## Current state (revision 5)
+## Current state (revision 6)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -19,9 +19,9 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 146 unit tests
+  - `npm test`: 157 unit tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 19 of 19 end-to-end checks
+  - `npm run test:e2e`: 20 of 20 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 
@@ -88,11 +88,35 @@ Playwright installation if it isn't a project dependency; see `scripts/lib/playw
   - A `resourceIcon` shape always resolves to the service icon.
 - **Group mapping:** draw.io `grIcon` values map to boundary presets in `boundaryForGroup()`. Subnets
   are told apart by stroke colour, as in draw.io's sidebar.
-- **Not supported:** connection waypoints and orthogonal routing (lines are drawn straight), draw.io
-  layers (all are imported), and rotation. Pictures linked by URL are reported and skipped, because the
+- **Bend points:** draw.io bend points (`<Array as="points">`) are imported as connection `points`.
+  A straight draw.io edge with bend points stays straight; every other edge is routed.
+- **Not supported:** draw.io layers (all are imported) and rotation. Pictures linked by URL are reported and skipped, because the
   app makes no network requests.
 - **Autosave limit:** very large pictures may not fit in the browser's autosave. Saving to a file
   always works.
+
+## Connection routing
+
+`src/app/routing.ts` is pure, with no DOM.
+- **Router:** `routeAll(d)` routes every connection in document order; the canvas, every export and the
+  bend handles all use it. Each connection is routed by A* over a sparse grid built from the edges of
+  nearby obstacles.
+  - **Cost:** length, plus 30 per bend, plus 1.5 × the length that runs on top of a line routed earlier.
+  - **Obstacles:** icons including their labels, shapes and text, and boundary title bands. Boundary
+    borders are crossed freely.
+  - **Ports:** each side's midpoint, plus a point level with the other end when the two face each other.
+  - **Search area:** a corridor of 160 px around the two ends, widened 3× if nothing is found. If still
+    nothing is found, the line is drawn straight.
+- **Edge fields:**
+  - `route: 'straight'` opts out of routing.
+  - `points` are manual bends. Each leg between bends is routed separately, and a leg can't leave a bend
+    back the way it came.
+  - `moveNodes` moves the bends when both ends of the connection move.
+- **Speed:** about 60–80 ms for 100 connections among 80 icons, on every frame while dragging. If large
+  diagrams get slow, cache routes per edge, keyed by the geometry of their corridor.
+- **Editor:** a selected connection shows `.bend-add` squares (drag to add a bend) and `.bend` circles
+  (drag to move one, double-click to remove it). Double-clicks are timed in `onDown`, because the canvas
+  captures the pointer.
 
 ## Rules to keep
 
@@ -108,11 +132,21 @@ Playwright installation if it isn't a project dependency; see `scripts/lib/playw
 
 - Robotics isn't a category in package 07312026; the audit reports it as absent.
 - VPC Lattice has only a service icon. Its sub-components use stand-in shapes.
-- Connections are straight lines. Orthogonal routing and connection anchors would be the next feature.
+- Connections attach to side midpoints. Fixed anchor points chosen by the user would be a next step.
 - There is no multi-select marquee yet. Shift-click or Ctrl+A selects several items.
 - `dist/` is not committed. The `app/` folder is the committed, ready-to-use copy of the standalone build.
 
 ## Revision log
+
+### Revision 6 — 2026-12-14
+- Connections now route around icons, their labels, shapes and boundary titles, with right angles.
+  They keep off each other where they can, and re-route live while you drag.
+- Manual bend points: select a connection, drag a square to add a bend, drag a dot to move it, and
+  double-click to remove it. Each line, or all lines at once, can be switched between right-angled and
+  straight.
+- draw.io bend points are imported.
+- Added tests: `tests/routing.test.ts` (11 tests) and an end-to-end step. That step checks that no routed
+  line on the imported canvas crosses an icon, then bends a line with the mouse and removes the bend.
 
 ### Revision 5 — 2026-12-14
 - Rewrote the README for public readers, with screenshots (`docs/images/`) and a worked example

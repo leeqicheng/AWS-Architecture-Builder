@@ -4,7 +4,7 @@
  "name": "Three-tier web app",
  "nodes": [
   {
-   "id": "n-mxmrjw7q-1-vubz",
+   "id": "n-mxmryet0-1-6l0m",
    "type": "box",
    "x": 140,
    "y": -10,
@@ -25,7 +25,7 @@
    "parentId": null
   },
   {
-   "id": "g-mxmrjw7q-2-um1u",
+   "id": "g-mxmryet0-2-e2na",
    "type": "group",
    "x": 140,
    "y": 40,
@@ -44,7 +44,7 @@
    "parentId": null
   },
   {
-   "id": "g-mxmrjw7q-3-8gqm",
+   "id": "g-mxmryet0-3-mxnu",
    "type": "group",
    "x": 340,
    "y": 80,
@@ -60,10 +60,10 @@
     "strokeWidth": 2
    },
    "iconRef": "aws/group/region",
-   "parentId": "g-mxmrjw7q-2-um1u"
+   "parentId": "g-mxmryet0-2-e2na"
   },
   {
-   "id": "g-mxmrjw7q-4-wmzy",
+   "id": "g-mxmryet0-4-hhqp",
    "type": "group",
    "x": 370,
    "y": 120,
@@ -79,10 +79,10 @@
     "strokeWidth": 2
    },
    "iconRef": "aws/group/virtual-private-cloud-vpc",
-   "parentId": "g-mxmrjw7q-3-8gqm"
+   "parentId": "g-mxmryet0-3-mxnu"
   },
   {
-   "id": "g-mxmrjw7q-5-78mc",
+   "id": "g-mxmryet0-5-0oiw",
    "type": "group",
    "x": 390,
    "y": 250,
@@ -97,10 +97,10 @@
     "labelColor": "#147EBA",
     "strokeWidth": 2
    },
-   "parentId": "g-mxmrjw7q-4-wmzy"
+   "parentId": "g-mxmryet0-4-hhqp"
   },
   {
-   "id": "g-mxmrjw7q-6-z8m3",
+   "id": "g-mxmryet0-6-7niw",
    "type": "group",
    "x": 410,
    "y": 290,
@@ -116,10 +116,10 @@
     "strokeWidth": 2
    },
    "iconRef": "aws/group/public-subnet",
-   "parentId": "g-mxmrjw7q-5-78mc"
+   "parentId": "g-mxmryet0-5-0oiw"
   },
   {
-   "id": "g-mxmrjw7q-7-4pd4",
+   "id": "g-mxmryet0-7-yyat",
    "type": "group",
    "x": 410,
    "y": 420,
@@ -135,10 +135,10 @@
     "strokeWidth": 2
    },
    "iconRef": "aws/group/private-subnet",
-   "parentId": "g-mxmrjw7q-5-78mc"
+   "parentId": "g-mxmryet0-5-0oiw"
   },
   {
-   "id": "g-mxmrjw7q-8-mp8g",
+   "id": "g-mxmryet0-8-qv3y",
    "type": "group",
    "x": 410,
    "y": 560,
@@ -154,10 +154,10 @@
     "strokeWidth": 2
    },
    "iconRef": "aws/group/private-subnet",
-   "parentId": "g-mxmrjw7q-5-78mc"
+   "parentId": "g-mxmryet0-5-0oiw"
   },
   {
-   "id": "n-mxmrjw7r-9-znyt",
+   "id": "n-mxmryet1-9-4yc8",
    "type": "icon",
    "x": 560,
    "y": 320,
@@ -165,10 +165,10 @@
    "h": 48,
    "label": "NAT gateway",
    "iconRef": "aws/resource/amazon-vpc.nat-gateway",
-   "parentId": "g-mxmrjw7q-6-z8m3"
+   "parentId": "g-mxmryet0-6-7niw"
   },
   {
-   "id": "n-mxmrjw7r-a-h09x",
+   "id": "n-mxmryet1-a-mrjr",
    "type": "icon",
    "x": 560,
    "y": 452,
@@ -176,10 +176,10 @@
    "h": 48,
    "label": "Web/app server A",
    "iconRef": "aws/resource/amazon-ec2.instance",
-   "parentId": "g-mxmrjw7q-7-4pd4"
+   "parentId": "g-mxmryet0-7-yyat"
   },
   {
-   "id": "n-mxmrjw7r-b-0yzk",
+   "id": "n-mxmryet1-b-5nz8",
    "type": "icon",
    "x": 560,
    "y": 594,
@@ -187,10 +187,10 @@
    "h": 48,
    "label": "Primary database",
    "iconRef": "aws/resource/amazon-aurora.amazon-rds-instance",
-   "parentId": "g-mxmrjw7q-8-mp8g"
+   "parentId": "g-mxmryet0-8-qv3y"
   },
   {
-   "id": "g-mxmrjw7r-c-gzkl",
+   "id": "g-mxmryet1-c-eyfr",
    "type": "group",
    "x": 800,
    "y": 250,
@@ -205,10 +205,10 @@
     "labelColor": "#147EBA",
     "strokeWidth": 2
    },
-   "parentId": "g-mxmrjw7q-4-wmzy"
+   "parentId": "g-mxmryet0-4-hhqp"
   },
   {
-   "id": "g-mxmrjw7r-d-2c0z",
+   "id": "g-mxmryet1-d-186p",
    "type": "group",
    "x": 820,
    "y": 290,
@@ -224,10 +224,10 @@
     "strokeWidth": 2
    },
    "iconRef": "aws/group/public-subnet",
-   "parentId": "g-mxmrjw7r-c-gzkl"
+   "parentId": "g-mxmryet1-c-eyfr"
   },
   {
-   "id": "g-mxmrjw7r-e-ydiu",
+   "id": "g-mxmryet2-e-x5sw",
    "type": "group",
    "x": 820,
    "y": 420,
@@ -243,10 +243,10 @@
     "strokeWidth": 2
    },
    "iconRef": "aws/group/private-subnet",
-   "parentId": "g-mxmrjw7r-c-gzkl"
+   "parentId": "g-mxmryet1-c-eyfr"
   },
   {
-   "id": "g-mxmrjw7r-f-j248",
+   "id": "g-mxmryet2-f-aw8s",
    "type": "group",
    "x": 820,
    "y": 560,
@@ -262,10 +262,10 @@
     "strokeWidth": 2
    },
    "iconRef": "aws/group/private-subnet",
-   "parentId": "g-mxmrjw7r-c-gzkl"
+   "parentId": "g-mxmryet1-c-eyfr"
   },
   {
-   "id": "n-mxmrjw7r-g-xk8k",
+   "id": "n-mxmryet2-g-r3hb",
    "type": "icon",
    "x": 970,
    "y": 320,
@@ -273,10 +273,10 @@
    "h": 48,
    "label": "NAT gateway",
    "iconRef": "aws/resource/amazon-vpc.nat-gateway",
-   "parentId": "g-mxmrjw7r-d-2c0z"
+   "parentId": "g-mxmryet1-d-186p"
   },
   {
-   "id": "n-mxmrjw7r-h-66o9",
+   "id": "n-mxmryet2-h-kmyc",
    "type": "icon",
    "x": 970,
    "y": 452,
@@ -284,10 +284,10 @@
    "h": 48,
    "label": "Web/app server B",
    "iconRef": "aws/resource/amazon-ec2.instance",
-   "parentId": "g-mxmrjw7r-e-ydiu"
+   "parentId": "g-mxmryet2-e-x5sw"
   },
   {
-   "id": "n-mxmrjw7r-i-56gz",
+   "id": "n-mxmryet2-i-q2fc",
    "type": "icon",
    "x": 970,
    "y": 594,
@@ -295,10 +295,10 @@
    "h": 48,
    "label": "Standby database",
    "iconRef": "aws/resource/amazon-aurora.amazon-rds-instance",
-   "parentId": "g-mxmrjw7r-f-j248"
+   "parentId": "g-mxmryet2-f-aw8s"
   },
   {
-   "id": "n-mxmrjw7r-j-xxlo",
+   "id": "n-mxmryet2-j-i7al",
    "type": "icon",
    "x": 20,
    "y": 155,
@@ -309,7 +309,7 @@
    "parentId": null
   },
   {
-   "id": "n-mxmrjw7r-k-1jdl",
+   "id": "n-mxmryet2-k-6gpk",
    "type": "icon",
    "x": 180,
    "y": 520,
@@ -317,10 +317,10 @@
    "h": 60,
    "label": "Route 53",
    "iconRef": "aws/service/amazon-route-53",
-   "parentId": "g-mxmrjw7q-2-um1u"
+   "parentId": "g-mxmryet0-2-e2na"
   },
   {
-   "id": "n-mxmrjw7r-l-pq29",
+   "id": "n-mxmryet2-l-gspr",
    "type": "icon",
    "x": 262,
    "y": 245,
@@ -328,10 +328,10 @@
    "h": 60,
    "label": "AWS WAF",
    "iconRef": "aws/service/aws-waf",
-   "parentId": "g-mxmrjw7q-2-um1u"
+   "parentId": "g-mxmryet0-2-e2na"
   },
   {
-   "id": "n-mxmrjw7r-m-n36h",
+   "id": "n-mxmryet2-m-85xo",
    "type": "icon",
    "x": 180,
    "y": 160,
@@ -339,10 +339,10 @@
    "h": 60,
    "label": "CloudFront",
    "iconRef": "aws/service/amazon-cloudfront",
-   "parentId": "g-mxmrjw7q-2-um1u"
+   "parentId": "g-mxmryet0-2-e2na"
   },
   {
-   "id": "n-mxmrjw7s-n-dm39",
+   "id": "n-mxmryet2-n-vapj",
    "type": "icon",
    "x": 180,
    "y": 340,
@@ -350,10 +350,10 @@
    "h": 60,
    "label": "Static assets (S3)",
    "iconRef": "aws/service/amazon-simple-storage-service",
-   "parentId": "g-mxmrjw7q-2-um1u"
+   "parentId": "g-mxmryet0-2-e2na"
   },
   {
-   "id": "n-mxmrjw7s-o-7dff",
+   "id": "n-mxmryet2-o-89se",
    "type": "icon",
    "x": 776,
    "y": 166,
@@ -361,64 +361,64 @@
    "h": 48,
    "label": "Application Load Balancer",
    "iconRef": "aws/resource/elastic-load-balancing.application-load-balancer",
-   "parentId": "g-mxmrjw7q-4-wmzy"
+   "parentId": "g-mxmryet0-4-hhqp"
   }
  ],
  "edges": [
   {
-   "id": "e-mxmrjw7s-p-8wzh",
-   "from": "n-mxmrjw7r-j-xxlo",
-   "to": "n-mxmrjw7r-k-1jdl",
+   "id": "e-mxmryet2-p-of0a",
+   "from": "n-mxmryet2-j-i7al",
+   "to": "n-mxmryet2-k-6gpk",
    "label": "DNS"
   },
   {
-   "id": "e-mxmrjw7s-q-53jj",
-   "from": "n-mxmrjw7r-j-xxlo",
-   "to": "n-mxmrjw7r-m-n36h",
+   "id": "e-mxmryet2-q-cxhx",
+   "from": "n-mxmryet2-j-i7al",
+   "to": "n-mxmryet2-m-85xo",
    "label": "HTTPS"
   },
   {
-   "id": "e-mxmrjw7s-r-xege",
-   "from": "n-mxmrjw7r-m-n36h",
-   "to": "n-mxmrjw7s-n-dm39",
+   "id": "e-mxmryet2-r-hzb9",
+   "from": "n-mxmryet2-m-85xo",
+   "to": "n-mxmryet2-n-vapj",
    "label": "static"
   },
   {
-   "id": "e-mxmrjw7s-s-v6zc",
-   "from": "n-mxmrjw7r-m-n36h",
-   "to": "n-mxmrjw7s-o-7dff",
+   "id": "e-mxmryet2-s-f8y2",
+   "from": "n-mxmryet2-m-85xo",
+   "to": "n-mxmryet2-o-89se",
    "label": "dynamic"
   },
   {
-   "id": "e-mxmrjw7s-t-8j16",
-   "from": "n-mxmrjw7r-l-pq29",
-   "to": "n-mxmrjw7r-m-n36h",
+   "id": "e-mxmryet2-t-cwl2",
+   "from": "n-mxmryet2-l-gspr",
+   "to": "n-mxmryet2-m-85xo",
    "dashed": true
   },
   {
-   "id": "e-mxmrjw7s-u-bso5",
-   "from": "n-mxmrjw7s-o-7dff",
-   "to": "n-mxmrjw7r-a-h09x"
+   "id": "e-mxmryet2-u-z175",
+   "from": "n-mxmryet2-o-89se",
+   "to": "n-mxmryet1-a-mrjr"
   },
   {
-   "id": "e-mxmrjw7s-v-bvyf",
-   "from": "n-mxmrjw7s-o-7dff",
-   "to": "n-mxmrjw7r-h-66o9"
+   "id": "e-mxmryet2-v-3ahd",
+   "from": "n-mxmryet2-o-89se",
+   "to": "n-mxmryet2-h-kmyc"
   },
   {
-   "id": "e-mxmrjw7s-w-vbvc",
-   "from": "n-mxmrjw7r-a-h09x",
-   "to": "n-mxmrjw7r-b-0yzk"
+   "id": "e-mxmryet2-w-hdz7",
+   "from": "n-mxmryet1-a-mrjr",
+   "to": "n-mxmryet1-b-5nz8"
   },
   {
-   "id": "e-mxmrjw7s-x-4bcw",
-   "from": "n-mxmrjw7r-h-66o9",
-   "to": "n-mxmrjw7r-b-0yzk"
+   "id": "e-mxmryet2-x-feee",
+   "from": "n-mxmryet2-h-kmyc",
+   "to": "n-mxmryet1-b-5nz8"
   },
   {
-   "id": "e-mxmrjw7s-y-rgt4",
-   "from": "n-mxmrjw7r-b-0yzk",
-   "to": "n-mxmrjw7r-i-56gz",
+   "id": "e-mxmryet2-y-yld9",
+   "from": "n-mxmryet1-b-5nz8",
+   "to": "n-mxmryet2-i-q2fc",
    "label": "sync replication",
    "dashed": true
   }

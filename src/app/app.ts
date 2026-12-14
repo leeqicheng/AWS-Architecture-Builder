@@ -470,17 +470,37 @@ export class App {
         <p class="hint">Drag icons from the library onto the canvas, or click an icon to add it at the centre.
         Drop resources inside a boundary to nest them; moving a boundary moves its contents.
         Select a node and drag the blue dot to connect it.</p>
+        ${d.edges.length ? `<fieldset><legend>All connections</legend>
+          <div class="btns"><button id="p-all-orth" title="Right-angled lines that go around shapes">Right angles</button><button id="p-all-straight">Straight</button><button id="p-all-unbend" title="Remove manual bends and let every line route itself">Reset bends</button></div>
+        </fieldset>` : ''}
         <p class="legend"><span class="badge official">AWS</span> official AWS icon
         <span class="badge shape">SHAPE</span> resource shape (not AWS artwork)
         <span class="badge generic">GENERIC</span> non-AWS symbol</p>`;
+      p.querySelector('#p-all-orth')?.addEventListener('click', () => (d.edges.forEach((e) => delete e.route), this.commit()));
+      p.querySelector('#p-all-straight')?.addEventListener('click', () => (d.edges.forEach((e) => (e.route = 'straight')), this.commit()));
+      p.querySelector('#p-all-unbend')?.addEventListener('click', () => (d.edges.forEach((e) => delete e.points), this.commit()));
       return;
     }
     const edge = sel.length === 1 ? d.edges.find((e) => e.id === sel[0]) : undefined;
     if (edge) {
       p.innerHTML = `<h3>Connection</h3>
         <label>Label<input id="p-elabel" value="${esc(edge.label ?? '')}" maxlength="200"></label>
+        <label>Line<select id="p-route">
+          <option value="orthogonal">Right angles, around shapes</option>
+          <option value="straight" ${edge.route === 'straight' ? 'selected' : ''}>Straight</option>
+        </select></label>
         <label class="chk"><input type="checkbox" id="p-dashed" ${edge.dashed ? 'checked' : ''}> Dashed</label>
-        <div class="btns"><button id="p-reverse">Reverse</button><button id="p-delete" class="danger">Delete</button></div>`;
+        <p class="hint">Drag a blue square on the line to bend it there. Drag a white dot to move a bend; double-click it to remove it.</p>
+        <div class="btns">${edge.points?.length ? '<button id="p-unbend">Remove bends</button>' : ''}<button id="p-reverse">Reverse</button><button id="p-delete" class="danger">Delete</button></div>`;
+      p.querySelector('#p-route')!.addEventListener('change', (e) => {
+        if ((e.target as HTMLSelectElement).value === 'straight') edge.route = 'straight';
+        else delete edge.route;
+        this.commit();
+      });
+      p.querySelector('#p-unbend')?.addEventListener('click', () => {
+        delete edge.points;
+        this.commit();
+      });
       p.querySelector('#p-elabel')!.addEventListener('change', (e) => {
         edge.label = (e.target as HTMLInputElement).value;
         this.commit();

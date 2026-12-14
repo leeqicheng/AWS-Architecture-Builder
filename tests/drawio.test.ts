@@ -173,7 +173,10 @@ describe('draw.io import (uncompressed .drawio)', () => {
     expect(edge('Users', 'NAT gateway')?.label).toBe('HTTPS');
     expect(edge('NAT gateway', 'Order handler')).toMatchObject({ label: 'egress', dashed: true });
     expect(edge('Order handler', 'Orders table')).toBeTruthy();
-    expect(edge('Order handler', 'Assets')).toBeTruthy();
+    // draw.io waypoints are kept; a straight draw.io edge with waypoints stays straight through them.
+    expect(edge('Order handler', 'Assets')).toMatchObject({ route: 'straight', points: [{ x: 860, y: 120 }] });
+    // Edges without waypoints are routed around shapes.
+    expect(edge('Users', 'NAT gateway')?.route).toBeUndefined();
     expect(edge('On-prem', 'Cloud')).toBeTruthy();
     expect(r.edges).toBe(5);
     expect(r.skipped.some((s) => s.includes('"dangling"'))).toBe(true);

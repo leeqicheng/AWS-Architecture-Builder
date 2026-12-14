@@ -42,6 +42,10 @@ export interface DiagramEdge {
   to: string;
   label?: string;
   dashed?: boolean;
+  /** 'orthogonal' (default): right-angled, routed around shapes. 'straight': direct line. */
+  route?: 'orthogonal' | 'straight';
+  /** Manual bend points the connection passes through, in canvas coordinates. */
+  points?: Array<{ x: number; y: number }>;
 }
 
 export interface EmbeddedIcon {
@@ -175,6 +179,10 @@ export function moveNodes(d: Diagram, ids: string[], dx: number, dy: number): vo
       m.y += dy;
     }
   }
+  // Bend points travel with connections whose both ends moved.
+  for (const e of d.edges) {
+    if (e.points && moved.has(e.from) && moved.has(e.to)) for (const p of e.points) (p.x += dx), (p.y += dy);
+  }
 }
 
 export function resizeNode(d: Diagram, id: string, rect: { x: number; y: number; w: number; h: number }, keepAspect = false): void {
@@ -240,7 +248,20 @@ export function validateDiagram(x: unknown): Diagram {
   for (const n of nodes) if (n.parentId && !ids.has(n.parentId)) n.parentId = null;
   const edges = d.edges
     .filter((e) => e && typeof e.id === 'string' && ids.has(e.from) && ids.has(e.to))
-    .map((e) => ({ id: e.id, from: e.from, to: e.to, ...(e.label ? { label: String(e.label).slice(0, 200) } : {}), ...(e.dashed ? { dashed: true } : {}) }));
+    .map((e) => {
+      const points = Array.isArray(e.points)
+        ? e.points.filter((p) => p && num(p.x) && num(p.y)).slice(0, 100).map((p) => ({ x: p.x, y: p.y }))
+        : [];
+      return {
+        id: e.id,
+        from: e.from,
+        to: e.to,
+        ...(e.label ? { label: String(e.label).slice(0, 200) } : {}),
+        ...(e.dashed ? { dashed: true } : {}),
+        ...(e.route === 'straight' ? { route: 'straight' as const } : {}),
+        ...(points.length ? { points } : {}),
+      };
+    });
   const embedded: Record<string, EmbeddedIcon> = {};
   for (const [k, v] of Object.entries(d.embeddedIcons ?? {})) {
     if (v && EMBED_MIMES.includes(v.mime) && typeof v.payload === 'string') {
