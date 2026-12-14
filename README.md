@@ -104,7 +104,8 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
   - Drag and drop, move, resize, lock, relabel, duplicate and delete.
   - Connect items by dragging the blue dot. Connections can have labels and dashed lines.
   - **Lines route themselves around icons, labels and boundary titles** with right angles, and keep
-    off each other where they can. They re-route live as you move things.
+    off each other where they can. They re-route live as you move things; on big diagrams only the
+    lines near what you drag move until you let go.
   - To bend a line by hand, select it and drag a blue square; drag a white dot to move a bend, and
     double-click it to remove it. Any line can also be switched to *Straight*, or all at once.
   - To choose where a line attaches, drag the diamond at its end to another side of the shape. Drop it
