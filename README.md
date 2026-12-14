@@ -107,6 +107,9 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
     off each other where they can. They re-route live as you move things.
   - To bend a line by hand, select it and drag a blue square; drag a white dot to move a bend, and
     double-click it to remove it. Any line can also be switched to *Straight*, or all at once.
+  - Copy and paste selected canvas items with **Ctrl+C / Ctrl+V** (or **⌘C / ⌘V** on Mac).
+    Boundaries include their contents, and connections between copied items travel with them.
+    You can paste into another builder tab. Use **Ctrl+D / ⌘D** for a quick duplicate.
   - Undo and redo, and pan and zoom.
   - Autosaves in the browser.
 - **Honest artwork:** official icons are used exactly as AWS ships them. 26 components with no official

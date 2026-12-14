@@ -300,7 +300,7 @@ export function exportSvg(lib: IconLibrary, d: Diagram): string {
 
 /** Diagram JSON with snapshots of every referenced icon (self-contained). */
 export function exportJson(lib: IconLibrary, d: Diagram): string {
-  const embeddedIcons: NonNullable<Diagram['embeddedIcons']> = {};
+  const embeddedIcons: NonNullable<Diagram['embeddedIcons']> = Object.create(null);
   for (const n of d.nodes) {
     if (!n.iconRef || embeddedIcons[n.iconRef]) continue;
     const item = lib.resolve(n.iconRef);
@@ -311,8 +311,10 @@ export function exportJson(lib: IconLibrary, d: Diagram): string {
         const a = lib.asset(key);
         if (a) embeddedIcons[theme === 'dark' ? `${n.iconRef}#dark` : n.iconRef] = { name: item.name, mime: a.mime, payload: a.payload, provenance: item.provenance };
       }
-    } else if (d.embeddedIcons?.[n.iconRef]) {
-      embeddedIcons[n.iconRef] = d.embeddedIcons[n.iconRef];
+    } else if (d.embeddedIcons) {
+      for (const key of [n.iconRef, `${n.iconRef}#dark`]) {
+        if (Object.hasOwn(d.embeddedIcons, key)) embeddedIcons[key] = d.embeddedIcons[key];
+      }
     }
   }
   const out: Diagram = { ...d, iconPackage: lib.installed.manifest.package.version, embeddedIcons };
