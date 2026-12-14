@@ -138,13 +138,20 @@ export class Editor {
       if (id) this.app.focusLabel();
     });
     svg.addEventListener('dragover', (e) => {
-      if (e.dataTransfer?.types.includes(DRAG_MIME)) {
+      if (e.dataTransfer?.types.includes(DRAG_MIME) || e.dataTransfer?.types.includes('Files')) {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
       }
     });
     svg.addEventListener('drop', (e) => {
       const id = e.dataTransfer?.getData(DRAG_MIME);
+      const file = e.dataTransfer?.files?.[0];
+      if (!id && file) {
+        // A file dropped from the desktop: open / import it.
+        e.preventDefault();
+        void this.app.importFile(file);
+        return;
+      }
       if (!id) return;
       e.preventDefault();
       const p = this.toWorld(e.clientX, e.clientY);

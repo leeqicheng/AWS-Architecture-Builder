@@ -1,9 +1,25 @@
 /** Diagram document model and pure editing operations. */
 import type { BoundaryStyle } from '../icon-library/groups.ts';
 
+/** Appearance of a free-form shape or text (mostly from imported draw.io diagrams). */
+export interface BoxStyle {
+  shape: 'rect' | 'rounded' | 'ellipse' | 'text';
+  fill: string;
+  stroke: string;
+  dash: string;
+  fontColor: string;
+  fontSize: number;
+  bold?: boolean;
+  align?: 'left' | 'center' | 'right';
+  valign?: 'top' | 'middle' | 'bottom';
+}
+
+export type NodeType = 'icon' | 'group' | 'box' | 'image';
+
 export interface DiagramNode {
   id: string;
-  type: 'icon' | 'group';
+  /** icon: catalogue icon; group: boundary; box: shape/text; image: picture (e.g. a traced background). */
+  type: NodeType;
   x: number;
   y: number;
   w: number;
@@ -17,6 +33,7 @@ export interface DiagramNode {
   /** Boundary preset id for groups. */
   preset?: string;
   style?: BoundaryStyle;
+  box?: BoxStyle;
 }
 
 export interface DiagramEdge {
@@ -87,10 +104,16 @@ export function depth(d: Diagram, n: DiagramNode): number {
   return k;
 }
 
-/** Draw order: groups by nesting depth (outermost first), then icons. Stable otherwise. */
+/** Canvas layer of a node: pictures and boundaries below connections, icons and shapes above. */
+export function layerOf(n: DiagramNode): 'group' | 'icon' {
+  return n.type === 'group' || n.type === 'image' ? 'group' : 'icon';
+}
+
+/** Draw order: images, then groups by nesting depth (outermost first), then icons and shapes. Stable otherwise. */
 export function drawOrder(d: Diagram): DiagramNode[] {
+  const base = (n: DiagramNode) => (n.type === 'image' ? -1000 : n.type === 'group' ? 0 : 1000);
   return d.nodes
-    .map((n, i) => ({ n, i, k: (n.type === 'group' ? 0 : 1000) + depth(d, n) }))
+    .map((n, i) => ({ n, i, k: base(n) + depth(d, n) }))
     .sort((a, b) => a.k - b.k || a.i - b.i)
     .map((x) => x.n);
 }
@@ -136,7 +159,7 @@ export function reparentAll(d: Diagram): void {
   // Groups first, largest to smallest, so depths are settled before smaller items attach.
   const groups = d.nodes.filter((n) => n.type === 'group').sort((a, b) => b.w * b.h - a.w * a.h);
   for (let pass = 0; pass < 2; pass++) for (const g of groups) reparent(d, g.id);
-  for (const n of d.nodes) if (n.type === 'icon') reparent(d, n.id);
+  for (const n of d.nodes) if (n.type !== 'group') reparent(d, n.id);
 }
 
 /** Move nodes (and all their descendants) by dx/dy. Locked nodes do not move. */
@@ -157,7 +180,7 @@ export function moveNodes(d: Diagram, ids: string[], dx: number, dy: number): vo
 export function resizeNode(d: Diagram, id: string, rect: { x: number; y: number; w: number; h: number }, keepAspect = false): void {
   const n = byId(d, id);
   if (!n || n.locked) return;
-  const min = n.type === 'group' ? 80 : 16;
+  const min = n.type === 'group' ? 80 : n.type === 'box' ? 8 : 16;
   let { x, y, w, h } = rect;
   if (keepAspect && n.w > 0 && n.h > 0) {
     const r = n.w / n.h;
@@ -194,7 +217,7 @@ export function validateDiagram(x: unknown): Diagram {
   const ids = new Set<string>();
   const nodes: DiagramNode[] = [];
   for (const n of d.nodes) {
-    if (!n || typeof n.id !== 'string' || ids.has(n.id) || (n.type !== 'icon' && n.type !== 'group')) continue;
+    if (!n || typeof n.id !== 'string' || ids.has(n.id) || !NODE_TYPES.includes(n.type)) continue;
     if (![n.x, n.y, n.w, n.h].every(num)) continue;
     ids.add(n.id);
     nodes.push({
@@ -204,13 +227,14 @@ export function validateDiagram(x: unknown): Diagram {
       y: n.y,
       w: n.w,
       h: n.h,
-      label: String(n.label ?? '').slice(0, 500),
+      label: String(n.label ?? '').slice(0, 2000),
       locked: !!n.locked,
       parentId: typeof n.parentId === 'string' ? n.parentId : null,
       ...(typeof n.iconRef === 'string' ? { iconRef: n.iconRef } : {}),
       ...(n.theme === 'dark' ? { theme: 'dark' as const } : {}),
       ...(typeof n.preset === 'string' ? { preset: n.preset } : {}),
       ...(n.style && typeof n.style === 'object' ? { style: sanitizeStyle(n.style) } : {}),
+      ...(n.type === 'box' ? { box: sanitizeBox(n.box) } : {}),
     });
   }
   for (const n of nodes) if (n.parentId && !ids.has(n.parentId)) n.parentId = null;
@@ -219,7 +243,7 @@ export function validateDiagram(x: unknown): Diagram {
     .map((e) => ({ id: e.id, from: e.from, to: e.to, ...(e.label ? { label: String(e.label).slice(0, 200) } : {}), ...(e.dashed ? { dashed: true } : {}) }));
   const embedded: Record<string, EmbeddedIcon> = {};
   for (const [k, v] of Object.entries(d.embeddedIcons ?? {})) {
-    if (v && (v.mime === 'image/svg+xml' || v.mime === 'image/png') && typeof v.payload === 'string') {
+    if (v && EMBED_MIMES.includes(v.mime) && typeof v.payload === 'string') {
       embedded[k] = { name: String(v.name ?? k), mime: v.mime, payload: v.payload, provenance: String(v.provenance ?? '') };
     }
   }
@@ -234,7 +258,27 @@ export function validateDiagram(x: unknown): Diagram {
   };
 }
 
+const NODE_TYPES: string[] = ['icon', 'group', 'box', 'image'];
+export const EMBED_MIMES = ['image/svg+xml', 'image/png', 'image/jpeg'];
+
 const COLOR = /^(#[0-9a-fA-F]{3,8}|none|transparent|[a-zA-Z]{3,20})$/;
+
+export function sanitizeBox(b: any): BoxStyle {
+  const c = (v: unknown, dflt: string) => (typeof v === 'string' && COLOR.test(v) ? v : dflt);
+  const pick = <T extends string>(v: unknown, opts: readonly T[], dflt: T): T => (opts.includes(v as T) ? (v as T) : dflt);
+  b = b && typeof b === 'object' ? b : {};
+  return {
+    shape: pick(b.shape, ['rect', 'rounded', 'ellipse', 'text'] as const, 'rect'),
+    fill: c(b.fill, 'none'),
+    stroke: c(b.stroke, 'none'),
+    dash: typeof b.dash === 'string' && /^[\d.\s]*$/.test(b.dash) ? b.dash : '',
+    fontColor: c(b.fontColor, '#232F3E'),
+    fontSize: typeof b.fontSize === 'number' && b.fontSize >= 4 && b.fontSize <= 200 ? b.fontSize : 12,
+    ...(b.bold ? { bold: true } : {}),
+    align: pick(b.align, ['left', 'center', 'right'] as const, 'center'),
+    valign: pick(b.valign, ['top', 'middle', 'bottom'] as const, 'middle'),
+  };
+}
 function sanitizeStyle(s: any): BoundaryStyle {
   const c = (v: unknown, dflt: string) => (typeof v === 'string' && COLOR.test(v) ? v : dflt);
   return {

@@ -5,7 +5,7 @@
  */
 import type { IconLibrary } from '../icon-library/library.ts';
 import { toDataUrl } from '../icon-library/library.ts';
-import { drawOrder, byId, type Diagram, type DiagramNode } from './model.ts';
+import { drawOrder, byId, layerOf, type Diagram, type DiagramNode } from './model.ts';
 
 export function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -33,7 +33,7 @@ export function resolveImage(lib: IconLibrary, d: Diagram, ref: string | undefin
 
 const FONT = "font-family=\"'Amazon Ember', 'Helvetica Neue', Arial, sans-serif\"";
 
-function wrapLabel(text: string, maxChars: number): string[] {
+function wrapLabel(text: string, maxChars: number, maxLines = 60): string[] {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let cur = '';
@@ -44,7 +44,7 @@ function wrapLabel(text: string, maxChars: number): string[] {
     } else cur = (cur + ' ' + w).trim();
   }
   if (cur) lines.push(cur);
-  return lines.slice(0, 4);
+  return lines.slice(0, maxLines);
 }
 
 function lockGlyph(x: number, y: number): string {
@@ -75,11 +75,46 @@ function renderIcon(lib: IconLibrary, d: Diagram, n: DiagramNode): string {
     s += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" fill="#FFF5F5" stroke="#D13212" stroke-dasharray="4 3"/>`;
     s += `<text x="${n.x + n.w / 2}" y="${n.y + n.h / 2}" ${FONT} font-size="10" fill="#D13212" text-anchor="middle">missing icon</text>`;
   }
-  const lines = wrapLabel(n.label, Math.max(14, Math.round(n.w / 4.2)));
+  const lines = n.label.split('\n').flatMap((l) => wrapLabel(l, Math.max(14, Math.round(n.w / 4.2)))).slice(0, 4);
   lines.forEach((line, i) => {
     s += `<text x="${n.x + n.w / 2}" y="${n.y + n.h + 15 + i * 14}" ${FONT} font-size="12" fill="#232F3E" text-anchor="middle">${esc(line)}</text>`;
   });
   if (n.locked) s += lockGlyph(n.x + n.w - 6, n.y - 8);
+  return s + '</g>';
+}
+
+function renderBox(n: DiagramNode): string {
+  const b = n.box ?? { shape: 'rect', fill: 'none', stroke: '#545B64', dash: '', fontColor: '#232F3E', fontSize: 12 };
+  let s = `<g class="node box" data-id="${esc(n.id)}">`;
+  const dash = b.dash ? ` stroke-dasharray="${esc(b.dash)}"` : '';
+  // Text boxes keep a transparent hit area so they can be selected.
+  const fill = b.shape === 'text' ? 'transparent' : esc(b.fill === 'none' ? 'transparent' : b.fill);
+  const stroke = b.shape === 'text' ? 'none' : esc(b.stroke);
+  if (b.shape === 'ellipse') s += `<ellipse cx="${n.x + n.w / 2}" cy="${n.y + n.h / 2}" rx="${n.w / 2}" ry="${n.h / 2}" fill="${fill}" stroke="${stroke}"${dash}/>`;
+  else s += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}"${b.shape === 'rounded' ? ' rx="8"' : ''} fill="${fill}" stroke="${stroke}"${dash}/>`;
+  const fs = b.fontSize;
+  const lines = n.label
+    .split('\n')
+    .flatMap((l) => (l.trim() ? wrapLabel(l, Math.max(4, Math.floor(n.w / (fs * 0.55)))) : ['']))
+    .slice(0, 60);
+  const lh = fs * 1.25;
+  const total = lines.length * lh;
+  const top = b.valign === 'top' ? n.y + 4 : b.valign === 'bottom' ? n.y + n.h - total - 4 : n.y + (n.h - total) / 2;
+  const anchor = b.align === 'left' ? 'start' : b.align === 'right' ? 'end' : 'middle';
+  const tx = b.align === 'left' ? n.x + 4 : b.align === 'right' ? n.x + n.w - 4 : n.x + n.w / 2;
+  lines.forEach((line, i) => {
+    if (line) s += `<text x="${tx}" y="${top + (i + 0.8) * lh}" ${FONT} font-size="${fs}"${b.bold ? ' font-weight="600"' : ''} fill="${esc(b.fontColor)}" text-anchor="${anchor}">${esc(line)}</text>`;
+  });
+  if (n.locked) s += lockGlyph(n.x + n.w - 12, n.y + 2);
+  return s + '</g>';
+}
+
+function renderImage(lib: IconLibrary, d: Diagram, n: DiagramNode): string {
+  const img = resolveImage(lib, d, n.iconRef);
+  let s = `<g class="node image" data-id="${esc(n.id)}" data-via="${img.via}">`;
+  if (img.href) s += `<image x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" href="${img.href}" preserveAspectRatio="none"/>`;
+  else s += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" fill="#FFF5F5" stroke="#D13212" stroke-dasharray="4 3"/>`;
+  if (n.locked) s += lockGlyph(n.x + n.w - 14, n.y + 4);
   return s + '</g>';
 }
 
@@ -121,8 +156,10 @@ export function renderEdges(d: Diagram, selected: Set<string> = new Set()): stri
 
 export function renderNodes(lib: IconLibrary, d: Diagram, kind: 'group' | 'icon'): string {
   return drawOrder(d)
-    .filter((n) => n.type === kind)
-    .map((n) => (n.type === 'group' ? renderGroup(lib, d, n) : renderIcon(lib, d, n)))
+    .filter((n) => layerOf(n) === kind)
+    .map((n) =>
+      n.type === 'group' ? renderGroup(lib, d, n) : n.type === 'box' ? renderBox(n) : n.type === 'image' ? renderImage(lib, d, n) : renderIcon(lib, d, n),
+    )
     .join('');
 }
 
@@ -136,6 +173,8 @@ export function diagramBounds(d: Diagram): { x: number; y: number; w: number; h:
     y1 = Math.min(y1, n.y - 12);
     x2 = Math.max(x2, n.x + n.w);
     y2 = Math.max(y2, n.y + n.h + (n.type === 'icon' ? 60 : 0));
+    x1 = Math.min(x1, n.type === 'icon' ? n.x - 40 : n.x);
+    x2 = Math.max(x2, n.type === 'icon' ? n.x + n.w + 40 : n.x + n.w);
   }
   const pad = 30;
   return { x: x1 - pad, y: y1 - pad, w: x2 - x1 + pad * 2, h: y2 - y1 + pad * 2 };

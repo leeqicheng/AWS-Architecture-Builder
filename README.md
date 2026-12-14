@@ -56,6 +56,23 @@ Open `dist/AWS-Architecture-Builder.html` in a browser. Nothing else is needed.
   route tables and security groups. Each one is a neutral, dashed tile with a visible `SHAPE` tag, so it is
   never mistaken for AWS artwork. Generic enterprise symbols are tagged `GENERIC`, and official icons use
   their original artwork unchanged.
+- **Import from draw.io / diagrams.net** (*Open / Import*, or drop the file on the canvas):
+  - Reads `.drawio` / `.xml` files, compressed or not, and PNG and SVG images exported from draw.io with
+    the diagram embedded (draw.io's default *Include a copy of my diagram*). Multi-page files ask which page to import.
+  - AWS shapes (`mxgraph.aws4`, older `aws3` and draw.io's AWS image library) become icons of the
+    installed official package. They are matched by name against the generated catalogue, with no
+    hand-kept mapping list: 883 of draw.io's 902 AWS 2025 shapes map (98%). EC2 instance-type shapes use
+    the EC2 Instance icon.
+  - AWS groups become the matching boundaries (AWS Cloud, Region, VPC, public and private subnet,
+    Auto Scaling group, account, data centre and so on). Containers and plain rectangles drawn around
+    other shapes become boundaries with their draw.io colours, and nesting is rebuilt.
+  - Text, rectangles, rounded boxes, ellipses and embedded pictures stay editable. Connections keep
+    their labels and dashed style, and are drawn as straight arrows.
+  - After the import, a report lists closest-match icons, AWS shapes with no official icon (kept as
+    labelled grey boxes, never guessed) and anything simplified or skipped, such as lines that are not
+    connected at both ends.
+  - Any other picture (PNG, JPG, SVG) is placed as a locked background to trace over.
+    Unlock it to move or delete it.
 - **Exports:** a self-contained SVG and an HTML page (all icons embedded as `data:` URIs), PNG, and diagram
   JSON with a snapshot of every icon it uses. A saved diagram therefore opens correctly even in an
   installation whose library no longer contains those icons.

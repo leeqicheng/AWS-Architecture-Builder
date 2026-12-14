@@ -339,6 +339,124 @@ async function main() {
     return `0 missing; ${embedded} rendered from embedded snapshots (custom icon)`;
   });
 
+  // ---------------------------------------------------------------- draw.io import
+  const drawio = readFileSync(join(ROOT, 'tests', 'fixtures', 'aws-sample.drawio'));
+  const p3ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, offline: true, acceptDownloads: true });
+  await p3ctx.route('**/*', (r: any) => {
+    const u = r.request().url();
+    if (/^(file|data|blob):/.test(u)) return r.continue();
+    external.push(u);
+    return r.abort();
+  });
+  const p3 = await p3ctx.newPage();
+  p3.on('pageerror', (e: Error) => errors.push(e.message));
+  p3.on('console', (m: any) => m.type() === 'error' && errors.push(m.text()));
+  await p3.goto(url);
+  await p3.waitForSelector('.tile');
+
+  await step('draw.io import: multi-page .drawio file becomes an editable diagram', async () => {
+    await p3.setInputFiles('#open-file', { name: 'aws-sample.drawio', mimeType: 'application/xml', buffer: drawio });
+    await p3.waitForSelector('#import-pages[open] [data-page="0"]');
+    await p3.click('#import-pages [data-page="0"]');
+    await p3.waitForSelector('#import-report[open]');
+    const report = await p3.textContent('#import-report');
+    assert(/5 AWS icons/.test(report ?? '') && /5 boundaries/.test(report ?? '') && /5 connections/.test(report ?? ''), `report: ${report}`);
+    assert(/totally_unknown_widget/.test(report ?? ''), 'unmapped shape not reported');
+    await p3.screenshot({ path: join(OUT, 'e2e-drawio-report.png') });
+    await p3.click('#import-report button.primary');
+    const r = await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      return {
+        name: a.diagram.name,
+        icons: a.diagram.nodes.filter((n: any) => n.type === 'icon').length,
+        groups: a.diagram.nodes.filter((n: any) => n.type === 'group').length,
+        edges: a.diagram.edges.length,
+        missing: document.querySelectorAll('#canvas [data-via="missing"]').length,
+        rendered: document.querySelectorAll('#canvas .node').length,
+      };
+    });
+    assert(r.name === 'Production' && r.icons === 5 && r.groups === 5 && r.edges === 5 && r.missing === 0, JSON.stringify(r));
+    await p3.screenshot({ path: join(OUT, 'e2e-drawio-imported.png') });
+    return JSON.stringify(r);
+  });
+
+  await step('draw.io import: imported shapes can be edited, moved with their boundary and exported', async () => {
+    // Edit the title text box through the properties panel.
+    const titleId = await p3.evaluate(() => (window as any).__awsab.diagram.nodes.find((n: any) => n.type === 'box' && n.box.shape === 'text').id);
+    await p3.evaluate((id: string) => {
+      const a = (window as any).__awsab;
+      a.selection = new Set([id]);
+      a.selectionChanged();
+    }, titleId);
+    await p3.fill('#p-label', 'Production architecture');
+    await p3.dispatchEvent('#p-label', 'change');
+    // Drag the VPC boundary by its border: everything inside follows.
+    const before = await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      const fn = a.diagram.nodes.find((n: any) => n.label === 'Order handler');
+      return { x: fn.x, y: fn.y };
+    });
+    const vpc = p3.locator('#canvas .node.group', { hasText: 'VPC 10.0.0.0/16' }).locator('text').first();
+    const vb = (await vpc.boundingBox())!;
+    await p3.mouse.move(vb.x + 5, vb.y + vb.height / 2);
+    await p3.mouse.down();
+    await p3.mouse.move(vb.x + 45, vb.y + vb.height / 2 + 20, { steps: 5 });
+    await p3.mouse.up();
+    const after = await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      const fn = a.diagram.nodes.find((n: any) => n.label === 'Order handler');
+      return { x: fn.x, y: fn.y, title: a.diagram.nodes.find((n: any) => n.type === 'box' && n.box.shape === 'text').label };
+    });
+    assert(after.title === 'Production architecture', `title: ${after.title}`);
+    assert(after.x !== before.x || after.y !== before.y, 'child did not move with the VPC');
+    await p3.click('[data-act="export-menu"]');
+    const [svgDl] = await Promise.all([p3.waitForEvent('download'), p3.click('[data-act="export-svg"]')]);
+    const svgText = readFileSync(await svgDl.path(), 'utf8');
+    const ext = [...svgText.matchAll(/(?:href|src)\s*=\s*"(?!data:|#)([^"]*)"/g)];
+    assert(ext.length === 0 && svgText.includes('Production architecture'), 'SVG export of imported diagram');
+    return `moved child by (${after.x - before.x}, ${after.y - before.y}); SVG ${svgText.length} bytes`;
+  });
+
+  await step('draw.io import: PNG exported from draw.io (diagram embedded) imports as a diagram', async () => {
+    // Build a PNG the way draw.io does: an "mxfile" tEXt chunk holding the URL-encoded diagram.
+    const shot = await p3.screenshot();
+    const iend = shot.length - 12;
+    const text = Buffer.from(`mxfile\0${encodeURIComponent(drawio.toString('utf8'))}`, 'latin1');
+    const chunk = Buffer.alloc(12 + text.length);
+    chunk.writeUInt32BE(text.length, 0);
+    chunk.write('tEXt', 4, 'latin1');
+    text.copy(chunk, 8);
+    const png = Buffer.concat([shot.subarray(0, iend), chunk, shot.subarray(iend)]);
+    await p3.setInputFiles('#open-file', { name: 'exported.drawio.png', mimeType: 'image/png', buffer: png });
+    await p3.click('#import-pages [data-page="1"]');
+    await p3.waitForSelector('#import-report[open]');
+    await p3.click('#import-report button.primary');
+    const r = await p3.evaluate(() => (window as any).__awsab.diagram.nodes.map((n: any) => n.iconRef));
+    assert(r.length === 1 && r[0] === 'aws/service/amazon-simple-storage-service', JSON.stringify(r));
+    return 'page "Disaster recovery" imported from PNG';
+  });
+
+  await step('picture import: a plain image is placed as a locked background to trace over', async () => {
+    const shot = await p3.screenshot({ clip: { x: 0, y: 0, width: 300, height: 200 } });
+    await p3.setInputFiles('#open-file', { name: 'whiteboard.png', mimeType: 'image/png', buffer: shot });
+    await p3.waitForSelector('#import-report[open]');
+    await p3.click('#import-report button.primary');
+    const r = await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      return { nodes: a.diagram.nodes.map((n: any) => [n.type, n.locked, n.w, n.h]), shown: document.querySelectorAll('#canvas .node.image image').length };
+    });
+    assert(r.nodes.length === 1 && r.nodes[0][0] === 'image' && r.nodes[0][1] === true && r.nodes[0][2] === 300 && r.shown === 1, JSON.stringify(r));
+    // Trace: drop an icon on top; it lands above the picture and is not nested in it.
+    await p3.fill('#search', 'Lambda');
+    await p3.waitForTimeout(150);
+    await p3.locator('.tile[data-item="aws/service/aws-lambda"]').dragTo(p3.locator('#canvas'), { targetPosition: { x: 700, y: 400 } });
+    const n = await p3.evaluate(() => (window as any).__awsab.diagram.nodes.length);
+    assert(n === 2, `nodes ${n}`);
+    await p3.screenshot({ path: join(OUT, 'e2e-picture-trace.png') });
+    return JSON.stringify(r.nodes[0]);
+  });
+  await p3ctx.close();
+
   await step('no network requests and no page errors', async () => {
     assert(external.length === 0, `requests: ${external.join(', ')}`);
     assert(errors.length === 0, `errors: ${errors.join(' | ')}`);

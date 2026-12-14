@@ -1,0 +1,4515 @@
+{
+"source": "Shape names and titles from the AWS 2025 (mxgraph.aws4) sidebars of draw.io (jgraph/drawio, Apache License 2.0): src/main/webapp/js/diagramly/sidebar/Sidebar-AWS4.js and Sidebar-AWS4b.js. Used only to measure how many draw.io AWS shapes map onto the official icon package.",
+"shapes": [
+[
+"resIcon",
+"marketplace",
+"Marketplace"
+],
+[
+"shape",
+"marketplace",
+"Marketplace"
+],
+[
+"resIcon",
+"general",
+"General"
+],
+[
+"resIcon",
+"all_products",
+"All Products"
+],
+[
+"shape",
+"all_products",
+"All Products"
+],
+[
+"shape",
+"alert",
+"Alert"
+],
+[
+"shape",
+"authenticated_user",
+"Authenticated User"
+],
+[
+"shape",
+"management_console2",
+"Management Console"
+],
+[
+"shape",
+"camera2",
+"Camera"
+],
+[
+"shape",
+"chat",
+"Chat"
+],
+[
+"shape",
+"client",
+"Client"
+],
+[
+"shape",
+"cold_storage",
+"Cold Storage"
+],
+[
+"shape",
+"credentials",
+"Credentials"
+],
+[
+"shape",
+"corporate_data_center",
+"Corporate Data Center"
+],
+[
+"shape",
+"data_stream",
+"Data Stream"
+],
+[
+"shape",
+"data_table",
+"Data Table"
+],
+[
+"shape",
+"disk",
+"Disk"
+],
+[
+"shape",
+"document",
+"Document"
+],
+[
+"shape",
+"documents3",
+"Documents"
+],
+[
+"shape",
+"documents",
+"Documents"
+],
+[
+"shape",
+"documents2",
+"Documents"
+],
+[
+"shape",
+"email_2",
+"Email"
+],
+[
+"shape",
+"forums",
+"Forums"
+],
+[
+"shape",
+"gear",
+"Gear"
+],
+[
+"shape",
+"generic_application",
+"Generic Application"
+],
+[
+"shape",
+"generic_database",
+"Generic Database"
+],
+[
+"shape",
+"git_repository",
+"Git Repository"
+],
+[
+"shape",
+"generic_firewall",
+"Generic Firewall"
+],
+[
+"shape",
+"globe",
+"Globe"
+],
+[
+"shape",
+"folder",
+"Folder"
+],
+[
+"shape",
+"folders",
+"Folders"
+],
+[
+"shape",
+"internet",
+"Internet"
+],
+[
+"shape",
+"internet_alt1",
+"Internet"
+],
+[
+"shape",
+"internet_alt2",
+"Internet"
+],
+[
+"shape",
+"internet_alt22",
+"Internet"
+],
+[
+"shape",
+"json_script",
+"JSON Script"
+],
+[
+"shape",
+"logs",
+"Logs"
+],
+[
+"shape",
+"magnifying_glass_2",
+"Magnifying Glass"
+],
+[
+"shape",
+"metrics",
+"Metrics"
+],
+[
+"shape",
+"mobile_client",
+"Mobile Client"
+],
+[
+"shape",
+"multimedia",
+"Multimedia"
+],
+[
+"shape",
+"office_building",
+"Office Building"
+],
+[
+"shape",
+"programming_language",
+"Programming Language"
+],
+[
+"shape",
+"question",
+"Question"
+],
+[
+"shape",
+"recover",
+"Recover"
+],
+[
+"shape",
+"saml_token",
+"SAML Token"
+],
+[
+"shape",
+"ssl_padlock",
+"SSL Padlock"
+],
+[
+"shape",
+"tape_storage",
+"Tape Storage"
+],
+[
+"shape",
+"traditional_server",
+"Traditional Server"
+],
+[
+"shape",
+"user",
+"User"
+],
+[
+"shape",
+"users",
+"Users"
+],
+[
+"shape",
+"external_toolkit",
+"Toolkit"
+],
+[
+"shape",
+"external_sdk",
+"SDK"
+],
+[
+"shape",
+"servers",
+"Servers"
+],
+[
+"shape",
+"shield2",
+"Shield"
+],
+[
+"shape",
+"source_code",
+"Source Code"
+],
+[
+"shape",
+"illustration_users",
+"AWS Cloud"
+],
+[
+"resIcon",
+"analytics",
+"Analytics"
+],
+[
+"resIcon",
+"athena",
+"Athena"
+],
+[
+"resIcon",
+"datazone",
+"DataZone"
+],
+[
+"resIcon",
+"cloudsearch2",
+"CloudSearch"
+],
+[
+"resIcon",
+"elasticsearch_service",
+"OpenSearch Service"
+],
+[
+"resIcon",
+"emr",
+"EMR"
+],
+[
+"resIcon",
+"finspace",
+"FinSpace"
+],
+[
+"resIcon",
+"kinesis",
+"Kinesis"
+],
+[
+"resIcon",
+"kinesis_data_firehose",
+"Data Firehose"
+],
+[
+"resIcon",
+"kinesis_data_streams",
+"Kinesis Data Streams"
+],
+[
+"resIcon",
+"kinesis_video_streams",
+"Kinesis Video Streams"
+],
+[
+"resIcon",
+"managed_service_for_apache_flink",
+"Managed Service for Apache Flink"
+],
+[
+"resIcon",
+"clean_rooms",
+"Clean Rooms"
+],
+[
+"resIcon",
+"redshift",
+"Redshift"
+],
+[
+"resIcon",
+"sagemaker_2",
+"SageMaker"
+],
+[
+"resIcon",
+"entity_resolution",
+"Entity Resolution"
+],
+[
+"resIcon",
+"managed_streaming_for_kafka",
+"Managed Streaming for Apache Kafka"
+],
+[
+"resIcon",
+"glue",
+"Glue"
+],
+[
+"resIcon",
+"glue_databrew",
+"Glue DataBrew"
+],
+[
+"resIcon",
+"lake_formation",
+"Lake Formation"
+],
+[
+"resIcon",
+"data_exchange",
+"Data Exchange"
+],
+[
+"shape",
+"athena_data_source_connectors",
+"Athena Data Source Connectors"
+],
+[
+"shape",
+"search_documents",
+"CloudSearch Search Documents"
+],
+[
+"shape",
+"datazone_business_data_catalog",
+"DataZone Business Data Catalog"
+],
+[
+"shape",
+"datazone_data_portal",
+"DataZone Data Portal"
+],
+[
+"shape",
+"datazone_data_projects",
+"DataZone Data Projects"
+],
+[
+"shape",
+"cluster",
+"HDFS Cluster"
+],
+[
+"shape",
+"msk_amazon_msk_connect",
+"MSK Connect"
+],
+[
+"shape",
+"opensearch_service_cluster_administrator_node",
+"OpenSearch Service Cluster Administrator Node"
+],
+[
+"shape",
+"opensearch_service_data_node",
+"OpenSearch Service Data Node"
+],
+[
+"shape",
+"opensearch_service_index",
+"OpenSearch Service Index"
+],
+[
+"shape",
+"opensearch_observability",
+"OpenSearch Service Observability"
+],
+[
+"shape",
+"opensearch_dashboards",
+"OpenSearch Service Dashboards"
+],
+[
+"shape",
+"opensearch_ingestion",
+"OpenSearch Service Ingestion"
+],
+[
+"shape",
+"opensearch_service_traces",
+"OpenSearch Service Traces"
+],
+[
+"shape",
+"opensearch_service_ultrawarm_node",
+"OpenSearch Service UltraWarm Node"
+],
+[
+"shape",
+"redshift_auto_copy",
+"Redshift Auto Copy"
+],
+[
+"shape",
+"redshift_data_sharing_governance",
+"Redshift Data Sharing Governance"
+],
+[
+"shape",
+"data_lake_resource_icon",
+"Data Lake"
+],
+[
+"shape",
+"emr_engine",
+"EMR Engine"
+],
+[
+"shape",
+"hdfs_cluster",
+"HDFS Cluster"
+],
+[
+"shape",
+"dense_compute_node",
+"Dense Compute Node"
+],
+[
+"shape",
+"dense_storage_node",
+"Dense Storage Node"
+],
+[
+"shape",
+"redshift_ra3",
+"Redshift RA3"
+],
+[
+"shape",
+"redshift_streaming_ingestion",
+"Redshift Streaming Ingestion"
+],
+[
+"shape",
+"data_exchange_for_apis",
+"Data Exchange for APIs"
+],
+[
+"shape",
+"aws_glue_for_ray",
+"Glue for Ray"
+],
+[
+"shape",
+"glue_crawlers",
+"Crawler"
+],
+[
+"shape",
+"glue_databrew",
+"Glue DataBrew"
+],
+[
+"shape",
+"glue_data_catalog",
+"Glue Data Catalog"
+],
+[
+"shape",
+"aws_glue_data_quality",
+"Glue Data Quality"
+],
+[
+"shape",
+"redshift_ml",
+"Redshift ML"
+],
+[
+"shape",
+"redshift_query_editor_v20_light",
+"Redshift Query Editor v2.0"
+],
+[
+"resIcon",
+"application_integration",
+"Application Integration"
+],
+[
+"resIcon",
+"api_gateway",
+"API Gateway"
+],
+[
+"resIcon",
+"mq",
+"MQ"
+],
+[
+"resIcon",
+"sns",
+"Simple Notification Service"
+],
+[
+"resIcon",
+"sqs",
+"Simple Queue Service"
+],
+[
+"resIcon",
+"appsync",
+"AppSync"
+],
+[
+"resIcon",
+"b2b_data_interchange",
+"B2B Data Interchange"
+],
+[
+"resIcon",
+"eventbridge",
+"EventBridge"
+],
+[
+"resIcon",
+"managed_workflows_for_apache_airflow",
+"Managed Workflows for Apache Airflow"
+],
+[
+"resIcon",
+"step_functions",
+"Step Functions"
+],
+[
+"resIcon",
+"express_workflow",
+"Express Workflows"
+],
+[
+"resIcon",
+"appflow",
+"AppFlow"
+],
+[
+"shape",
+"endpoint",
+"API Gateway Endpoint"
+],
+[
+"shape",
+"email_notification",
+"Email Notification"
+],
+[
+"shape",
+"event",
+"Event"
+],
+[
+"shape",
+"eventbridge_pipes",
+"EventBridge Pipes"
+],
+[
+"shape",
+"eventbridge_custom_event_bus_resource",
+"Custom Event Bus"
+],
+[
+"shape",
+"eventbridge_default_event_bus_resource",
+"Default Event Bus"
+],
+[
+"shape",
+"eventbridge_saas_partner_event_bus_resource",
+"SaaS Partner Event"
+],
+[
+"shape",
+"eventbridge_scheduler",
+"EventBridge Scheduler"
+],
+[
+"shape",
+"eventbridge_schema",
+"EventBridge Schema"
+],
+[
+"shape",
+"eventbridge_schema_registry",
+"EventBridge Schema Registry"
+],
+[
+"shape",
+"mq_broker",
+"MQ Broker"
+],
+[
+"shape",
+"http_notification",
+"HTTP Notification"
+],
+[
+"shape",
+"topic",
+"Topic"
+],
+[
+"shape",
+"message",
+"Message"
+],
+[
+"shape",
+"queue",
+"Queue"
+],
+[
+"shape",
+"rule_3",
+"Rule"
+],
+[
+"resIcon",
+"cost_management",
+"Cloud Financial Management"
+],
+[
+"resIcon",
+"budgets_2",
+"Budgets"
+],
+[
+"resIcon",
+"cost_and_usage_report",
+"Cost & Usage Report"
+],
+[
+"resIcon",
+"cost_explorer",
+"Cost Explorer"
+],
+[
+"resIcon",
+"finops_agent",
+"FinOps Agent"
+],
+[
+"resIcon",
+"custom_billing_manager",
+"Billing Conductor"
+],
+[
+"resIcon",
+"reserved_instance_reporting",
+"Reserved Instance Reporting"
+],
+[
+"resIcon",
+"savings_plans",
+"Savings Plans"
+],
+[
+"resIcon",
+"blockchain",
+"Blockchain"
+],
+[
+"resIcon",
+"managed_blockchain",
+"Managed Blockchain"
+],
+[
+"shape",
+"blockchain_resource",
+"Blockchain"
+],
+[
+"resIcon",
+"business_application",
+"Business Applications"
+],
+[
+"resIcon",
+"chime",
+"Chime"
+],
+[
+"resIcon",
+"chime_sdk",
+"Chime SDK"
+],
+[
+"resIcon",
+"connect",
+"Connect"
+],
+[
+"resIcon",
+"pinpoint",
+"Pinpoint"
+],
+[
+"resIcon",
+"quick_suite",
+"Quick"
+],
+[
+"resIcon",
+"simple_email_service",
+"Simple Email Service"
+],
+[
+"resIcon",
+"workdocs",
+"WorkDocs SDK"
+],
+[
+"resIcon",
+"workmail",
+"WorkMail"
+],
+[
+"resIcon",
+"appfabric",
+"AppFabric"
+],
+[
+"resIcon",
+"end_user_messaging",
+"End User Messaging"
+],
+[
+"resIcon",
+"supply_chain",
+"Supply Chain"
+],
+[
+"resIcon",
+"wickr",
+"Wickr"
+],
+[
+"shape",
+"pinpoint_journey",
+"Pinpoint Journey"
+],
+[
+"shape",
+"email",
+"Email"
+],
+[
+"resIcon",
+"compute",
+"Compute"
+],
+[
+"resIcon",
+"ec2",
+"EC2"
+],
+[
+"resIcon",
+"auto_scaling2",
+"EC2 Auto Scaling"
+],
+[
+"resIcon",
+"auto_scaling3",
+"Auto Scaling"
+],
+[
+"resIcon",
+"bottlerocket",
+"Bottlerocket"
+],
+[
+"resIcon",
+"lightsail",
+"Lightsail"
+],
+[
+"resIcon",
+"lightsail_for_research",
+" Lightsail for Research"
+],
+[
+"resIcon",
+"app_runner",
+"App Runner"
+],
+[
+"resIcon",
+"batch",
+"Batch"
+],
+[
+"resIcon",
+"compute_optimizer",
+"Compute Optimizer"
+],
+[
+"resIcon",
+"elastic_beanstalk",
+"Elastic Beanstalk"
+],
+[
+"resIcon",
+"elastic_fabric_adapter",
+"Elastic Fabric Adapter"
+],
+[
+"resIcon",
+"fargate",
+"Fargate"
+],
+[
+"resIcon",
+"ec2_image_builder",
+"EC2 Image Builder"
+],
+[
+"resIcon",
+"elastic_vmware_service",
+"Elastic VMware Service"
+],
+[
+"resIcon",
+"lambda",
+"Lambda"
+],
+[
+"resIcon",
+"local_zones",
+"Local Zones"
+],
+[
+"resIcon",
+"nice_dcv",
+"DCV"
+],
+[
+"resIcon",
+"nitro_enclaves",
+"Nitro Enclaves"
+],
+[
+"resIcon",
+"outposts",
+"Outposts rack"
+],
+[
+"resIcon",
+"outposts_1u_and_2u_servers",
+"Outposts servers"
+],
+[
+"resIcon",
+"parallel_cluster",
+"Parallel Cluster"
+],
+[
+"resIcon",
+"parallel_computing_service",
+"Parallel Computing Service"
+],
+[
+"resIcon",
+"serverless_application_repository",
+"Serverless Application Repository"
+],
+[
+"resIcon",
+"simspace_weaver",
+"SimSpace Weaver"
+],
+[
+"resIcon",
+"elastic_load_balancing",
+"Elastic Load Balancing"
+],
+[
+"resIcon",
+"wavelength",
+"Wavelength"
+],
+[
+"shape",
+"a1_instance",
+"A1 Instance"
+],
+[
+"shape",
+"ami",
+"AMI Resource"
+],
+[
+"shape",
+"auto_scaling2",
+"Auto Scaling"
+],
+[
+"shape",
+"c4_instance",
+"C4 Instance"
+],
+[
+"shape",
+"c5_instance",
+"C5 Instance"
+],
+[
+"shape",
+"c5a",
+"C5a Instance"
+],
+[
+"shape",
+"c5ad",
+"C5ad Instance"
+],
+[
+"shape",
+"c5d",
+"C5d Instance"
+],
+[
+"shape",
+"c5n_instance",
+"C5n Instance"
+],
+[
+"shape",
+"ec2_c6a_instance",
+"C6a Instance"
+],
+[
+"shape",
+"c6gd",
+"C6gd Instance"
+],
+[
+"shape",
+"c6g_instance",
+"C6g Instance"
+],
+[
+"shape",
+"ec2_c6gn_instance",
+"C6gn Instance"
+],
+[
+"shape",
+"ec2_c6i_instance",
+"C6i Instance"
+],
+[
+"shape",
+"ec2_c6in_instance",
+"C6in Instance"
+],
+[
+"shape",
+"ec2_c7g_instance",
+"C7g Instance"
+],
+[
+"shape",
+"ec2_c7gn_instance",
+"C7gn Instance"
+],
+[
+"shape",
+"d2_instance",
+"D2 Instance"
+],
+[
+"shape",
+"d3en_instance",
+"D3en Instance"
+],
+[
+"shape",
+"d3_instance",
+"D3 Instance"
+],
+[
+"shape",
+"db_on_instance2",
+"DB Instance"
+],
+[
+"shape",
+"ec2_dl1_instance",
+"DL1 Instance"
+],
+[
+"shape",
+"rescue",
+"Rescue"
+],
+[
+"shape",
+"application",
+"Elastic Beanstalk Application"
+],
+[
+"shape",
+"deployment",
+"Deployment"
+],
+[
+"shape",
+"elastic_ip_address",
+"Elastic IP Address"
+],
+[
+"shape",
+"f1_instance",
+"F1 Instance"
+],
+[
+"shape",
+"g3_instance",
+"G3 Instance"
+],
+[
+"shape",
+"g4ad_instance",
+"G4ad Instance"
+],
+[
+"shape",
+"g4dn",
+"G4dn Instance"
+],
+[
+"shape",
+"ec2_g5g_instance",
+"G5g Instance"
+],
+[
+"shape",
+"ec2_g5_instance",
+"G5 Instance"
+],
+[
+"shape",
+"h1_instance",
+"H1 Instance"
+],
+[
+"shape",
+"habana_gaudi",
+"Habana Gaudi Instance"
+],
+[
+"shape",
+"high_memory_instance",
+"High Memory Instance"
+],
+[
+"shape",
+"ec2_hpc6a_instance",
+"Hpc6a Instance"
+],
+[
+"shape",
+"ec2_hpc6id_instance",
+"Hpc6id Instance"
+],
+[
+"shape",
+"i2",
+"I2 Instance"
+],
+[
+"shape",
+"i3en",
+"I3en Instance"
+],
+[
+"shape",
+"i3_instance",
+"I3 Instance"
+],
+[
+"shape",
+"ec2_i4i_instance",
+"I4i Instance"
+],
+[
+"shape",
+"ec2_im4gn_instance",
+"Im4gn Instance"
+],
+[
+"shape",
+"inf1",
+"Inf1"
+],
+[
+"shape",
+"ec2_inf2_instance",
+"Inf2"
+],
+[
+"shape",
+"inferentia",
+"Inferentia"
+],
+[
+"shape",
+"ec2_aws_microservice_extractor_for_net",
+"EC2 AWS Microservice Extractor for .NET"
+],
+[
+"shape",
+"instance2",
+"Instance"
+],
+[
+"shape",
+"instances",
+"Instances"
+],
+[
+"shape",
+"instance_with_cloudwatch2",
+"Instance with CloudWatch"
+],
+[
+"shape",
+"ec2_is4gen_instance",
+"Is4gen Instance"
+],
+[
+"shape",
+"ec2_m1_mac_instance",
+"EC2 M1 Mac Instance"
+],
+[
+"shape",
+"lambda_function",
+"Lambda Function"
+],
+[
+"shape",
+"m4_instance",
+"M4 Instance"
+],
+[
+"shape",
+"m5a_instance",
+"M5a Instance"
+],
+[
+"shape",
+"m5d_instance",
+"M5d Instance"
+],
+[
+"shape",
+"m5dn_instance",
+"M5dn Instance"
+],
+[
+"shape",
+"m5_instance",
+"M5 Instance"
+],
+[
+"shape",
+"m5n_instance",
+"M5n Instance"
+],
+[
+"shape",
+"m5zn_instance",
+"M5zn Instance"
+],
+[
+"shape",
+"ec2_m6a_instance",
+"M6a Instance"
+],
+[
+"shape",
+"m6gd_instance",
+"M6gd Instance"
+],
+[
+"shape",
+"m6g_instance",
+"M6g Instance"
+],
+[
+"shape",
+"ec2_m6idn_instance",
+"M6idn Instance"
+],
+[
+"shape",
+"ec2_m6i_instance",
+"M6i Instance"
+],
+[
+"shape",
+"ec2_m6in_instance",
+"M6in Instance"
+],
+[
+"shape",
+"mac_instance",
+"Mac Instance"
+],
+[
+"shape",
+"optimized_instance",
+"Optimized Instance"
+],
+[
+"shape",
+"p2_instance",
+"P2 Instance"
+],
+[
+"shape",
+"p3dn_instance",
+"P3dn Instance"
+],
+[
+"shape",
+"p3_instance",
+"P3 Instance"
+],
+[
+"shape",
+"ec2_p4de_instance",
+"P4de Instance"
+],
+[
+"shape",
+"p4d_instance",
+"P4d Instance"
+],
+[
+"shape",
+"p4_instance",
+"P4 Instance"
+],
+[
+"shape",
+"r4_instance",
+"R4 Instance"
+],
+[
+"shape",
+"r5ad_instance",
+"R5ad Instance"
+],
+[
+"shape",
+"r5a_instance",
+"R5a Instance"
+],
+[
+"shape",
+"r5b_instance",
+"R5b Instance"
+],
+[
+"shape",
+"r5d_instance",
+"R5d Instance"
+],
+[
+"shape",
+"r5gd_instance",
+"R5gd Instance"
+],
+[
+"shape",
+"r5_instance",
+"R5 Instance"
+],
+[
+"shape",
+"r5n_instance",
+"R5n Instance"
+],
+[
+"shape",
+"ec2_r6a_instance",
+"R6a Instance"
+],
+[
+"shape",
+"r6g_instance",
+"R6g Instance"
+],
+[
+"shape",
+"ec2_r6idn_instance",
+"R6idn Instance"
+],
+[
+"shape",
+"ec2_r6i_instance",
+"R6i Instance"
+],
+[
+"shape",
+"ec2_r6in_instance",
+"R6in Instance"
+],
+[
+"shape",
+"ec2_r7iz_instance",
+"R7iz Instance"
+],
+[
+"shape",
+"rdn_instance",
+"Rdn Instance"
+],
+[
+"shape",
+"spot_instance",
+"Spot Instance"
+],
+[
+"shape",
+"t2_instance",
+"T2 Instance"
+],
+[
+"shape",
+"t3a_instance",
+"T3a Instance"
+],
+[
+"shape",
+"t3_instance",
+"T3 Instance"
+],
+[
+"shape",
+"t4g_instance",
+"T4g Instance"
+],
+[
+"shape",
+"trainium_instance",
+"Trainium Instance"
+],
+[
+"shape",
+"ec2_trn1_instance",
+"Trn1 Instance"
+],
+[
+"shape",
+"ec2_vt1_instance",
+"Vt1 Instance"
+],
+[
+"shape",
+"x1e_instance",
+"X1e Instance"
+],
+[
+"shape",
+"x1_instance2",
+"X1 Instance"
+],
+[
+"shape",
+"ec2_x2gd_instance",
+"X2gd Instance"
+],
+[
+"shape",
+"ec2_x2idn_instance",
+"X2idn Instance"
+],
+[
+"shape",
+"ec2_x2iedn_instance",
+"X2iedn Instance"
+],
+[
+"shape",
+"ec2_x2iezn_instance",
+"X2iezn Instance"
+],
+[
+"shape",
+"z1d_instance",
+"z1d Instance"
+],
+[
+"resIcon",
+"contact_center",
+"Customer Experience"
+],
+[
+"resIcon",
+"containers",
+"Containers"
+],
+[
+"resIcon",
+"ecs_anywhere",
+"ECS Anywhere"
+],
+[
+"resIcon",
+"eks_anywhere",
+"EKS Anywhere"
+],
+[
+"resIcon",
+"eks_distro",
+"EKS Distro"
+],
+[
+"resIcon",
+"eks",
+"Elastic Kubernetes Service"
+],
+[
+"resIcon",
+"ecr",
+"Elastic Container Registry"
+],
+[
+"resIcon",
+"ecs",
+"Elastic Container Service"
+],
+[
+"resIcon",
+"red_hat_openshift",
+"Red Hat OpenShift Service on AWS"
+],
+[
+"shape",
+"ecs_copilot_cli",
+"ECS copilot CLI"
+],
+[
+"shape",
+"registry",
+"Registry"
+],
+[
+"shape",
+"container_registry_image",
+"Image"
+],
+[
+"shape",
+"container_1",
+"Container"
+],
+[
+"shape",
+"container_2",
+"Container"
+],
+[
+"shape",
+"container_3",
+"Container"
+],
+[
+"shape",
+"ecs_anywhere",
+"ECS Anywhere"
+],
+[
+"shape",
+"ecs_service_connect",
+"ECS Service Connect"
+],
+[
+"shape",
+"ecs_service",
+"Service"
+],
+[
+"shape",
+"ecs_task",
+"Task"
+],
+[
+"shape",
+"eks_on_outposts",
+"EKS On Outposts"
+],
+[
+"resIcon",
+"customer_enablement",
+"Customer Enablement"
+],
+[
+"resIcon",
+"activate",
+"Activate"
+],
+[
+"resIcon",
+"iq",
+"IQ"
+],
+[
+"resIcon",
+"managed_services",
+"Managed Services"
+],
+[
+"resIcon",
+"professional_services",
+"Professional Services"
+],
+[
+"resIcon",
+"repost",
+"rePost"
+],
+[
+"resIcon",
+"repost_private",
+"rePost Private"
+],
+[
+"resIcon",
+"support",
+"Support"
+],
+[
+"resIcon",
+"training_certification",
+"Training Certification"
+],
+[
+"resIcon",
+"customer_engagement",
+"Customer Engagement"
+],
+[
+"resIcon",
+"database",
+"Databases"
+],
+[
+"resIcon",
+"aurora",
+"Aurora"
+],
+[
+"resIcon",
+"documentdb_with_mongodb_compatibility",
+"DocumentDB"
+],
+[
+"resIcon",
+"dynamodb",
+"DynamoDB"
+],
+[
+"resIcon",
+"elasticache",
+"ElastiCache"
+],
+[
+"resIcon",
+"managed_apache_cassandra_service",
+"Managed Apache Cassandra Service"
+],
+[
+"resIcon",
+"neptune",
+"Neptune"
+],
+[
+"resIcon",
+"rds",
+"RDS"
+],
+[
+"resIcon",
+"timestream",
+"Timestream"
+],
+[
+"resIcon",
+"database_migration_service",
+"Database Migration Service"
+],
+[
+"resIcon",
+"oracle_database_at_aws",
+"Oracle Database at AWS"
+],
+[
+"resIcon",
+"keyspaces",
+"Keyspaces"
+],
+[
+"resIcon",
+"memorydb_for_redis",
+"MemoryDB"
+],
+[
+"shape",
+"attribute",
+"Attribute"
+],
+[
+"shape",
+"attributes",
+"Attributes"
+],
+[
+"shape",
+"aurora_instance",
+"Aurora Instance"
+],
+[
+"shape",
+"aurora_instance_alt",
+"Aurora Instance"
+],
+[
+"shape",
+"rds_instance",
+"RDS Instance"
+],
+[
+"shape",
+"rds_instance_alt",
+"RDS Instance"
+],
+[
+"shape",
+"rds_mariadb_instance",
+"MariaDB Instance"
+],
+[
+"shape",
+"rds_mariadb_instance_alt",
+"MariaDB Instance"
+],
+[
+"shape",
+"rds_mysql_instance",
+"MySQL Instance"
+],
+[
+"shape",
+"rds_mysql_instance_alt",
+"MySQL Instance"
+],
+[
+"shape",
+"rds_oracle_instance",
+"Oracle Instance"
+],
+[
+"shape",
+"rds_oracle_instance_alt",
+"Oracle Instance"
+],
+[
+"shape",
+"rds_piops",
+"PIOPS Instance"
+],
+[
+"shape",
+"rds_postgresql_instance",
+"Postgre SQL Instance"
+],
+[
+"shape",
+"rds_postgresql_instance_alt",
+"Postgre SQL Instance"
+],
+[
+"shape",
+"rds_proxy",
+"RDS Proxy Instance"
+],
+[
+"shape",
+"rds_proxy_alt",
+"RDS Proxy Instance"
+],
+[
+"shape",
+"rds_sql_server_instance",
+"SQL Server Instance"
+],
+[
+"shape",
+"rds_sql_server_instance_alt",
+"SQL Server Instance"
+],
+[
+"shape",
+"documentdb_elastic_clusters",
+"DocumentDB Elastic Clusters"
+],
+[
+"shape",
+"dynamodb_dax",
+"DynamoDB Accelerator"
+],
+[
+"shape",
+"global_secondary_index",
+"Global Secondary Index"
+],
+[
+"shape",
+"item",
+"Item"
+],
+[
+"shape",
+"items",
+"Items"
+],
+[
+"shape",
+"dynamodb_standard_access_table_class",
+"DynamoDB Standard Access Table Class"
+],
+[
+"shape",
+"dynamodb_standard_infrequent_access_table_class",
+"DynamoDB Standard Infrequent Access Table Class"
+],
+[
+"shape",
+"dynamodb_stream",
+"DynamoDB Stream"
+],
+[
+"shape",
+"table",
+"Table"
+],
+[
+"shape",
+"cache_node",
+"Cache Node"
+],
+[
+"shape",
+"elasticache_for_memcached",
+"ElastiCache for Memcached"
+],
+[
+"shape",
+"elasticache_for_redis",
+"ElastiCache for Redis"
+],
+[
+"shape",
+"elasticache_for_valkey",
+"ElastiCache for Valkey"
+],
+[
+"shape",
+"rds_blue_green_deployments",
+"RDS Blue Green Deployments"
+],
+[
+"shape",
+"rds_multi_az",
+"RDS Multi-AZ"
+],
+[
+"shape",
+"rds_optimized_writes",
+"RDS Optimized Writes"
+],
+[
+"shape",
+"rds_trusted_language_extensions_for_postgresql",
+"Trusted Language Extensions for PostgreSQL"
+],
+[
+"shape",
+"rds_multi_az_db_cluster",
+"RDS Multi-AZ DB Cluster"
+],
+[
+"shape",
+"database_migration_workflow_job",
+"Database Migration Workflow / Job"
+],
+[
+"resIcon",
+"developer_tools",
+"Developer Tools"
+],
+[
+"resIcon",
+"codecatalyst",
+"CodeCatalyst"
+],
+[
+"resIcon",
+"cloud9",
+"Cloud9"
+],
+[
+"resIcon",
+"cloud_control_api",
+"Cloud Control API"
+],
+[
+"resIcon",
+"cloud_development_kit",
+"Cloud Development Kit"
+],
+[
+"resIcon",
+"cloudshell",
+"CloudShell"
+],
+[
+"resIcon",
+"codeartifact",
+"CodeArtifact"
+],
+[
+"resIcon",
+"codebuild",
+"CodeBuild"
+],
+[
+"resIcon",
+"codecommit",
+"CodeCommit"
+],
+[
+"resIcon",
+"codedeploy",
+"CodeDeploy"
+],
+[
+"resIcon",
+"codepipeline",
+"CodePipeline"
+],
+[
+"resIcon",
+"command_line_interface",
+"Command Line Interface"
+],
+[
+"resIcon",
+"fault_injection_simulator",
+"Fault Injection Service"
+],
+[
+"resIcon",
+"corretto",
+"Corretto"
+],
+[
+"resIcon",
+"application_composer",
+"Infrastructure Composer"
+],
+[
+"resIcon",
+"tools_and_sdks",
+"Tools and SDKs"
+],
+[
+"resIcon",
+"xray",
+"X-Ray"
+],
+[
+"shape",
+"cloud9",
+"Cloud9"
+],
+[
+"resIcon",
+"desktop_and_app_streaming",
+"End User Computing"
+],
+[
+"resIcon",
+"workspaces",
+"WorkSpaces"
+],
+[
+"resIcon",
+"workspaces_thin_client",
+"WorkSpaces Thin Client"
+],
+[
+"shape",
+"workspaces_family_amazon_workspaces_core",
+"WorkSpaces Family Amazon Workspaces Core"
+],
+[
+"shape",
+"workspaces_workspaces_web",
+"WorkSpaces Secure Browser"
+],
+[
+"resIcon",
+"mobile",
+"Front-End Web & Mobile"
+],
+[
+"resIcon",
+"amplify",
+"Amplify"
+],
+[
+"resIcon",
+"device_farm",
+"Device Farm"
+],
+[
+"resIcon",
+"location_service",
+"Location Service"
+],
+[
+"shape",
+"location_service_geofence",
+"Location Service Geofence"
+],
+[
+"shape",
+"location_service_map",
+"Location Service Map"
+],
+[
+"shape",
+"location_service_place",
+"Location Service Place"
+],
+[
+"shape",
+"location_service_routes",
+"Location Service Routes"
+],
+[
+"shape",
+"location_service_track",
+"Location Service Track"
+],
+[
+"shape",
+"amplify_aws_amplify_studio",
+"Amplify Studio"
+],
+[
+"resIcon",
+"games",
+"Game Tech"
+],
+[
+"resIcon",
+"gamelift_2",
+"GameLift Servers"
+],
+[
+"resIcon",
+"gamelift_streams",
+"GameLift Streams"
+],
+[
+"resIcon",
+"open_3d_engine_2",
+"Open 3D Engine"
+],
+[
+"resIcon",
+"internet_of_things",
+"Internet of Things"
+],
+[
+"resIcon",
+"freertos",
+"FreeRTOS"
+],
+[
+"resIcon",
+"iot_core",
+"Core"
+],
+[
+"resIcon",
+"iot_device_defender",
+"Device Defender"
+],
+[
+"resIcon",
+"iot_device_management",
+"Device Management"
+],
+[
+"resIcon",
+"iot_events",
+"Events"
+],
+[
+"resIcon",
+"iot_expresslink",
+"ExpressLink"
+],
+[
+"resIcon",
+"iot_fleetwise",
+"FleetWise"
+],
+[
+"resIcon",
+"greengrass",
+"IoT Greengrass"
+],
+[
+"resIcon",
+"iot_sitewise",
+"SiteWise"
+],
+[
+"resIcon",
+"iot_twinmaker",
+"TwinMaker"
+],
+[
+"shape",
+"iot_lorawan_protocol",
+"LoRaWAN Protocol"
+],
+[
+"shape",
+"iot_sailboat",
+"Sailboat"
+],
+[
+"shape",
+"sensor",
+"Sensor"
+],
+[
+"shape",
+"iot_core_device_advisor",
+"IoT Core Device Advisor"
+],
+[
+"shape",
+"iot_core_device_location",
+"IoT Core Device Location"
+],
+[
+"shape",
+"notebook",
+"Notebook"
+],
+[
+"shape",
+"connector",
+"Connector"
+],
+[
+"shape",
+"iot_greengrass_interprocess_communication",
+"Greengrass Interprocess Communication"
+],
+[
+"shape",
+"iot_greengrass_protocol",
+"Greengrass Protocol"
+],
+[
+"shape",
+"iot_greengrass_recipe",
+"Greengrass Recipe"
+],
+[
+"shape",
+"iot_greengrass_stream_manager",
+"Greengrass Stream Manager"
+],
+[
+"shape",
+"action",
+"Action"
+],
+[
+"shape",
+"actuator",
+"Actuator"
+],
+[
+"shape",
+"alexa_voice_service_2",
+"Alexa Voice Service"
+],
+[
+"shape",
+"alexa_enabled_device_2",
+"Alexa Enabled Device"
+],
+[
+"shape",
+"alexa_skill",
+"Alexa Skill"
+],
+[
+"shape",
+"bank",
+"Bank"
+],
+[
+"shape",
+"bicycle",
+"Bicycle"
+],
+[
+"shape",
+"camera",
+"Camera"
+],
+[
+"shape",
+"car",
+"Car"
+],
+[
+"shape",
+"cart",
+"Cart"
+],
+[
+"shape",
+"certificate_manager",
+"Certificate"
+],
+[
+"shape",
+"coffee_pot",
+"Coffee Pot"
+],
+[
+"shape",
+"desired_state",
+"Desired State"
+],
+[
+"shape",
+"iot_device_gateway",
+"Device Gateway"
+],
+[
+"shape",
+"iot_device_jobs_resource",
+"Device Jobs"
+],
+[
+"shape",
+"iot_device_management_fleet",
+"Device Management Fleet"
+],
+[
+"shape",
+"iot_device_tester",
+"Device Tester"
+],
+[
+"shape",
+"iot_greengrass_artifact",
+"Greengrass Artifact"
+],
+[
+"shape",
+"iot_greengrass_component",
+"Greengrass Component"
+],
+[
+"shape",
+"iot_greengrass_component_machine_learning",
+"Greengrass Component Machine Learning"
+],
+[
+"shape",
+"iot_greengrass_component_nucleus",
+"Greengrass Component Nucleus"
+],
+[
+"shape",
+"iot_greengrass_component_private",
+"Greengrass Component Private"
+],
+[
+"shape",
+"iot_greengrass_component_public",
+"Greengrass Component Public"
+],
+[
+"shape",
+"door_lock",
+"Door Lock"
+],
+[
+"shape",
+"echo",
+"Echo"
+],
+[
+"shape",
+"factory",
+"Factory"
+],
+[
+"shape",
+"firetv",
+"Fire TV"
+],
+[
+"shape",
+"firetv_stick",
+"Fire TV Stick"
+],
+[
+"shape",
+"generic",
+"Generic"
+],
+[
+"shape",
+"hardware_board",
+"Hardware Board"
+],
+[
+"shape",
+"house",
+"House"
+],
+[
+"shape",
+"http2_protocol",
+"HTTP2 protocol"
+],
+[
+"shape",
+"http_protocol",
+"HTTP protocol"
+],
+[
+"shape",
+"iot_certificate",
+"IoT Certificate"
+],
+[
+"shape",
+"lightbulb",
+"Lightbulb"
+],
+[
+"shape",
+"medical_emergency",
+"Medical Emergency"
+],
+[
+"shape",
+"mqtt_protocol",
+"MQTT Protocol"
+],
+[
+"shape",
+"iot_sitewise_asset",
+"SiteWise Asset"
+],
+[
+"shape",
+"iot_sitewise_asset_hierarchy",
+"SiteWise Asset Hierarchy"
+],
+[
+"shape",
+"iot_sitewise_asset_model",
+"SiteWise Asset Model"
+],
+[
+"shape",
+"iot_sitewise_asset_properties",
+"SiteWise Asset Properties"
+],
+[
+"shape",
+"iot_sitewise_data_streams",
+"SiteWise Data Streams"
+],
+[
+"shape",
+"iot_over_the_air_update",
+"Over-The-Air Update"
+],
+[
+"shape",
+"police_emergency",
+"Police Emergency"
+],
+[
+"shape",
+"policy",
+"Policy"
+],
+[
+"shape",
+"reported_state",
+"Reported State"
+],
+[
+"shape",
+"rule",
+"Rule"
+],
+[
+"shape",
+"servo",
+"Servo"
+],
+[
+"shape",
+"shadow",
+"Shadow"
+],
+[
+"shape",
+"simulator",
+"Simulator"
+],
+[
+"shape",
+"iot_thing_freertos_device",
+"FreeRTOS Device"
+],
+[
+"shape",
+"iot_thing_humidity_sensor",
+"Humidity Sensor"
+],
+[
+"shape",
+"iot_thing_industrial_pc",
+"Industrial PC"
+],
+[
+"shape",
+"iot_thing_plc",
+"PLC"
+],
+[
+"shape",
+"iot_thing_relay",
+"Relay"
+],
+[
+"shape",
+"iot_thing_stacklight",
+"Stacklight"
+],
+[
+"shape",
+"iot_thing_temperature_humidity_sensor",
+"Temperature Humidity Sensor"
+],
+[
+"shape",
+"iot_thing_temperature_sensor",
+"Temperature Sensor"
+],
+[
+"shape",
+"iot_thing_temperature_vibration_sensor",
+"Temperature Vibration Sensor"
+],
+[
+"shape",
+"iot_thing_vibration_sensor",
+"Vibration Sensor"
+],
+[
+"shape",
+"thermostat",
+"Thermostat"
+],
+[
+"shape",
+"topic_2",
+"Topic"
+],
+[
+"shape",
+"travel",
+"Travel"
+],
+[
+"shape",
+"utility",
+"Utility"
+],
+[
+"shape",
+"windfarm",
+"Windfarm"
+],
+[
+"resIcon",
+"machine_learning",
+"Artificial Intelligence"
+],
+[
+"resIcon",
+"augmented_ai",
+"Augmented AI (A2I)"
+],
+[
+"resIcon",
+"bedrock",
+"Bedrock"
+],
+[
+"resIcon",
+"bedrock_agentcore",
+"Bedrock AgentCore"
+],
+[
+"resIcon",
+"codeguru_2",
+"CodeGuru"
+],
+[
+"resIcon",
+"codewhisperer",
+"CodeWhisperer"
+],
+[
+"resIcon",
+"comprehend",
+"Comprehend"
+],
+[
+"resIcon",
+"comprehend_medical",
+"Comprehend Medical"
+],
+[
+"resIcon",
+"devops_guru",
+"DevOps Guru"
+],
+[
+"resIcon",
+"elastic_inference_2",
+"Elastic Inference"
+],
+[
+"resIcon",
+"forecast",
+"Forecast"
+],
+[
+"resIcon",
+"fraud_detector",
+"Fraud Detector"
+],
+[
+"resIcon",
+"healthlake",
+"HealthLake"
+],
+[
+"resIcon",
+"kendra",
+"Kendra"
+],
+[
+"resIcon",
+"neuron_ml_sdk",
+"Neuron"
+],
+[
+"resIcon",
+"panorama",
+"Panorama"
+],
+[
+"resIcon",
+"lex",
+"Lex"
+],
+[
+"resIcon",
+"lookout_for_equipment",
+"Lookout for Equipment"
+],
+[
+"resIcon",
+"lookout_for_vision",
+"Lookout for Vision"
+],
+[
+"resIcon",
+"monitron",
+"Monitron"
+],
+[
+"resIcon",
+"nova2",
+"Nova"
+],
+[
+"resIcon",
+"omics",
+"HealthOmics"
+],
+[
+"resIcon",
+"healthscribe",
+"HealthScribe"
+],
+[
+"resIcon",
+"personalize",
+"Personalize"
+],
+[
+"resIcon",
+"polly",
+"Polly"
+],
+[
+"resIcon",
+"q",
+"Q"
+],
+[
+"resIcon",
+"rekognition_2",
+"Rekognition"
+],
+[
+"resIcon",
+"sagemaker",
+"SageMaker AI"
+],
+[
+"resIcon",
+"sagemaker_ground_truth",
+"SageMaker Ground Truth"
+],
+[
+"resIcon",
+"sagemaker_studio_lab",
+"SageMaker Studio Lab"
+],
+[
+"resIcon",
+"textract",
+"Textract"
+],
+[
+"resIcon",
+"transcribe",
+"Transcribe"
+],
+[
+"resIcon",
+"translate",
+"Translate"
+],
+[
+"resIcon",
+"apache_mxnet_on_aws",
+"Apache MXNet on AWS"
+],
+[
+"resIcon",
+"app_studio",
+"App Studio"
+],
+[
+"resIcon",
+"deep_learning_amis",
+"Deep Learning AMIs"
+],
+[
+"resIcon",
+"deepracer",
+"DeepRacer"
+],
+[
+"resIcon",
+"healthimaging",
+"HealthImaging"
+],
+[
+"resIcon",
+"tensorflow_on_aws",
+"TensorFlow on AWS"
+],
+[
+"resIcon",
+"torchserve",
+"PyTorch on AWS"
+],
+[
+"resIcon",
+"deep_learning_containers",
+"Deep Learning Containers"
+],
+[
+"resIcon",
+"elemental_inference",
+"Elemental Inference"
+],
+[
+"shape",
+"devops_guru_insights",
+"DevOps Guru Insights"
+],
+[
+"shape",
+"rekognition_image",
+"Rekognition image"
+],
+[
+"shape",
+"rekognition_video",
+"Rekognition video"
+],
+[
+"shape",
+"sagemaker_canvas",
+"SageMaker Canvas"
+],
+[
+"shape",
+"sagemaker_geospatial_ml",
+"SageMaker Geospatial ML"
+],
+[
+"shape",
+"sagemaker_model",
+"Model"
+],
+[
+"shape",
+"sagemaker_notebook",
+"Notebook"
+],
+[
+"shape",
+"sagemaker_shadow_testing",
+"Shadow Testing"
+],
+[
+"shape",
+"sagemaker_train",
+"Train"
+],
+[
+"shape",
+"textract_analyze_lending",
+"Textract Analyze Lending"
+],
+[
+"resIcon",
+"management_and_governance",
+"Management Tools"
+],
+[
+"resIcon",
+"multicloud_and_hybrid",
+"Multicloud and Hybrid"
+],
+[
+"resIcon",
+"cloudwatch_2",
+"CloudWatch"
+],
+[
+"resIcon",
+"managed_service_for_grafana",
+"Managed Grafana"
+],
+[
+"resIcon",
+"managed_service_for_prometheus",
+"Managed Service for Prometheus"
+],
+[
+"resIcon",
+"app_config",
+"App Config"
+],
+[
+"resIcon",
+"app_wizard",
+"Launch Wizard"
+],
+[
+"resIcon",
+"application_auto_scaling",
+"Application Auto Scaling"
+],
+[
+"resIcon",
+"autoscaling",
+"Auto Scaling"
+],
+[
+"resIcon",
+"backint_agent",
+"Backint Agent"
+],
+[
+"resIcon",
+"chatbot",
+"Chatbot"
+],
+[
+"resIcon",
+"cloudformation",
+"CloudFormation"
+],
+[
+"resIcon",
+"cloudtrail",
+"CloudTrail"
+],
+[
+"resIcon",
+"codeguru",
+"CodeGuru"
+],
+[
+"resIcon",
+"config",
+"Config"
+],
+[
+"resIcon",
+"control_tower",
+"Control Tower"
+],
+[
+"resIcon",
+"devops_agent",
+"DevOps Agent"
+],
+[
+"resIcon",
+"distro_for_opentelemetry",
+"Distro for OpenTelemetry"
+],
+[
+"resIcon",
+"license_manager",
+"License Manager"
+],
+[
+"resIcon",
+"management_console",
+"Management Console"
+],
+[
+"resIcon",
+"console_mobile_application",
+"Console Mobile Application"
+],
+[
+"resIcon",
+"organizations",
+"Organizations"
+],
+[
+"resIcon",
+"personal_health_dashboard",
+"Health Dashboard"
+],
+[
+"resIcon",
+"partner_central",
+"Partner Central"
+],
+[
+"resIcon",
+"proton",
+"Proton"
+],
+[
+"resIcon",
+"resilience_hub",
+"Resilience Hub"
+],
+[
+"resIcon",
+"resource_explorer",
+"Resource Explorer"
+],
+[
+"resIcon",
+"service_catalog",
+"Service Catalog"
+],
+[
+"resIcon",
+"service_management_connector",
+"Service Management Connector"
+],
+[
+"resIcon",
+"systems_manager",
+"Systems Manager"
+],
+[
+"resIcon",
+"telco_network_builder",
+"Telco Network Builder"
+],
+[
+"resIcon",
+"systems_manager_incident_manager",
+"Systems Manager - Incident Manager"
+],
+[
+"resIcon",
+"trusted_advisor",
+"Trusted Advisor"
+],
+[
+"resIcon",
+"user_notifications",
+"User Notifications"
+],
+[
+"resIcon",
+"well_architect_tool",
+"Well-Architected Tool"
+],
+[
+"resIcon",
+"sustainability",
+"Sustainability"
+],
+[
+"shape",
+"alarm",
+"Alarm"
+],
+[
+"shape",
+"cloudwatch_cross_account_observability",
+"CloudWatch Cross Account Observability"
+],
+[
+"shape",
+"cloudwatch_data_protection",
+"CloudWatch Data Protection"
+],
+[
+"shape",
+"event_event_based",
+"Event (Event-Based)"
+],
+[
+"shape",
+"event_time_based",
+"Event (Time-Based)"
+],
+[
+"shape",
+"cloudwatch_evidently",
+"CloudWatch Evidently"
+],
+[
+"shape",
+"cloudwatch_logs",
+"CloudWatch Logs"
+],
+[
+"shape",
+"cloudwatch_metrics_insights",
+"CloudWatch Metrics Insights"
+],
+[
+"shape",
+"rule_2",
+"Rule"
+],
+[
+"shape",
+"cloudwatch_rum",
+"CloudWatch RUM"
+],
+[
+"shape",
+"cloudwatch_synthetics",
+"CloudWatch Synthetics"
+],
+[
+"shape",
+"change_set",
+"Change Set"
+],
+[
+"shape",
+"stack",
+"Stack"
+],
+[
+"shape",
+"template",
+"Template"
+],
+[
+"shape",
+"cloudtrail_cloudtrail_lake",
+"CloudTrail Lake"
+],
+[
+"shape",
+"license_manager_license_blending",
+"License Manager License Blending"
+],
+[
+"shape",
+"license_manager_application_discovery",
+"License Manager Application Discovery"
+],
+[
+"shape",
+"instances_2",
+"Instances"
+],
+[
+"shape",
+"stack2",
+"Stack"
+],
+[
+"shape",
+"organizations_account",
+"Account"
+],
+[
+"shape",
+"organizations_account2",
+"Organizations Account"
+],
+[
+"shape",
+"organizations_management_account",
+"Organizations Management Account"
+],
+[
+"shape",
+"organizations_management_account2",
+"Organizations Management Account"
+],
+[
+"shape",
+"organizations_organizational_unit2",
+"Organizational Unit"
+],
+[
+"shape",
+"systems_manager_application_manager",
+"Application Manager"
+],
+[
+"shape",
+"systems_manager_change_calendar",
+"Change Calendar"
+],
+[
+"shape",
+"systems_manager_change_manager",
+"Change Manager"
+],
+[
+"shape",
+"systems_manager_compliance",
+"Compliance"
+],
+[
+"shape",
+"systems_manager_distributor",
+"Distributor"
+],
+[
+"shape",
+"shield_shield_advanced",
+"Shield Advanced"
+],
+[
+"shape",
+"automation",
+"Automation"
+],
+[
+"shape",
+"systems_manager_incident_manager",
+"Incident Manager"
+],
+[
+"shape",
+"inventory",
+"Inventory"
+],
+[
+"shape",
+"maintenance_windows",
+"Maintenance Windows"
+],
+[
+"shape",
+"parameter_store",
+"Parameter Store"
+],
+[
+"shape",
+"patch_manager",
+"Patch Manager"
+],
+[
+"shape",
+"run_command",
+"Run Command"
+],
+[
+"shape",
+"systems_manager_session_manager",
+"Session Manager"
+],
+[
+"shape",
+"state_manager",
+"State Manager"
+],
+[
+"shape",
+"checklist",
+"Checklist"
+],
+[
+"shape",
+"checklist_cost",
+"Checklist Cost"
+],
+[
+"shape",
+"checklist_fault_tolerant",
+"Checklist Fault Tolerant"
+],
+[
+"shape",
+"checklist_performance",
+"Checklist Performance"
+],
+[
+"shape",
+"checklist_security",
+"Checklist Security"
+],
+[
+"shape",
+"systems_manager_opscenter",
+"OpsCenter"
+],
+[
+"resIcon",
+"media_services",
+"Media Services"
+],
+[
+"resIcon",
+"deadline_cloud",
+"Deadline Cloud"
+],
+[
+"resIcon",
+"elemental",
+"Elemental Appliances & Software"
+],
+[
+"resIcon",
+"elemental_mediaconnect",
+"Elemental MediaConnect"
+],
+[
+"resIcon",
+"elemental_mediaconvert",
+"Elemental MediaConvert"
+],
+[
+"resIcon",
+"elemental_medialive",
+"Elemental MediaLive"
+],
+[
+"resIcon",
+"elemental_mediapackage",
+"Elemental MediaPackage"
+],
+[
+"resIcon",
+"elemental_mediastore",
+"Elemental MediaStore"
+],
+[
+"resIcon",
+"elemental_mediatailor",
+"Elemental MediaTailor"
+],
+[
+"resIcon",
+"thinkbox_deadline",
+"Thinkbox Deadline"
+],
+[
+"resIcon",
+"thinkbox_frost",
+"Thinkbox Frost"
+],
+[
+"resIcon",
+"thinkbox_krakatoa",
+"Thinkbox Krakatoa"
+],
+[
+"resIcon",
+"thinkbox_stoke",
+"Thinkbox Stoke"
+],
+[
+"resIcon",
+"thinkbox_xmesh",
+"Thinkbox XMesh"
+],
+[
+"resIcon",
+"interactive_video",
+"Interactive Video Service"
+],
+[
+"resIcon",
+"elemental_link",
+"Elemental Link"
+],
+[
+"shape",
+"cloud_digital_interface",
+"Cloud Digital Interface"
+],
+[
+"shape",
+"mediaconnect_gateway",
+"MediaConnect Gateway"
+],
+[
+"resIcon",
+"migration_and_transfer",
+"Migration & Modernization"
+],
+[
+"resIcon",
+"application_discovery_service",
+"Application Discovery Service"
+],
+[
+"resIcon",
+"datasync",
+"DataSync"
+],
+[
+"resIcon",
+"data_transfer_terminal",
+"Data Transfer Terminal"
+],
+[
+"resIcon",
+"mainframe_modernization",
+"Mainframe Modernization"
+],
+[
+"resIcon",
+"migration_evaluator",
+"Migration Evaluator"
+],
+[
+"resIcon",
+"snowball",
+"Snowball"
+],
+[
+"resIcon",
+"snowball_edge",
+"Snowball Edge"
+],
+[
+"resIcon",
+"cloudendure_migration",
+"Application Migration Service"
+],
+[
+"resIcon",
+"transfer_family",
+"Transfer Family"
+],
+[
+"resIcon",
+"transform",
+"Transform"
+],
+[
+"shape",
+"application_discovery_service_aws_agentless_collector",
+"Agentless Collector"
+],
+[
+"shape",
+"application_discovery_service_aws_discovery_agent",
+"Discovery Agent"
+],
+[
+"shape",
+"application_discovery_service_migration_evaluator_collector",
+"Migration Evaluator Collector"
+],
+[
+"shape",
+"agent2",
+"Agent"
+],
+[
+"shape",
+"datasync_discovery",
+"Datasync Discovery"
+],
+[
+"shape",
+"mainframe_modernization_analyzer",
+"Mainframe Modernization Analyzer"
+],
+[
+"shape",
+"mainframe_modernization_compiler",
+"Mainframe Modernization Compiler"
+],
+[
+"shape",
+"mainframe_modernization_converter",
+"Mainframe Modernization Converter"
+],
+[
+"shape",
+"mainframe_modernization_developer",
+"Mainframe Modernization Developer"
+],
+[
+"shape",
+"mainframe_modernization_runtime",
+"Mainframe Modernization Runtime"
+],
+[
+"shape",
+"transfer_family_aws_as2",
+"AS2"
+],
+[
+"shape",
+"transfer_for_ftp_resource",
+"FTP"
+],
+[
+"shape",
+"transfer_for_ftps_resource",
+"FTPS"
+],
+[
+"shape",
+"transfer_for_sftp_resource",
+"SFTP"
+],
+[
+"resIcon",
+"networking_and_content_delivery",
+"Networking & Content Delivery"
+],
+[
+"resIcon",
+"application_recovery_controller",
+"Application Recovery Controller"
+],
+[
+"resIcon",
+"cloud_directory",
+"Cloud Directory"
+],
+[
+"resIcon",
+"cloudfront",
+"CloudFront"
+],
+[
+"resIcon",
+"route_53",
+"Route 53"
+],
+[
+"resIcon",
+"vpc_privatelink",
+"PrivateLink"
+],
+[
+"resIcon",
+"vpc",
+"VPC"
+],
+[
+"resIcon",
+"vpc_lattice",
+"VPC Lattice"
+],
+[
+"resIcon",
+"app_mesh",
+"App Mesh"
+],
+[
+"resIcon",
+"client_vpn",
+"Client VPN"
+],
+[
+"resIcon",
+"site_to_site_vpn",
+"Site-to-Site VPN"
+],
+[
+"resIcon",
+"cloud_map",
+"Cloud Map"
+],
+[
+"resIcon",
+"cloud_wan",
+"Cloud WAN"
+],
+[
+"resIcon",
+"direct_connect",
+"Direct Connect"
+],
+[
+"resIcon",
+"global_accelerator",
+"Global Accelerator"
+],
+[
+"resIcon",
+"rtb_fabric",
+"RTB Fabric"
+],
+[
+"resIcon",
+"transit_gateway",
+"Transit Gateway"
+],
+[
+"resIcon",
+"verified_access",
+"Verified Access"
+],
+[
+"resIcon",
+"interconnect",
+"Interconnect"
+],
+[
+"shape",
+"download_distribution",
+"Download Distribution"
+],
+[
+"shape",
+"cloudfront_functions",
+"CloudFront Functions"
+],
+[
+"shape",
+"edge_location",
+"Edge Location"
+],
+[
+"shape",
+"streaming_distribution",
+"Streaming Distribution"
+],
+[
+"shape",
+"route_53_readiness_checks",
+"Route 53 Readiness Checks"
+],
+[
+"shape",
+"hosted_zone",
+"Hosted Zone"
+],
+[
+"shape",
+"vpc_carrier_gateway",
+"VPC Carrier Gateway"
+],
+[
+"shape",
+"route_53_resolver",
+"Route 53 Resolver"
+],
+[
+"shape",
+"route_53_resolver_dns_firewall",
+"Route 53 Resolver DNS Firewall"
+],
+[
+"shape",
+"route_53_resolver_query_logging",
+"Route 53 Resolver Query Logging"
+],
+[
+"shape",
+"route_table",
+"Route Table"
+],
+[
+"shape",
+"route_53_routing_controls",
+"Route 53 Routing Controls"
+],
+[
+"shape",
+"customer_gateway",
+"VPC Customer Gateway"
+],
+[
+"shape",
+"elastic_network_adapter",
+"Elastic Network Adapter"
+],
+[
+"shape",
+"elastic_network_interface",
+"Elastic Network Interface"
+],
+[
+"shape",
+"endpoints",
+"Endpoints"
+],
+[
+"shape",
+"flow_logs",
+"Flow Logs"
+],
+[
+"shape",
+"gateway",
+"Gateway"
+],
+[
+"shape",
+"transit_gateway_attachment",
+"Transit Gateway Attachment"
+],
+[
+"shape",
+"internet_gateway",
+"Internet Gateway"
+],
+[
+"shape",
+"mesh",
+"Mesh"
+],
+[
+"shape",
+"nat_gateway",
+"NAT Gateway"
+],
+[
+"shape",
+"vpc_network_access_analyzer",
+"VPC Network Access Analyzer"
+],
+[
+"shape",
+"namespace",
+"Namespace"
+],
+[
+"shape",
+"network_access_control_list",
+"Network Access Control List"
+],
+[
+"shape",
+"peering",
+"Peering Connection"
+],
+[
+"shape",
+"vpc_reachability_analyzer",
+"VPC Reachability Analyzer"
+],
+[
+"shape",
+"resource",
+"Resource"
+],
+[
+"shape",
+"cloud_wan_segment_network",
+"Cloud WAN Segment Network"
+],
+[
+"shape",
+"cloud_wan_core_network_edge",
+"Cloud WAN Core Network Edge"
+],
+[
+"shape",
+"cloud_wan_transit_gateway_route_table_attachment",
+"Cloud WAN Transit Gateway Route Table Attachment"
+],
+[
+"shape",
+"cloud_wan_virtual_pop",
+"Cloud WAN Virtual PoP"
+],
+[
+"shape",
+"service",
+"Service"
+],
+[
+"shape",
+"application_load_balancer",
+"Application Load Balancer"
+],
+[
+"shape",
+"classic_load_balancer",
+"Classic Load Balancer"
+],
+[
+"shape",
+"gateway_load_balancer",
+"Gateway Load Balancer"
+],
+[
+"shape",
+"router",
+"Router"
+],
+[
+"shape",
+"virtual_gateway",
+"Virtual Gateway"
+],
+[
+"shape",
+"virtual_node",
+"Virtual Node"
+],
+[
+"shape",
+"virtual_router",
+"Virtual Router"
+],
+[
+"shape",
+"virtual_service",
+"Virtual Service"
+],
+[
+"shape",
+"vpn_connection",
+"VPN Connection"
+],
+[
+"shape",
+"vpn_gateway",
+"VPN Gateway"
+],
+[
+"shape",
+"vpc_traffic_mirroring",
+"Traffic Mirroring"
+],
+[
+"shape",
+"vpc_virtual_private_cloud_vpc",
+"VPC"
+],
+[
+"shape",
+"network_load_balancer",
+"Network Load Balancer"
+],
+[
+"resIcon",
+"quantum_technologies",
+"Quantum Technologies"
+],
+[
+"resIcon",
+"braket",
+"Braket"
+],
+[
+"shape",
+"braket_chandelier",
+"Braket Chandelier"
+],
+[
+"shape",
+"braket_chip",
+"Braket Chip"
+],
+[
+"shape",
+"braket_embedded_simulator",
+"Braket Embedded Simulator"
+],
+[
+"shape",
+"braket_managed_simulator",
+"Braket Managed Simulator"
+],
+[
+"shape",
+"braket_noise_simulator",
+"Braket Noise Simulator"
+],
+[
+"shape",
+"braket_qpu",
+"Braket QPU"
+],
+[
+"shape",
+"braket_simulator",
+"Braket Simulator"
+],
+[
+"shape",
+"braket_simulator_1",
+"Braket Simulator"
+],
+[
+"shape",
+"braket_simulator_2",
+"Braket Simulator"
+],
+[
+"shape",
+"braket_simulator_3",
+"Braket Simulator"
+],
+[
+"shape",
+"braket_simulator_4",
+"Braket Simulator"
+],
+[
+"shape",
+"braket_state_vector",
+"Braket State Vector"
+],
+[
+"shape",
+"braket_tensor_network",
+"Braket Tensor Network"
+],
+[
+"resIcon",
+"satellite",
+"Satellite"
+],
+[
+"resIcon",
+"ground_station",
+"Ground Station"
+],
+[
+"resIcon",
+"security_identity_and_compliance",
+"Security & Identity"
+],
+[
+"resIcon",
+"cognito",
+"Cognito"
+],
+[
+"resIcon",
+"detective",
+"Detective"
+],
+[
+"resIcon",
+"guardduty",
+"GuardDuty"
+],
+[
+"resIcon",
+"inspector",
+"Inspector"
+],
+[
+"resIcon",
+"macie",
+"Macie"
+],
+[
+"resIcon",
+"security_lake",
+"Security Lake"
+],
+[
+"resIcon",
+"verified_permissions",
+"Verified Permissions"
+],
+[
+"resIcon",
+"artifact",
+"Artifact"
+],
+[
+"resIcon",
+"audit_manager",
+"Audit Manager"
+],
+[
+"resIcon",
+"certificate_manager_3",
+"Certificate Manager"
+],
+[
+"resIcon",
+"cloudhsm",
+"CloudHSM"
+],
+[
+"resIcon",
+"directory_service",
+"Directory Service"
+],
+[
+"resIcon",
+"firewall_manager",
+"Firewall Manager"
+],
+[
+"resIcon",
+"identity_and_access_management",
+"Identity & Access Management"
+],
+[
+"resIcon",
+"key_management_service",
+"Key Management Service"
+],
+[
+"resIcon",
+"network_firewall",
+"Network Firewall"
+],
+[
+"resIcon",
+"payment_cryptography",
+"Payment Cryptography"
+],
+[
+"resIcon",
+"private_certificate_authority",
+"Private Certificate Authority"
+],
+[
+"resIcon",
+"resource_access_manager",
+"Resource Access Manager"
+],
+[
+"resIcon",
+"secrets_manager",
+"Secrets Manager"
+],
+[
+"resIcon",
+"security_agent",
+"Security Agent"
+],
+[
+"resIcon",
+"security_hub",
+"Security Hub"
+],
+[
+"resIcon",
+"security_incident_response",
+"Security Incident Response"
+],
+[
+"resIcon",
+"shield",
+"Shield"
+],
+[
+"resIcon",
+"signer",
+"Signer"
+],
+[
+"resIcon",
+"single_sign_on",
+"IAM Identity Center"
+],
+[
+"resIcon",
+"waf",
+"WAF"
+],
+[
+"shape",
+"access_analyzer",
+"IAM Access Analyzer"
+],
+[
+"shape",
+"identity_access_management_iam_roles_anywhere",
+"IAM Roles Anywhere"
+],
+[
+"shape",
+"ad_connector",
+"AD Connector"
+],
+[
+"shape",
+"aws_managed_microsoft_ad",
+"AWS Managed Microsoft AD"
+],
+[
+"shape",
+"agent",
+"Agent"
+],
+[
+"shape",
+"certificate_manager_2",
+"Certificate Authority"
+],
+[
+"shape",
+"addon",
+"Add-on"
+],
+[
+"shape",
+"sts",
+"STS"
+],
+[
+"shape",
+"sts_alternate",
+"STS"
+],
+[
+"shape",
+"data_encryption_key",
+"Data Encryption Key"
+],
+[
+"shape",
+"encrypted_data",
+"Encrypted Data"
+],
+[
+"shape",
+"long_term_security_credential",
+"Long Term Security Credential"
+],
+[
+"shape",
+"mfa_token",
+"MFA Token"
+],
+[
+"shape",
+"permissions",
+"Permissions"
+],
+[
+"shape",
+"role",
+"Role"
+],
+[
+"shape",
+"temporary_security_credential",
+"Temporary Security Credential"
+],
+[
+"shape",
+"key_management_service_external_key_store",
+"Key Management Service External Key Store"
+],
+[
+"shape",
+"network_firewall_endpoints",
+"Network Firewall Endpoints"
+],
+[
+"shape",
+"managed_ms_ad",
+"Managed MS AD"
+],
+[
+"shape",
+"organizations_organizational_unit",
+"Organizations Organizational Unit"
+],
+[
+"shape",
+"finding",
+"Finding"
+],
+[
+"shape",
+"waf_bad_bot",
+"WAF Bad Bot"
+],
+[
+"shape",
+"waf_bot",
+"WAF Bot"
+],
+[
+"shape",
+"waf_bot_control",
+"WAF Bot Control"
+],
+[
+"shape",
+"waf_labels",
+"WAF Labels"
+],
+[
+"shape",
+"waf_managed_rule",
+"WAF Managed Rule"
+],
+[
+"shape",
+"waf_rule",
+"WAF Rule"
+],
+[
+"shape",
+"filtering_rule",
+"Filtering Rule"
+],
+[
+"shape",
+"simple_ad",
+"Simple AD"
+],
+[
+"resIcon",
+"serverless",
+"Serverless"
+],
+[
+"resIcon",
+"storage",
+"Storage"
+],
+[
+"resIcon",
+"elastic_block_store",
+"Elastic Block Store"
+],
+[
+"resIcon",
+"file_cache",
+"File Cache"
+],
+[
+"resIcon",
+"elastic_file_system",
+"Elastic File System"
+],
+[
+"resIcon",
+"fsx",
+"FSx"
+],
+[
+"resIcon",
+"fsx_for_lustre",
+"FSx for Lustre"
+],
+[
+"resIcon",
+"fsx_for_netapp_ontap",
+"FSx for NetApp ONTAP"
+],
+[
+"resIcon",
+"fsx_for_openzfs",
+"FSx for OpenZFS"
+],
+[
+"resIcon",
+"fsx_for_windows_file_server",
+"FSx for Windows File Server"
+],
+[
+"resIcon",
+"s3_on_outposts_storage",
+"S3 on Outposts"
+],
+[
+"resIcon",
+"glacier",
+"S3 Glacier"
+],
+[
+"resIcon",
+"s3",
+"Simple Storage Service (S3)"
+],
+[
+"resIcon",
+"backup",
+"Backup"
+],
+[
+"resIcon",
+"storage_gateway",
+"Storage Gateway"
+],
+[
+"resIcon",
+"cloudendure_disaster_recovery",
+"Elastic Disaster Recovery"
+],
+[
+"shape",
+"elastic_block_store_amazon_data_lifecycle_manager",
+"Elastic Block Store Amazon Data Lifecycle Manager"
+],
+[
+"shape",
+"snapshot",
+"Snapshot"
+],
+[
+"shape",
+"volume",
+"Volume"
+],
+[
+"shape",
+"elastic_block_store_volume_gp3",
+"Elastic Block Store Volume gp3"
+],
+[
+"shape",
+"elastic_file_system_elastic_throughput",
+"Elastic File System Elastic Throughput"
+],
+[
+"shape",
+"file_gateway",
+"File Gateway"
+],
+[
+"shape",
+"fsx_file_gateway",
+"FSx File Gateway"
+],
+[
+"shape",
+"s3_file_gateway",
+"S3 File Gateway"
+],
+[
+"shape",
+"file_system",
+"File System"
+],
+[
+"shape",
+"elastic_file_system_intelligent_tiering",
+"Elastic File System Intelligent Tiering"
+],
+[
+"shape",
+"elastic_file_system_one_zone",
+"Elastic File System One Zone"
+],
+[
+"shape",
+"elastic_file_system_infrequent_access",
+"Elastic File System Standard Infrequent Access"
+],
+[
+"shape",
+"elastic_file_system_one_zone_infrequent_access",
+"Elastic File System One Zone Infrequent Access"
+],
+[
+"shape",
+"elastic_file_system_standard",
+"Elastic File System Standard"
+],
+[
+"shape",
+"file_cache_hybrid_nfs_linked_datasets",
+"File Cache Hybrid NFS Linked Datasets"
+],
+[
+"shape",
+"file_cache_on_premises_nfs_linked_datasets",
+"File Cache On Premises NFS Linked Datasets"
+],
+[
+"shape",
+"file_cache_s3_linked_datasets",
+"File Cache S3 Linked Datasets"
+],
+[
+"shape",
+"general_access_points",
+"Access Points"
+],
+[
+"shape",
+"archive",
+"Vault"
+],
+[
+"shape",
+"backup_audit_manager",
+"Backup Audit Manager"
+],
+[
+"shape",
+"aws_backup_for_aws_cloudformation",
+"Backup for AWS CloudFormation"
+],
+[
+"shape",
+"aws_backup_support_for_amazon_fsx_for_netapp_ontap",
+"Backup Support for Amazon FSX for NetApp ONTAP"
+],
+[
+"shape",
+"backup_aws_backup_support_for_amazon_s3",
+"Backup AWS Backup Support for Amazon S3"
+],
+[
+"shape",
+"backup_aws_backup_support_for_vmware_workloads",
+"Backup AWS Backup Support for VMware Workloads"
+],
+[
+"shape",
+"backup_plan",
+"Backup Plan"
+],
+[
+"shape",
+"backup_restore",
+"Backup Restore"
+],
+[
+"shape",
+"backup_vault",
+"Backup Vault"
+],
+[
+"shape",
+"backup_compliance_reporting",
+"Backup Compliance Reporting"
+],
+[
+"shape",
+"backup_compute",
+"Backup Compute"
+],
+[
+"shape",
+"backup_database",
+"Backup Database"
+],
+[
+"shape",
+"backup_gateway",
+"Backup Gateway"
+],
+[
+"shape",
+"aws_backup_legal_hold",
+"Backup Legal Hold"
+],
+[
+"shape",
+"backup_recovery_point_objective",
+"Backup Recovery Point Objective"
+],
+[
+"shape",
+"backup_recovery_time_objective",
+"Backup Recovery Time Objective"
+],
+[
+"shape",
+"backup_storage",
+"Backup Storage"
+],
+[
+"shape",
+"aws_backup_vault_lock",
+"Backup Vault Lock"
+],
+[
+"shape",
+"backup_virtual_machine",
+"Backup Virtual Machine"
+],
+[
+"shape",
+"backup_virtual_machine_monitor",
+"Backup Virtual Machine Monitor"
+],
+[
+"shape",
+"vault",
+"Archive"
+],
+[
+"shape",
+"bucket",
+"Bucket"
+],
+[
+"shape",
+"intelligent_tiering",
+"Intelligent Tiering"
+],
+[
+"shape",
+"s3_multi_region_access_points",
+"S3 Multi-Region Access Points"
+],
+[
+"shape",
+"s3_object_lambda",
+"S3 Object Lambda"
+],
+[
+"shape",
+"s3_object_lambda_access_points",
+"S3 Object Lambda Access Points"
+],
+[
+"shape",
+"s3_object_lock",
+"S3 Object Lock"
+],
+[
+"shape",
+"s3_on_outposts",
+"S3 On Outposts"
+],
+[
+"shape",
+"standard_ia",
+"Standard IA"
+],
+[
+"shape",
+"s3_storage_lens",
+"S3 Storage Lens"
+],
+[
+"shape",
+"s3_tables",
+"S3 Tables"
+],
+[
+"shape",
+"s3_vectors",
+"S3 Vectors"
+],
+[
+"shape",
+"one_zone_ia",
+"One Zone IA"
+],
+[
+"shape",
+"glacier",
+"Glacier Flexible Retrieval"
+],
+[
+"shape",
+"simple_storage_service_s3_glacier_instant_retrieval",
+"Glacier Instant Retrieval"
+],
+[
+"shape",
+"glacier_deep_archive",
+"Glacier Deep Archive"
+],
+[
+"shape",
+"bucket_with_objects",
+"Bucket with Objects"
+],
+[
+"shape",
+"simple_storage_service_directory_bucket",
+"S3 Directory Bucket"
+],
+[
+"shape",
+"replication",
+"Replication"
+],
+[
+"shape",
+"replication_time_control",
+"Replication Time Control"
+],
+[
+"shape",
+"s3_select",
+"S3 Select"
+],
+[
+"shape",
+"object",
+"Object"
+],
+[
+"shape",
+"s3_batch_operations",
+"S3 Batch Operations"
+],
+[
+"shape",
+"s3_express_one_zone",
+"S3 Express One-Zone"
+],
+[
+"shape",
+"s3_files",
+"S3 Files"
+],
+[
+"shape",
+"import_export",
+"Snowball Import Export"
+],
+[
+"shape",
+"tape_gateway",
+"Tape Gateway"
+],
+[
+"shape",
+"volume_gateway",
+"Volume Gateway"
+],
+[
+"shape",
+"cached_volume",
+"Cached Volume"
+],
+[
+"shape",
+"non_cached_volume",
+"Non-Cached Volume"
+],
+[
+"shape",
+"virtual_tape_library",
+"Virtual Tape Library"
+],
+[
+"shape",
+"multiple_volumes_resource",
+"Multiple Volumes"
+],
+[
+"shape",
+"vpc_access_points",
+"VPC Access Points"
+],
+[
+"resIcon",
+"aws_cloud",
+"AWS Cloud"
+]
+]
+}

@@ -18,6 +18,17 @@ YOUR WORK
     and Open to load it again on any computer.
   - Export gives SVG, PNG or HTML for documents and slides.
 
+BRINGING IN DIAGRAMS FROM DRAW.IO
+  Click "Open / Import" (or drag the file onto the canvas) and choose:
+  - a .drawio or .xml file saved from draw.io / diagrams.net, or
+  - a PNG or SVG exported from draw.io with "Include a copy of my diagram"
+    ticked (draw.io's default).
+  It becomes an editable diagram: AWS shapes turn into the official icons,
+  AWS groups into boundaries, and text, boxes and connections are kept.
+  A summary lists anything that could not be matched exactly.
+  Any other picture (PNG, JPG, SVG) is placed as a locked background
+  that you can trace over with real icons.
+
 BROWSERS
   Tested with Chromium-based browsers (Google Chrome, Microsoft Edge).
   Use a current version of Chrome, Edge, Firefox or Safari.
