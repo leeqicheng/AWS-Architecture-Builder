@@ -5,6 +5,7 @@
  *   npm run build && npm run test:e2e
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { deflateRawSync } from 'node:zlib';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadPlaywright } from './lib/playwright.ts';
@@ -688,13 +689,13 @@ async function main() {
   });
 
   await step('draw.io import: PNG exported from draw.io (diagram embedded) imports as a diagram', async () => {
-    // Build a PNG the way draw.io does: an "mxfile" tEXt chunk holding the URL-encoded diagram.
+    // Older draw.io CLI builds wrote raw DEFLATE into the zTXt chunk.
     const shot = await p3.screenshot();
     const iend = shot.length - 12;
-    const text = Buffer.from(`mxfile\0${encodeURIComponent(drawio.toString('utf8'))}`, 'latin1');
+    const text = Buffer.concat([Buffer.from('mxfile\0\0'), deflateRawSync(encodeURIComponent(drawio.toString('utf8')))]);
     const chunk = Buffer.alloc(12 + text.length);
     chunk.writeUInt32BE(text.length, 0);
-    chunk.write('tEXt', 4, 'latin1');
+    chunk.write('zTXt', 4, 'ascii');
     text.copy(chunk, 8);
     const png = Buffer.concat([shot.subarray(0, iend), chunk, shot.subarray(iend)]);
     await p3.setInputFiles('#open-file', { name: 'exported.drawio.png', mimeType: 'image/png', buffer: png });
@@ -708,7 +709,13 @@ async function main() {
 
   await step('picture import: a plain image is placed as a locked background to trace over', async () => {
     const shot = await p3.screenshot({ clip: { x: 0, y: 0, width: 300, height: 200 } });
-    await p3.setInputFiles('#open-file', { name: 'whiteboard.png', mimeType: 'image/png', buffer: shot });
+    const file = { name: 'whiteboard.png', mimeType: 'image/png', buffer: shot };
+    const before = await p3.locator('#diagram-name').inputValue();
+    await p3.setInputFiles('#open-file', file);
+    await p3.click('#import-png [data-cancel]');
+    assert(await p3.locator('#diagram-name').inputValue() === before, 'cancel replaced the current diagram');
+    await p3.setInputFiles('#open-file', file);
+    await p3.click('#import-png [data-place]');
     await p3.waitForSelector('#import-report[open]');
     await p3.click('#import-report button.primary');
     const r = await p3.evaluate(() => {

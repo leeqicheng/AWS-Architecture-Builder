@@ -155,40 +155,64 @@ export async function decodeCompressedDiagram(text: string): Promise<string> {
   }
 }
 
-/** Reads draw.io diagram XML embedded in a PNG export (tEXt / zTXt / iTXt "mxfile" chunk). */
+/** Older draw.io CLI exports used raw DEFLATE for the zTXt chunk. */
+async function inflatePngText(body: Uint8Array, allowRaw: boolean): Promise<string> {
+  try {
+    return utf8(await inflate(body, 'deflate'));
+  } catch (err) {
+    if (!allowRaw) throw err;
+    return utf8(await inflateRaw(body));
+  }
+}
+
+async function readPngText(type: string, data: Uint8Array, start: number): Promise<string> {
+  if (type === 'tEXt') return new TextDecoder('latin1').decode(data.subarray(start));
+  if (type === 'zTXt' && data[start] === 0) return inflatePngText(data.subarray(start + 1), true);
+  if (type === 'iTXt' && (data[start] === 0 || data[start] === 1) && data[start + 1] === 0) {
+    const languageEnd = data.indexOf(0, start + 2);
+    const translatedEnd = languageEnd < 0 ? -1 : data.indexOf(0, languageEnd + 1);
+    if (translatedEnd >= 0) {
+      const body = data.subarray(translatedEnd + 1);
+      return data[start] === 1 ? inflatePngText(body, false) : utf8(body);
+    }
+  }
+  throw new Error('Invalid PNG text metadata');
+}
+
+/** Reads draw.io diagram XML embedded in a PNG export (tEXt / zTXt / iTXt). */
 export async function mxfileFromPng(bytes: Uint8Array): Promise<string | null> {
   const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   if (bytes.length < 8 || sig.some((b, i) => bytes[i] !== b)) return null;
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let p = 8;
-  while (p + 8 <= bytes.length) {
+  while (p + 12 <= bytes.length) {
     const len = dv.getUint32(p);
+    const end = p + 12 + len;
+    if (end > bytes.length) throw new Error('This PNG is incomplete. Try the original draw.io export.');
     const type = String.fromCharCode(...bytes.subarray(p + 4, p + 8));
-    const data = bytes.subarray(p + 8, p + 8 + len);
+    if (type === 'IEND') break;
     if (type === 'tEXt' || type === 'zTXt' || type === 'iTXt') {
+      const data = bytes.subarray(p + 8, end - 4);
       const nul = data.indexOf(0);
-      const key = String.fromCharCode(...data.subarray(0, nul));
-      if (key === 'mxfile' || key === 'mxGraphModel') {
-        let value: string;
-        if (type === 'tEXt') value = String.fromCharCode(...data.subarray(nul + 1));
-        else if (type === 'zTXt') value = utf8(await inflate(data.subarray(nul + 2), 'deflate'));
-        else {
-          const compressed = data[nul + 1] === 1;
-          let q = nul + 3;
-          q = data.indexOf(0, q) + 1; // language tag
-          q = data.indexOf(0, q) + 1; // translated keyword
-          const body = data.subarray(q);
-          value = compressed ? utf8(await inflate(body, 'deflate')) : utf8(body);
-        }
-        try {
-          return decodeURIComponent(value);
-        } catch {
-          return value;
+      // PNG keywords are at most 79 bytes.
+      if (nul > 0 && nul <= 79) {
+        const key = String.fromCharCode(...data.subarray(0, nul));
+        if (key === 'mxfile' || key === 'mxGraphModel') {
+          try {
+            let value = (await readPngText(type, data, nul + 1)).trimStart();
+            // draw.io accepts both single- and double-encoded metadata.
+            for (let i = 0; i < 2 && value.startsWith('%'); i++) {
+              value = decodeURIComponent(type === 'zTXt' ? value.replace(/\+/g, ' ') : value).trimStart();
+            }
+            if (value) return value;
+          } catch {
+            // Recognised diagram metadata should never be mistaken for a plain image.
+          }
+          throw new Error('This PNG contains draw.io data that could not be read. Try exporting again or opening the .drawio file.');
         }
       }
     }
-    if (type === 'IEND') break;
-    p += 12 + len;
+    p = end;
   }
   return null;
 }

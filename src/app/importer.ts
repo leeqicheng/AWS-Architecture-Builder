@@ -31,6 +31,7 @@ export async function openFile(app: App, file: File): Promise<ImportReport | nul
     const ctx = { matcher: new AwsIconMatcher(app.lib.icons.values()), presets: app.lib.items.flatMap((i) => (i.boundary ? [i.boundary] : [])) };
     result = convertPage(found.pages[index], ctx, { file: name, source: found.source, pages: names });
   } else {
+    if (pngSize(bytes).width && !(await confirmPngBackground(name))) return null;
     result = pictureDiagram(name, bytes);
   }
   app.setDiagram(result.diagram);
@@ -62,6 +63,21 @@ function dialog(id: string): HTMLDialogElement {
     document.body.appendChild(dlg);
   }
   return dlg;
+}
+
+function confirmPngBackground(name: string): Promise<boolean> {
+  const dlg = dialog('import-png');
+  dlg.innerHTML = `<div class="admin-head"><h2>No editable diagram found</h2></div>
+    <p><strong>${esc(name)}</strong> has no embedded draw.io diagram. You can place it as a locked background.</p>
+    <p class="hint">For editable shapes and connections, open the original <code>.drawio</code> file or export from draw.io with “Include a copy of my diagram” checked. Use the original PNG download to retain the diagram data.</p>
+    <div class="btns"><button data-cancel autofocus>Cancel</button><button data-place class="primary">Use as background</button></div>`;
+  return new Promise((resolve) => {
+    dlg.querySelector('[data-cancel]')!.addEventListener('click', () => dlg.close());
+    dlg.querySelector('[data-place]')!.addEventListener('click', () => dlg.close('background'));
+    dlg.returnValue = '';
+    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'background'), { once: true });
+    dlg.showModal();
+  });
 }
 
 function choosePage(names: string[]): Promise<number> {
