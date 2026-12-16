@@ -49,6 +49,14 @@ NUMBERED STEPS (FOR WALKTHROUGHS SUCH AS A TRA)
   component. "Steps legend" adds a box listing every step in order, kept
   up to date. "Renumber" closes gaps after deleting a step.
 
+PUTTING IT ON SHAREPOINT (2010 OR LATER)
+  Upload SharePointAWS-Architecture-Builder.aspx to a document library
+  (or Site Assets) and click it to open it in the browser. It is the same
+  app as the .html file, renamed, because SharePoint downloads .html files
+  instead of showing them. It contains no server code, so SharePoint runs
+  nothing; diagrams stay in each person's browser and in files they save.
+  Open it in Microsoft Edge or Google Chrome, not Internet Explorer.
+
 BROWSERS
   Tested with Chromium-based browsers (Google Chrome, Microsoft Edge).
   Use a current version of Chrome, Edge, Firefox or Safari.

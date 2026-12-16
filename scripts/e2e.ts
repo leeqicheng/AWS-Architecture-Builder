@@ -5,6 +5,7 @@
  *   npm run build && npm run test:e2e
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { deflateRawSync } from 'node:zlib';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -1258,6 +1259,52 @@ async function main() {
   });
 
   await p3ctx.close();
+
+  await step('SharePoint-style hosting: an .aspx page over plain http with a Windows-1252 header', async () => {
+    // SharePoint 2010 serves a page renamed to .aspx through ASP.NET, over http, often declaring the
+    // server's code page. The app must still start, show its text correctly and run its scripts
+    // (their CSP hashes break if a single character is decoded differently).
+    const body = readFileSync(join(ROOT, 'dist', 'AWS-Architecture-Builder.html'));
+    assert(body.every((b) => b < 128), 'the page is not pure ASCII');
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=windows-1252' });
+      res.end(body);
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    const port = (server.address() as { port: number }).port;
+    const sp = await chromium.launch({ args: [`--host-resolver-rules=MAP sharepoint.test 127.0.0.1`, '--no-proxy-server'] });
+    try {
+      const ctx = await sp.newContext({ viewport: { width: 1400, height: 900 } });
+      const pg = await ctx.newPage();
+      const spErrors: string[] = [];
+      pg.on('pageerror', (e: Error) => spErrors.push(e.message));
+      pg.on('console', (m: any) => m.type() === 'error' && spErrors.push(m.text()));
+      await pg.goto(`http://sharepoint.test:${port}/sites/team/Shared%20Documents/AWS-Architecture-Builder.aspx`);
+      await pg.waitForSelector('.tile');
+      const env = await pg.evaluate(() => ({ secure: isSecureContext, subtle: !!crypto.subtle, status: document.querySelector('#status')!.textContent, charset: document.characterSet }));
+      assert(env.status!.includes(' \u00b7 '), `text garbled: ${env.status}`);
+      // Plain http: no Web Crypto, so the edit password uses the built-in fallback.
+      await pg.click('.tile');
+      await pg.click('[data-act="password"]');
+      await pg.fill('#pw-new', 'share-2010');
+      await pg.fill('#pw-again', 'share-2010');
+      await pg.click('#password-dialog [type="submit"]');
+      await pg.waitForFunction(() => !!(window as any).__awsab.diagram.protection);
+      await pg.click('[data-act="password"]');
+      await pg.click('#password-dialog [data-lock]');
+      await pg.click('[data-act="unlock"]');
+      await pg.fill('#pw-unlock', 'share-2010');
+      await pg.click('#password-dialog [type="submit"]');
+      await pg.waitForFunction(() => (window as any).__awsab.readOnly === false, null, { timeout: 15000 });
+      const lock = await pg.locator('[data-act="unlock"]').textContent();
+      assert(lock!.includes('\u{1f512}'), `lock symbol garbled: ${lock}`);
+      assert(spErrors.length === 0, `errors: ${spErrors.join(' | ')}`);
+      return `started as ${env.charset} over http (secure context: ${env.secure}, Web Crypto: ${env.subtle}); text intact; password set, locked and unlocked`;
+    } finally {
+      await sp.close();
+      server.close();
+    }
+  });
 
   await step('no network requests and no page errors', async () => {
     assert(external.length === 0, `requests: ${external.join(', ')}`);

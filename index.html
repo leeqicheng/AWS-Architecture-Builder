@@ -2,6 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- SharePoint and other intranet sites often open pages in old Internet Explorer modes: ask for the newest. -->
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
     <meta name="referrer" content="no-referrer" />
@@ -10,7 +12,13 @@
     <script src="./aws-icon-library.js"></script>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div style="font: 14px/1.5 Segoe UI, Arial, sans-serif; padding: 24px; max-width: 640px;">
+        <p><strong>Loading AWS Architecture Builder...</strong></p>
+        <p>If this message stays, this browser cannot run the app. Open the page in Microsoft Edge (not in
+        Internet Explorer mode), Google Chrome or Firefox. Internet Explorer and Compatibility View are not supported.</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
