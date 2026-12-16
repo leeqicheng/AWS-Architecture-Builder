@@ -15,7 +15,8 @@ WHAT IS INSIDE
 YOUR WORK
   - Diagrams auto-save in the browser you open the file with.
   - Use Save to keep a .awsarch.json file (it embeds every icon it uses),
-    and Open to load it again on any computer.
+    and Open to load it again on any computer. Save uses the name of the
+    file you opened, so it can replace the original.
   - Export gives SVG, PNG or HTML for documents and slides.
   - Several diagrams can be open at once, each in its own tab above the
     canvas. "New" or "+" starts a new one; a dot marks unsaved changes.

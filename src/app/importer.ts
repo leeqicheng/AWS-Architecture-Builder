@@ -20,7 +20,7 @@ export async function openFile(app: App, file: File): Promise<ImportReport | nul
   const name = file.name;
   const head = new TextDecoder().decode(bytes.subarray(0, 512)).trimStart();
   if (/\.json$/i.test(name) || head.startsWith('{')) {
-    app.setDiagram(validateDiagram(JSON.parse(new TextDecoder().decode(bytes))));
+    app.setDiagram(validateDiagram(JSON.parse(new TextDecoder().decode(bytes))), name);
     return null;
   }
   const found = await readDrawioPages(bytes);
@@ -41,13 +41,13 @@ export async function openFile(app: App, file: File): Promise<ImportReport | nul
           choice.diagram.nodes.unshift(...reference.nodes);
           choice.diagram.embeddedIcons = reference.embeddedIcons;
         }
-        app.setDiagram(choice.diagram);
+        app.setDiagram(choice.diagram, name);
         return null;
       }
     }
     result = pictureDiagram(name, bytes);
   }
-  app.setDiagram(result.diagram);
+  app.setDiagram(result.diagram, name);
   showReport(result.report);
   return result.report;
 }
