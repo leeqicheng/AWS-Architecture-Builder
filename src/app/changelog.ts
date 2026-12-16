@@ -19,6 +19,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.21.0',
+    date: '2026-12-16',
+    title: 'Tabs: several diagrams at once',
+    added: [
+      'Open several diagrams in one browser window, each in its own tab above the canvas. New and the + button start a new diagram in a new tab; Open / Import opens files in a new tab.',
+      'Each tab keeps its own drawing, undo history, zoom and password unlock. All tabs come back when you reopen the app.',
+      'A dot on a tab marks changes not yet saved to a file, and closing such a tab asks first. Middle-click also closes a tab.',
+    ],
+    improved: ['Icon library updates check the icons used in every open tab.'],
+  },
+  {
     version: '1.20.0',
     date: '2026-12-16',
     title: "What's new",
