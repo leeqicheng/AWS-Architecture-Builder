@@ -20,7 +20,7 @@ function fresh(d: Diagram): Map<string, Pt[]> {
 function big(seed: number, icons: number, lines: number): Diagram {
   const r = rng(seed);
   const nodes = scatter(r, icons, 3600, 2400);
-  return { ...emptyDiagram(), nodes, edges: randomEdges(r, nodes, lines) };
+  return { ...emptyDiagram(), avoidShapes: true, nodes, edges: randomEdges(r, nodes, lines) };
 }
 
 afterEach(() => setQuickRouting(false));

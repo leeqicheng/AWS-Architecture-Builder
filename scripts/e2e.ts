@@ -385,6 +385,15 @@ async function main() {
   });
 
   await step('connections: routed around shapes, and bendable with the mouse', async () => {
+    // Lines go through shapes by default; the diagram panel switches on routing around them.
+    await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      a.selection = new Set();
+      a.selectionChanged();
+    });
+    assert(!(await p3.isChecked('#p-avoid')), 'lines should go through shapes by default');
+    await p3.check('#p-avoid');
+    await p3.waitForFunction(() => (window as any).__awsab.diagram.avoidShapes === true);
     // Every right-angle connection on the canvas avoids every icon except its own two ends.
     const crossings = await p3.evaluate(() => {
       const a = (window as any).__awsab;

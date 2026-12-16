@@ -5,7 +5,7 @@ import { emptyDiagram, moveNodes, validateDiagram, type Diagram, type DiagramNod
 const icon = (id: string, x: number, y: number, w = 48): DiagramNode => ({ id, type: 'icon', x, y, w, h: w, label: id, iconRef: 'aws/service/aws-lambda', parentId: null });
 
 function diagram(nodes: DiagramNode[], edges: Diagram['edges']): Diagram {
-  return { ...emptyDiagram(), nodes, edges };
+  return { ...emptyDiagram(), avoidShapes: true, nodes, edges };
 }
 
 const orthogonal = (pts: Pt[]) => pts.every((p, k) => k === 0 || p[0] === pts[k - 1][0] || p[1] === pts[k - 1][1]);
@@ -109,5 +109,47 @@ describe('connection routing', () => {
     console.log(`routed ${d.edges.length} connections among ${nodes.length} icons in ${ms.toFixed(0)} ms`);
     expect(crossings).toBe(0);
     expect(ms).toBeLessThan(1500);
+  });
+});
+
+describe('default: lines go through other shapes', () => {
+  const plain = (nodes: DiagramNode[], edges: Diagram['edges']): Diagram => ({ ...emptyDiagram(), nodes, edges });
+
+  it('draws the direct right-angled line, through a shape in the way', () => {
+    const wall = icon('wall', 200, 90, 64);
+    const d = plain([icon('a', 0, 100), icon('b', 400, 100), wall], [{ id: 'e', from: 'a', to: 'b' }]);
+    const pts = edgePath(d, d.edges[0])!;
+    expect(pts).toEqual([[48, 124], [400, 124]]);
+    expect(crosses(pts, wall)).toBe(true);
+  });
+
+  it('still uses right angles and never runs back through its own two ends', () => {
+    const r = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+    for (let k = 0; k < 300; k++) {
+      const a = icon('a', Math.round(r() * 600), Math.round(r() * 400));
+      const b = icon('b', Math.round(r() * 600), Math.round(r() * 400));
+      if (Math.abs(a.x - b.x) < 70 && Math.abs(a.y - b.y) < 90) continue;
+      const others = Array.from({ length: 6 }, (_, i) => icon(`o${i}`, Math.round(r() * 600), Math.round(r() * 400)));
+      const d = plain([a, b, ...others], [{ id: 'e', from: 'a', to: 'b' }]);
+      const pts = edgePath(d, d.edges[0])!;
+      expect(orthogonal(pts)).toBe(true);
+      // Inner segments stay clear of the two end icons.
+      for (const n of [a, b]) for (let i = 2; i < pts.length - 1; i++) expect(segmentHitsRect(pts[i - 1], pts[i], { x: n.x + 1, y: n.y + 1, w: n.w - 2, h: n.h - 2 })).toBe(false);
+    }
+  });
+
+  it('one line can go around shapes, and with the diagram set to go around, one can go through', () => {
+    const wall = icon('wall', 200, 90, 64);
+    const d = plain([icon('a', 0, 100), icon('b', 400, 100), wall], [{ id: 'e', from: 'a', to: 'b', route: 'around' }]);
+    expect(crosses(edgePath(d, d.edges[0])!, wall)).toBe(false);
+    const d2 = { ...d, avoidShapes: true, edges: [{ id: 'e', from: 'a', to: 'b', route: 'through' as const }] };
+    expect(crosses(edgePath(d2, d2.edges[0])!, wall)).toBe(true);
+  });
+
+  it('keeps the setting and the per-line choice in saved files', () => {
+    const d = validateDiagram({ ...plain([icon('a', 0, 0), icon('b', 300, 0)], [{ id: 'e', from: 'a', to: 'b', route: 'around' }]), avoidShapes: true });
+    expect(d.avoidShapes).toBe(true);
+    expect(d.edges[0].route).toBe('around');
+    expect(validateDiagram(plain([], [])).avoidShapes).toBeUndefined();
   });
 });

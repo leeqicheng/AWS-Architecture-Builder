@@ -106,8 +106,12 @@ export interface DiagramEdge {
   label?: string;
   dashed?: boolean;
   arrowheads?: Arrowheads;
-  /** 'orthogonal' (default): right-angled, routed around shapes. 'straight': direct line. */
-  route?: 'orthogonal' | 'straight';
+  /**
+   * Unset: right angles, around other shapes only if the diagram's `avoidShapes` is on.
+   * 'around': right angles around other shapes. 'through': right angles straight through them.
+   * 'straight': a direct line.
+   */
+  route?: 'orthogonal' | 'straight' | 'around' | 'through';
   /** Manual bend points the connection passes through, in canvas coordinates. */
   points?: Array<{ x: number; y: number }>;
 }
@@ -131,6 +135,8 @@ export interface Diagram {
   embeddedIcons?: Record<string, EmbeddedIcon>;
   /** Edit password: anyone can view, editing needs the password (see protect.ts). */
   protection?: Protection;
+  /** Right-angled lines go around other shapes (off by default: they go through, and people bend them as they like). */
+  avoidShapes?: boolean;
 }
 
 export function emptyDiagram(name = 'Untitled architecture'): Diagram {
@@ -355,7 +361,7 @@ export function validateDiagram(x: unknown): Diagram {
       ...(e.label ? { label: String(e.label).slice(0, 200) } : {}),
       ...(e.dashed ? { dashed: true } : {}),
       ...(e.arrowheads && e.arrowheads !== 'end' && ARROWHEADS.includes(e.arrowheads) ? { arrowheads: e.arrowheads } : {}),
-      ...(e.route === 'straight' ? { route: 'straight' as const } : {}),
+      ...(e.route === 'straight' || e.route === 'around' || e.route === 'through' ? { route: e.route } : {}),
       ...(SIDES.includes(e.fromSide as Side) && !fromPoint ? { fromSide: e.fromSide } : {}),
       ...(SIDES.includes(e.toSide as Side) && !toPoint ? { toSide: e.toSide } : {}),
       ...(points.length ? { points } : {}),
@@ -375,6 +381,7 @@ export function validateDiagram(x: unknown): Diagram {
     edges,
     ...(d.iconPackage ? { iconPackage: String(d.iconPackage) } : {}),
     ...(Object.keys(embedded).length ? { embeddedIcons: embedded } : {}),
+    ...(d.avoidShapes === true ? { avoidShapes: true } : {}),
     ...(sanitizeProtection(d.protection) ? { protection: sanitizeProtection(d.protection) } : {}),
   };
 }

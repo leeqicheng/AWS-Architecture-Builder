@@ -851,11 +851,17 @@ export class App {
           <div class="btns"><button id="p-renumber" title="Number the steps 1, 2, 3… in their current order, closing gaps">Renumber 1, 2, 3…</button>${d.nodes.some((n) => n.type === 'legend') ? '' : '<button id="p-addlegend">Add steps legend</button>'}</div>
         </fieldset>` : ''}
         ${d.edges.length ? `<fieldset><legend>All connections</legend>
-          <div class="btns"><button id="p-all-orth" title="Right-angled lines that go around shapes">Right angles</button><button id="p-all-straight">Straight</button><button id="p-all-unbend" title="Remove manual bends and pinned sides, and let every line route itself">Reset bends</button></div>
+          <label class="chk" title="Off: right-angled lines go straight through other shapes, and you bend them where you want. On: they find a way around."><input type="checkbox" id="p-avoid" ${d.avoidShapes ? 'checked' : ''}> Route lines around shapes</label>
+          <div class="btns"><button id="p-all-orth" title="Right-angled lines (each follows the setting above)">Right angles</button><button id="p-all-straight">Straight</button><button id="p-all-unbend" title="Remove manual bends and pinned sides, and let every line route itself">Reset bends</button></div>
         </fieldset>` : ''}
         <p class="legend"><span class="badge official">AWS</span> official AWS icon
         <span class="badge shape">SHAPE</span> resource shape (not AWS artwork)
         <span class="badge generic">GENERIC</span> non-AWS symbol</p>`;
+      p.querySelector('#p-avoid')?.addEventListener('change', (e) => {
+        if ((e.target as HTMLInputElement).checked) d.avoidShapes = true;
+        else delete d.avoidShapes;
+        this.commit();
+      });
       p.querySelector('#p-all-orth')?.addEventListener('click', () => (d.edges.forEach((e) => delete e.route), this.commit()));
       p.querySelector('#p-all-straight')?.addEventListener('click', () => (d.edges.forEach((e) => (e.route = 'straight')), this.commit()));
       p.querySelector('#p-all-unbend')?.addEventListener('click', () => (d.edges.forEach((e) => (delete e.points, delete e.fromSide, delete e.toSide)), this.commit()));
@@ -868,7 +874,9 @@ export class App {
       p.innerHTML = `<h3>Connection</h3>
         <label>Label<input id="p-elabel" value="${esc(edge.label ?? '')}" maxlength="200"></label>
         <label>Line<select id="p-route">
-          <option value="orthogonal">Right angles, around shapes</option>
+          <option value="orthogonal">Right angles (${d.avoidShapes ? 'around' : 'through'} shapes, as the diagram)</option>
+          <option value="around" ${edge.route === 'around' ? 'selected' : ''}>Right angles, around shapes</option>
+          <option value="through" ${edge.route === 'through' ? 'selected' : ''}>Right angles, through shapes</option>
           <option value="straight" ${edge.route === 'straight' ? 'selected' : ''}>Straight</option>
         </select></label>
         <label>Arrowheads<select id="p-arrowheads">
@@ -880,7 +888,8 @@ export class App {
         Drag a diamond at either end to pin the line to another side, or onto another shape to reconnect it; double-click it to unpin.</p>
         <div class="btns">${edge.points?.length ? '<button id="p-unbend">Remove bends</button>' : ''}<button id="p-reverse">Reverse</button><button id="p-delete" class="danger">Delete</button></div>`;
       p.querySelector('#p-route')!.addEventListener('change', (e) => {
-        if ((e.target as HTMLSelectElement).value === 'straight') edge.route = 'straight';
+        const v = (e.target as HTMLSelectElement).value;
+        if (v === 'straight' || v === 'around' || v === 'through') edge.route = v;
         else delete edge.route;
         this.commit();
       });
