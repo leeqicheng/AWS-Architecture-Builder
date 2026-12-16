@@ -1226,6 +1226,37 @@ async function main() {
     return `${releases} versions, newest ${first}`;
   });
 
+  await step('saving keeps the name of the file that was opened', async () => {
+    const save = async () => {
+      const [dl] = await Promise.all([p3.waitForEvent('download'), p3.locator('[data-act="save"]').first().click()]);
+      return dl.suggestedFilename();
+    };
+    const file = { format: 'aws-architecture-builder', version: 1, name: 'Something else entirely', nodes: [], edges: [] };
+    await p3.setInputFiles('#open-file', { name: 'My Team Diagram.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+    await p3.locator('#doc-tabs .doc-tab.active', { hasText: 'Something else entirely' }).waitFor();
+    const first = await save();
+    assert(first === 'My Team Diagram.json', `saved as ${first}`);
+    const [svg] = await Promise.all([p3.waitForEvent('download'), (async () => {
+      await p3.click('[data-act="export-menu"]');
+      await p3.click('[data-act="export-svg"]');
+    })()]);
+    assert(svg.suggestedFilename() === 'My Team Diagram.svg', `exported as ${svg.suggestedFilename()}`);
+    // Still the same name after a reload.
+    await p3.waitForSelector('#status[data-autosave="ready"]');
+    await p3.reload();
+    await p3.waitForSelector('.tile');
+    const again = await save();
+    assert(again === 'My Team Diagram.json', `after reload saved as ${again}`);
+    // A draw.io file keeps its name as a diagram file.
+    await p3.setInputFiles('#open-file', { name: 'team-sample.drawio', mimeType: 'application/xml', buffer: drawio });
+    await p3.click('#import-pages [data-page="0"]');
+    await p3.waitForSelector('#import-report[open]');
+    await p3.click('#import-report button.primary');
+    const fromDrawio = await save();
+    assert(fromDrawio === 'team-sample.awsarch.json', `draw.io saved as ${fromDrawio}`);
+    return `${first}, ${svg.suggestedFilename()}, ${again} after reload, ${fromDrawio}`;
+  });
+
   await p3ctx.close();
 
   await step('no network requests and no page errors', async () => {

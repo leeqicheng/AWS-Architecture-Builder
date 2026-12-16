@@ -19,6 +19,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.22.0',
+    date: '2026-12-16',
+    title: 'Save keeps the file name',
+    improved: [
+      'Save uses the name of the file you opened (for example “My Team Diagram.json”), instead of a name made from the diagram title. Exports use the same name with .svg, .png or .html.',
+      'A draw.io file or picture keeps its name when saved, as a diagram file (team-sample.drawio is saved as team-sample.awsarch.json).',
+      'Each tab remembers its file name, also after the app is reopened.',
+    ],
+  },
+  {
     version: '1.21.0',
     date: '2026-12-16',
     title: 'Tabs: several diagrams at once',

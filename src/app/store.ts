@@ -97,20 +97,24 @@ export interface Workspace {
   active: string;
   /** Tabs with changes not yet saved to a file. */
   unsaved?: string[];
+  /** The file each tab was opened from or last saved as, so Save keeps that name. */
+  files?: Record<string, string>;
 }
 
 const tabKey = (id: string) => `diagram:${id}`;
 
 /** The diagrams of the open tabs, in order, and which one was showing. Falls back to the single draft of earlier versions. */
-export async function loadWorkspace(): Promise<{ tabs: Array<{ id: string; diagram: unknown; unsaved?: boolean }>; active: string } | null> {
+export async function loadWorkspace(): Promise<{ tabs: Array<{ id: string; diagram: unknown; unsaved?: boolean; fileName?: string }>; active: string } | null> {
   const ws = await db.get<Workspace>('workspace');
   if (ws && Array.isArray(ws.tabs) && ws.tabs.length) {
-    const tabs: Array<{ id: string; diagram: unknown; unsaved?: boolean }> = [];
+    const tabs: Array<{ id: string; diagram: unknown; unsaved?: boolean; fileName?: string }> = [];
+    const files = ws.files && typeof ws.files === 'object' ? ws.files : {};
     const unsaved = new Set(Array.isArray(ws.unsaved) ? ws.unsaved : []);
     for (const id of ws.tabs) {
       if (typeof id !== 'string') continue;
       const diagram = await db.get<unknown>(tabKey(id));
-      if (diagram) tabs.push({ id, diagram, unsaved: unsaved.has(id) });
+      const fileName = typeof files[id] === 'string' ? files[id] : undefined;
+      if (diagram) tabs.push({ id, diagram, unsaved: unsaved.has(id), ...(fileName ? { fileName } : {}) });
     }
     if (tabs.length) return { tabs, active: typeof ws.active === 'string' ? ws.active : tabs[0].id };
   }

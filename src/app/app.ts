@@ -11,6 +11,7 @@ import { placeStep } from './steps.ts';
 import { APP_VERSION, CHANGELOG } from './changelog.ts';
 import { keyFits, protect, sign, unlock, type EditKey } from './protect.ts';
 import { insertFragment, selectedFragment } from './clipboard.ts';
+import { saveFileName, stripExtension } from './filenames.ts';
 
 /** One open diagram (a tab): its content, history, selection and view. */
 interface Doc {
@@ -27,6 +28,8 @@ interface Doc {
    *  Earlier ones are kept so that undoing a password change does not lock the diagram. */
   editKeys: EditKey[];
   view?: { x: number; y: number; zoom: number };
+  /** The file the diagram was opened from or last saved as: Save writes back to the same name. */
+  fileName?: string;
 }
 
 let docCounter = 0;
@@ -56,7 +59,7 @@ export class App {
   private observer?: IntersectionObserver;
   private el: Record<string, HTMLElement> = {};
 
-  constructor(installed: InstalledLibrary, custom: CustomIcon[], saved?: { tabs: Array<{ id: string; diagram: unknown; unsaved?: boolean }>; active: string } | null) {
+  constructor(installed: InstalledLibrary, custom: CustomIcon[], saved?: { tabs: Array<{ id: string; diagram: unknown; unsaved?: boolean; fileName?: string }>; active: string } | null) {
     this.lib = new IconLibrary(installed, custom);
     this.docs = [];
     for (const t of saved?.tabs ?? []) {
@@ -64,7 +67,9 @@ export class App {
         const d = validateDiagram(t.diagram);
         this.embedCustomIcons(d);
         // A tab that had unsaved changes still has them.
-        this.docs.push(newDoc(d, t.id, t.unsaved ? '' : undefined));
+        const doc = newDoc(d, t.id, t.unsaved ? '' : undefined);
+        if (t.fileName) doc.fileName = t.fileName;
+        this.docs.push(doc);
       } catch {
         /* skip a damaged draft */
       }
@@ -270,9 +275,10 @@ export class App {
   }
 
   /** Shows an opened or imported diagram in a new tab (or in the current tab if it is blank and untouched). */
-  setDiagram(d: Diagram): void {
+  setDiagram(d: Diagram, fileName?: string): void {
     this.embedCustomIcons(d);
     const doc = newDoc(d);
+    if (fileName) doc.fileName = fileName;
     if (this.isBlank(this.doc)) {
       // Reuse the blank tab, keeping its place.
       const i = this.docs.indexOf(this.doc);
@@ -368,6 +374,16 @@ export class App {
     bar.querySelector('.doc-tab.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 
+  /** The name Save uses: the file this diagram was opened from or last saved as, so saving replaces it. */
+  saveName(): string {
+    return saveFileName(this.doc.fileName, fileStem(this.diagram.name));
+  }
+
+  /** Base name for exports (SVG, PNG, HTML): the same as the saved file's. */
+  exportStem(): string {
+    return stripExtension(this.saveName());
+  }
+
   /** Every open diagram (for features that look across all tabs). */
   openDiagrams(): Diagram[] {
     return this.docs.map((d) => d.diagram);
@@ -390,7 +406,10 @@ export class App {
         }
         if (this.pendingWorkspace) {
           this.pendingWorkspace = false;
-          await saveWorkspace({ tabs: this.docs.map((d) => d.id), active: this.doc.id, unsaved: this.docs.filter((d) => this.isDirty(d)).map((d) => d.id) });
+          await saveWorkspace({ tabs: this.docs.map((d) => d.id), active: this.doc.id,
+            unsaved: this.docs.filter((d) => this.isDirty(d)).map((d) => d.id),
+            files: Object.fromEntries(this.docs.filter((d) => d.fileName).map((d) => [d.id, d.fileName!])),
+          });
         }
         this.draftFailed = false;
       } catch {
@@ -560,15 +579,19 @@ export class App {
           (this.el['open-file'] as HTMLInputElement).click();
           break;
         case 'save':
-          download(`${fileStem(this.diagram.name)}.awsarch.json`, 'application/json', exportJson(this.lib, this.diagram));
+          {
+            const name = this.saveName();
+            download(name, 'application/json', exportJson(this.lib, this.diagram));
+            this.doc.fileName = name;
+          }
           this.doc.saved = this.last;
           void this.autosave(true, false);
           break;
         case 'export-svg':
-          download(`${fileStem(this.diagram.name)}.svg`, 'image/svg+xml', exportSvg(this.lib, this.diagram));
+          download(`${this.exportStem()}.svg`, 'image/svg+xml', exportSvg(this.lib, this.diagram));
           break;
         case 'export-html':
-          download(`${fileStem(this.diagram.name)}.html`, 'text/html', exportHtml(this.lib, this.diagram));
+          download(`${this.exportStem()}.html`, 'text/html', exportHtml(this.lib, this.diagram));
           break;
         case 'export-png':
           void this.exportPng();
@@ -634,7 +657,7 @@ export class App {
   async exportPng(): Promise<void> {
     const svg = exportSvg(this.lib, this.diagram);
     const blob = await svgToPng(svg, 2);
-    downloadBlob(`${fileStem(this.diagram.name)}.png`, blob);
+    downloadBlob(`${this.exportStem()}.png`, blob);
   }
 
   /* -------------------------------------------------------------- library */
