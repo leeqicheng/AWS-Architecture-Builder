@@ -58,7 +58,7 @@ What the import does:
   Auto Scaling group and account. Rectangles you drew around other shapes become boundaries too, so
   nesting works: move a VPC and everything inside moves with it.
 - **Text, boxes, pictures and connections stay editable.** Connection labels, dashed lines and draw.io
-  bend points are kept. Other lines are routed around shapes, so they don't cut through the diagram.
+  bend points are kept. Other lines are drawn with right angles, and can be bent or routed around shapes.
 
 ## Features
 
@@ -104,9 +104,12 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
   - Drag and drop, move, resize, lock, relabel, duplicate and delete.
   - Connect items by dragging a blue dot from any side. Drop near a side of the target to pin it there.
      Select the connection and choose **Arrowheads → Both ends** for a two-way arrow. Connections can also have labels and dashed lines.
-  - **Lines route themselves around icons, labels and boundary titles** with right angles, and keep
-    off each other where they can. They re-route live as you move things; on big diagrams only the
-    lines near what you drag move until you let go.
+  - **Lines are drawn with right angles straight to their target**, through other shapes if they are in
+    the way, so you decide where each one goes: bend it by hand, or tick **Route lines around shapes**
+    (diagram panel, with nothing selected) to have every line find its own way around icons, labels and
+    boundary titles. A single line can also be set to go around or through shapes in its own panel.
+    Lines re-route live as you move things; on big diagrams only the lines near what you drag move until
+    you let go.
   - To bend a line by hand, select it and drag a blue square; drag a white dot to move a bend, and
     double-click it to remove it. Any line can also be switched to *Straight*, or all at once.
   - To choose where a line attaches, drag the diamond at its end to another side of the shape. Drop it

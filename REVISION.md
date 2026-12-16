@@ -3,6 +3,13 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 24 — lines go through shapes by default (version 1.24.0)
+
+- Right-angled lines no longer avoid other shapes unless asked. Only the line's own two ends are walls, so it never runs back through them. The person bends lines where they want.
+- `Diagram.avoidShapes` (off by default; the diagram panel's *Route lines around shapes* checkbox) switches every line back to routing around shapes. `DiagramEdge.route` gains `'around'` and `'through'` to override it for one line; unset follows the diagram. Both are kept in saved files.
+- `routeLeg` takes the choice (`avoidsShapes(e, ctx)`): through-shape lines try only the end walls (normal, then tight clearance, then unpinned). The layout key and the quick-routing snapshot include the flag.
+- Existing diagrams open with lines through shapes unless the flag is set. The routing, stress and quick-routing tests set `avoidShapes: true` and test the go-around router as before. New tests cover the default, and the e2e routing steps tick the checkbox.
+
 ## Revision 23 — SharePoint compatibility (version 1.23.0)
 
 - `npm run release` also writes `app/SharePoint/AWS-Architecture-Builder.aspx`, a byte-identical copy of the standalone file named for SharePoint, which downloads `.html` files but shows `.aspx` pages. Git stores the identical blob once.
@@ -92,7 +99,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 23)
+## Current state (revision 24)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -108,7 +115,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 239 unit tests, including the routing stress tests
+  - `npm test`: 243 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
   - `npm run test:e2e`: 38 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable

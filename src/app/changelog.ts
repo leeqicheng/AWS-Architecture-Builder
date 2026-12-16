@@ -19,6 +19,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.24.0',
+    date: '2026-12-16',
+    title: 'Lines go straight to their target by default',
+    improved: [
+      'Right-angled lines now go directly to their target, through other shapes if they are in the way, so you choose where each one goes: bend it by hand where you want it.',
+      'Tick “Route lines around shapes” in the diagram panel (nothing selected) to have every line find its own way around shapes, as before.',
+      'One line can be set on its own to go around or through shapes, in its Line menu.',
+    ],
+  },
+  {
     version: '1.23.0',
     date: '2026-12-16',
     title: 'Works as a SharePoint page',

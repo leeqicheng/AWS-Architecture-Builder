@@ -462,10 +462,17 @@ function straightPath(ra: Rect, rb: Rect, points: Pt[], fromSide?: Side, toSide?
 export interface RouteContext {
   obstacles: Array<{ id: string; rect: Rect }>;
   used: UsedLanes;
+  /** The diagram's default: right-angled lines go around other shapes. */
+  avoid: boolean;
 }
 
 export function routeContext(d: Diagram): RouteContext {
-  return { obstacles: obstaclesOf(d), used: new UsedLanes() };
+  return { obstacles: obstaclesOf(d), used: new UsedLanes(), avoid: !!d.avoidShapes };
+}
+
+/** Whether a right-angled line goes around other shapes: its own choice, else the diagram's. */
+function avoidsShapes(e: DiagramEdge, ctx: RouteContext): boolean {
+  return e.route === 'around' ? true : e.route === 'through' ? false : ctx.avoid;
 }
 
 /**
@@ -513,7 +520,7 @@ function snapshot(d: Diagram): Snapshot {
     nodes.set(n.id, { sig: `${n.type}|${n.x}|${n.y}|${n.w}|${n.h}|${label}`, rects });
   }
   const edges = new Map<string, string>();
-  for (const e of d.edges) edges.set(e.id, JSON.stringify([e.from, e.to, e.route, e.fromSide, e.toSide, e.fromPoint, e.toPoint, e.points]));
+  for (const e of d.edges) edges.set(e.id, JSON.stringify([d.avoidShapes, e.from, e.to, e.route, e.fromSide, e.toSide, e.fromPoint, e.toPoint, e.points]));
   return { nodes, edges };
 }
 
@@ -567,7 +574,7 @@ function routeChanged(d: Diagram, prev: { routes: Map<string, Pt[]>; snap: Snaps
 function layoutKey(d: Diagram): string {
   const parts: Array<string | number> = [];
   for (const n of d.nodes) parts.push(n.id, n.type, n.x, n.y, n.w, n.h, n.type === 'group' ? `${n.label.length}:${n.iconRef ? 1 : 0}` : n.type === 'icon' ? n.label : '');
-  parts.push('|');
+  parts.push('|', d.avoidShapes ? 1 : 0);
   for (const e of d.edges) parts.push(e.id, e.from, e.to, e.route ?? '', e.fromSide ?? '', e.toSide ?? '', JSON.stringify([e.fromPoint, e.toPoint, e.points]));
   return JSON.stringify(parts);
 }
@@ -620,7 +627,7 @@ export function edgePath(d: Diagram, e: DiagramEdge, ctx: RouteContext = routeCo
       ? attach([s1.x, s1.y], s0).reverse()
       : isPoint(s0) && !isPoint(s1) && nearRect(s1, s0)
         ? attach([s0.x, s0.y], s1)
-        : routeLeg(s0, s1, ctx, endIds, walls, out.length >= 2 ? out[out.length - 2] : undefined);
+        : routeLeg(s0, s1, ctx, endIds, walls, out.length >= 2 ? out[out.length - 2] : undefined, avoidsShapes(e, ctx));
     if (!leg) return straight();
     out.push(...(out.length ? leg.slice(1) : leg));
   }
@@ -658,9 +665,16 @@ const within = (r: Rect, p: Rect, m: number) => p.x >= r.x - m && p.x <= r.x + r
 /** A bend this close to an end shape has no room to route round: it is joined to the shape directly. */
 const nearRect = (r: Rect, p: Rect) => within(r, p, MARGIN + 1);
 
-function routeLeg(s: Rect, t: Rect, ctx: RouteContext, endpoints: string[], walls: Array<{ id: string; rect: Rect }>, arrivedFrom?: Pt): Pt[] | null {
+function routeLeg(s: Rect, t: Rect, ctx: RouteContext, endpoints: string[], walls: Array<{ id: string; rect: Rect }>, arrivedFrom?: Pt, aroundShapes = true): Pt[] | null {
   const pinned = !!(s.side || t.side);
-  const tries: Array<{ pad: number; avoid: boolean; margin: number; unpin?: boolean }> = [
+  const tries: Array<{ pad: number; avoid: boolean; margin: number; unpin?: boolean }> = !aroundShapes
+    ? [
+        // Through other shapes: only the line's own ends are walls, so it never runs back through them.
+        { pad: CORRIDOR, avoid: false, margin: MARGIN },
+        { pad: CORRIDOR, avoid: false, margin: TIGHT_MARGIN },
+        ...(pinned ? [{ pad: CORRIDOR, avoid: false, margin: TIGHT_MARGIN, unpin: true }] : []),
+      ]
+    : [
     { pad: CORRIDOR, avoid: true, margin: MARGIN },
     { pad: CORRIDOR * 3, avoid: true, margin: MARGIN },
     // Packed tightly: squeeze through gaps narrower than the usual clearance.

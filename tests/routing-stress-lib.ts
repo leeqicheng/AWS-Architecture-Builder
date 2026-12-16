@@ -30,7 +30,7 @@ export type Rng = ReturnType<typeof rng>;
 export const icon = (id: string, x: number, y: number, w = 48): DiagramNode => ({ id, type: 'icon', x, y, w, h: w, label: id, iconRef: 'aws/service/aws-lambda', parentId: null });
 export const box = (id: string, x: number, y: number, w: number, h: number, label = ''): DiagramNode => ({ id, type: 'box', x, y, w, h, label, parentId: null });
 export const group = (id: string, x: number, y: number, w: number, h: number, label = id): DiagramNode => ({ id, type: 'group', x, y, w, h, label, preset: 'vpc', parentId: null });
-export const diagram = (nodes: DiagramNode[], edges: DiagramEdge[]): Diagram => ({ ...emptyDiagram(), nodes, edges });
+export const diagram = (nodes: DiagramNode[], edges: DiagramEdge[]): Diagram => ({ ...emptyDiagram(), avoidShapes: true, nodes, edges });
 
 const rectOf = (n: DiagramNode): Rect => ({ x: n.x, y: n.y, w: n.w, h: n.h });
 /** The parts of a shape a line must not pass through: an icon and its label are separate. */
