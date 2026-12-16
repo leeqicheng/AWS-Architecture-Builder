@@ -1,4 +1,5 @@
 /** Diagram document model and pure editing operations. */
+import { sanitizeProtection, type Protection } from './protect.ts';
 import type { BoundaryStyle } from '../icon-library/groups.ts';
 
 /** Appearance of a free-form shape or text (mostly from imported draw.io diagrams). */
@@ -128,6 +129,8 @@ export interface Diagram {
   iconPackage?: string;
   /** Snapshots of every referenced icon, so a saved file is self-contained. */
   embeddedIcons?: Record<string, EmbeddedIcon>;
+  /** Edit password: anyone can view, editing needs the password (see protect.ts). */
+  protection?: Protection;
 }
 
 export function emptyDiagram(name = 'Untitled architecture'): Diagram {
@@ -372,6 +375,7 @@ export function validateDiagram(x: unknown): Diagram {
     edges,
     ...(d.iconPackage ? { iconPackage: String(d.iconPackage) } : {}),
     ...(Object.keys(embedded).length ? { embeddedIcons: embedded } : {}),
+    ...(sanitizeProtection(d.protection) ? { protection: sanitizeProtection(d.protection) } : {}),
   };
 }
 

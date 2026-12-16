@@ -117,3 +117,16 @@ input, select { font: inherit; border: 1px solid var(--line); border-radius: 4px
 .report-list { max-height: 180px; overflow: auto; margin: 0; padding-left: 20px; font-size: 12.5px; }
 .page-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .page-list button { text-align: left; }
+
+/* Edit password: view-only mode and the password dialogs. */
+.toolbar button.unlock { background: #ff9900; color: var(--squid); border-color: #ff9900; font-weight: 600; }
+.readonly-note { background: #fff4e5; border: 1px solid #ff9900; border-radius: 6px; padding: 8px 10px; margin-bottom: 10px; font-size: 13px; }
+.readonly-note button { margin-top: 6px; display: block; }
+body.readonly .library .grid { opacity: .5; pointer-events: none; }
+body.readonly .library #add-custom { display: none; }
+.admin.password { width: min(440px, 94vw); }
+.pw-form label { display: block; margin: 10px 0; }
+.pw-form input[type="password"] { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 6px 8px; }
+.pw-form .btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.pw-error { color: var(--danger); min-height: 1.2em; margin: 4px 0; font-size: 13px; }
+.pw-warning { background: #fdecea; border: 1px solid var(--danger); border-radius: 6px; padding: 8px 10px; }

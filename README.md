@@ -134,6 +134,18 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
 
 ![Offline icon library management](docs/images/icon-library.png)
 
+### Edit password
+
+Use **Password…** in the toolbar to give a diagram an edit password before you save it. Anyone can open
+the saved file and view, zoom, copy and export the diagram. Editing it needs **Unlock to edit** and the
+password.
+
+- The file holds a salted check of the password (PBKDF2-SHA256), never the password itself.
+- If the file is changed in a text editor without the password, the app warns you when you next unlock it.
+- The diagram is not encrypted, because it has to stay viewable. The password stops edits in the app and
+  shows outside edits. It does not stop someone who rewrites the file by hand from removing it.
+- If you forget the password, you can still view and export the diagram, but not edit it.
+
 ## Privacy and security
 
 - **No network access at all.** The page's Content-Security-Policy blocks network requests
