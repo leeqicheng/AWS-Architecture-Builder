@@ -134,6 +134,11 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
 
 ![Offline icon library management](docs/images/icon-library.png)
 
+### What's new
+
+The **What's new** button at the bottom right lists every version of the app with its new features,
+improvements and bug fixes. A red dot shows when there is a version you haven't looked at yet.
+
 ### Edit password
 
 Use **Password…** in the toolbar to give a diagram an edit password before you save it. Anyone can open

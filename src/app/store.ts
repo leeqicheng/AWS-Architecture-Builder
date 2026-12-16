@@ -83,6 +83,8 @@ export const prefs = {
   favourites: () => lsGet<string[]>('awsab.favourites', []),
   setFavourites: (v: string[]) => lsSet('awsab.favourites', v),
   recent: () => lsGet<string[]>('awsab.recent', []),
+  seenVersion: () => lsGet<string>('awsab.seenVersion', ''),
+  setSeenVersion: (v: string) => lsSet('awsab.seenVersion', v),
   pushRecent: (id: string) => {
     const r = [id, ...lsGet<string[]>('awsab.recent', []).filter((x) => x !== id)].slice(0, 40);
     lsSet('awsab.recent', r);

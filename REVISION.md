@@ -3,6 +3,12 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 20 — What's new (version 1.20.0)
+
+- A **What's new** button at the bottom right of the app (in a full-width status bar) opens the version history: every release, newest first, with *New*, *Improved* and *Fixed* lists. A red dot marks it until the current version has been opened (`awsab.seenVersion` in localStorage).
+- The history lives in `src/app/changelog.ts`. Revisions map to versions `1.<revision>.0`; `package.json` now carries the app version, and `tests/changelog.test.ts` checks that they match and that entries are newest first.
+- **For every user-visible change, add an entry at the top of `src/app/changelog.ts` and bump `package.json`.** CLAUDE.md and the new AGENTS.md (for other coding agents) say so.
+
 ## Revision 19 — edit password
 
 - **Password…** in the toolbar sets, changes or removes an edit password, or locks the diagram again. The saved file stays viewable by anyone; when it is opened, the diagram is view-only (pan, zoom, select, copy, export) until **Unlock to edit** is given the password.
@@ -64,7 +70,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 19)
+## Current state (revision 20)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -80,9 +86,9 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 232 unit tests, including the routing stress tests
+  - `npm test`: 234 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 35 end-to-end checks
+  - `npm run test:e2e`: 36 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 
