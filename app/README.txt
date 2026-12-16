@@ -17,6 +17,8 @@ YOUR WORK
   - Use Save to keep a .awsarch.json file (it embeds every icon it uses),
     and Open to load it again on any computer.
   - Export gives SVG, PNG or HTML for documents and slides.
+  - Several diagrams can be open at once, each in its own tab above the
+    canvas. "New" or "+" starts a new one; a dot marks unsaved changes.
 
 EDIT PASSWORD
   Click "Password..." before saving to give the diagram an edit password.

@@ -91,11 +91,43 @@ export const prefs = {
   },
 };
 
-export async function loadDraft(): Promise<unknown> {
-  const draft = await db.get<unknown>('diagram');
-  return draft ?? lsGet<unknown>('awsab.diagram', null);
+/** Tabs open in the editor, restored on the next visit. Each tab's diagram is stored on its own. */
+export interface Workspace {
+  tabs: string[];
+  active: string;
+  /** Tabs with changes not yet saved to a file. */
+  unsaved?: string[];
 }
 
-export function saveDraft(json: string): Promise<void> {
-  return db.set('diagram', JSON.parse(json));
+const tabKey = (id: string) => `diagram:${id}`;
+
+/** The diagrams of the open tabs, in order, and which one was showing. Falls back to the single draft of earlier versions. */
+export async function loadWorkspace(): Promise<{ tabs: Array<{ id: string; diagram: unknown; unsaved?: boolean }>; active: string } | null> {
+  const ws = await db.get<Workspace>('workspace');
+  if (ws && Array.isArray(ws.tabs) && ws.tabs.length) {
+    const tabs: Array<{ id: string; diagram: unknown; unsaved?: boolean }> = [];
+    const unsaved = new Set(Array.isArray(ws.unsaved) ? ws.unsaved : []);
+    for (const id of ws.tabs) {
+      if (typeof id !== 'string') continue;
+      const diagram = await db.get<unknown>(tabKey(id));
+      if (diagram) tabs.push({ id, diagram, unsaved: unsaved.has(id) });
+    }
+    if (tabs.length) return { tabs, active: typeof ws.active === 'string' ? ws.active : tabs[0].id };
+  }
+  const draft = (await db.get<unknown>('diagram')) ?? lsGet<unknown>('awsab.diagram', null);
+  return draft ? { tabs: [{ id: 'tab-1', diagram: draft }], active: 'tab-1' } : null;
+}
+
+export function saveTab(id: string, json: string): Promise<void> {
+  return db.set(tabKey(id), JSON.parse(json));
+}
+
+export function deleteTab(id: string): Promise<void> {
+  return db.del(tabKey(id));
+}
+
+export async function saveWorkspace(ws: Workspace): Promise<void> {
+  await db.set('workspace', ws);
+  // The single draft of earlier versions now lives in a tab.
+  await db.del('diagram');
 }

@@ -4,7 +4,7 @@ import { inspectSvg, sanitizeSvg, bytesToBase64, pngSize } from '../icon-library
 import { Editor, DRAG_MIME } from './editor.ts';
 import { ARROWHEADS, byId, deleteNodes, groupAt, isAnnotation, moveNodes, emptyDiagram, newId, nextStepNumber, renumberSteps, reparentAll, STEP_COLOR, STEP_SIZE, usedIconRefs, validateDiagram, type Arrowheads, type Diagram, type DiagramNode, type Side } from './model.ts';
 import { diagramBounds, esc, exportHtml, exportJson, exportSvg } from './render.ts';
-import { prefs, loadCustomIcons, saveCustomIcons, saveDraft } from './store.ts';
+import { prefs, loadCustomIcons, saveCustomIcons, saveTab, deleteTab, saveWorkspace } from './store.ts';
 import { openAdmin } from './admin.ts';
 import { OPEN_ACCEPT, openFile } from './importer.ts';
 import { placeStep } from './steps.ts';
@@ -12,20 +12,40 @@ import { APP_VERSION, CHANGELOG } from './changelog.ts';
 import { keyFits, protect, sign, unlock, type EditKey } from './protect.ts';
 import { insertFragment, selectedFragment } from './clipboard.ts';
 
+/** One open diagram (a tab): its content, history, selection and view. */
+interface Doc {
+  id: string;
+  diagram: Diagram;
+  selection: Set<string>;
+  undoStack: string[];
+  redoStack: string[];
+  /** The diagram as last committed. */
+  last: string;
+  /** The diagram as last saved to (or opened from) a file, to mark unsaved changes. */
+  saved: string;
+  /** Keys for editing a password-protected diagram, once the password has been given. Never saved.
+   *  Earlier ones are kept so that undoing a password change does not lock the diagram. */
+  editKeys: EditKey[];
+  view?: { x: number; y: number; zoom: number };
+}
+
+let docCounter = 0;
+function newDoc(d: Diagram, id = `tab-${Date.now().toString(36)}-${(docCounter++).toString(36)}`, saved?: string): Doc {
+  const json = JSON.stringify(d);
+  return { id, diagram: d, selection: new Set(), undoStack: [], redoStack: [], last: json, saved: saved ?? json, editKeys: [] };
+}
+
 const DEFAULT_SIZE: Record<string, number> = { service: 64, resource: 48, general: 48, category: 64, group: 40, shape: 64, enterprise: 56, custom: 64 };
 
 export class App {
   lib: IconLibrary;
-  diagram: Diagram;
-  selection = new Set<string>();
   editor!: Editor;
-  private undoStack: string[] = [];
-  private redoStack: string[] = [];
-  private last: string;
-  /** Keys for editing password-protected diagrams, once their password has been given. Never saved.
-   *  Earlier ones are kept so that undoing a password change does not lock the diagram. */
-  private editKeys: EditKey[] = [];
-  private pendingDraft?: string;
+  /** The open diagrams, one per tab, and the one showing. */
+  docs: Doc[];
+  private doc: Doc;
+  /** Drafts waiting to be written, per tab. */
+  private pendingDrafts = new Map<string, string>();
+  private pendingWorkspace = false;
   private savingDraft = false;
   private draftFailed = false;
   private lastPaste?: { text: string; count: number };
@@ -36,17 +56,56 @@ export class App {
   private observer?: IntersectionObserver;
   private el: Record<string, HTMLElement> = {};
 
-  constructor(installed: InstalledLibrary, custom: CustomIcon[], saved?: unknown) {
+  constructor(installed: InstalledLibrary, custom: CustomIcon[], saved?: { tabs: Array<{ id: string; diagram: unknown; unsaved?: boolean }>; active: string } | null) {
     this.lib = new IconLibrary(installed, custom);
-    let d: Diagram;
-    try {
-      d = saved ? validateDiagram(saved) : emptyDiagram();
-    } catch {
-      d = emptyDiagram();
+    this.docs = [];
+    for (const t of saved?.tabs ?? []) {
+      try {
+        const d = validateDiagram(t.diagram);
+        this.embedCustomIcons(d);
+        // A tab that had unsaved changes still has them.
+        this.docs.push(newDoc(d, t.id, t.unsaved ? '' : undefined));
+      } catch {
+        /* skip a damaged draft */
+      }
     }
-    this.diagram = d;
-    this.embedCustomIcons(d);
-    this.last = JSON.stringify(d);
+    if (!this.docs.length) this.docs.push(newDoc(emptyDiagram()));
+    this.doc = this.docs.find((x) => x.id === saved?.active) ?? this.docs[0];
+  }
+
+  /* The state of the tab showing. */
+  get diagram(): Diagram {
+    return this.doc.diagram;
+  }
+  set diagram(d: Diagram) {
+    this.doc.diagram = d;
+  }
+  get selection(): Set<string> {
+    return this.doc.selection;
+  }
+  set selection(s: Set<string>) {
+    this.doc.selection = s;
+  }
+  private get undoStack(): string[] {
+    return this.doc.undoStack;
+  }
+  private get redoStack(): string[] {
+    return this.doc.redoStack;
+  }
+  private set redoStack(v: string[]) {
+    this.doc.redoStack = v;
+  }
+  private get last(): string {
+    return this.doc.last;
+  }
+  private set last(v: string) {
+    this.doc.last = v;
+  }
+  private get editKeys(): EditKey[] {
+    return this.doc.editKeys;
+  }
+  private set editKeys(v: EditKey[]) {
+    this.doc.editKeys = v;
   }
 
   mount(root: HTMLElement): void {
@@ -55,7 +114,7 @@ export class App {
   <div class="brand" title="AWS Architecture Builder">AWS Architecture Builder</div>
   <input id="diagram-name" class="name" aria-label="Diagram name" maxlength="200">
   <div class="tb-group">
-    <button data-act="new" title="New diagram">New</button>
+    <button data-act="new" title="New diagram in a new tab">New</button>
     <button data-act="open" title="Open a diagram (.json), a draw.io file (.drawio, .xml, or PNG/SVG exported from draw.io) or a picture to trace">Open / Import</button>
     <button data-act="save" title="Save self-contained diagram (.json)">Save</button>
     <div class="menu"><button data-act="export-menu" aria-haspopup="true">Export ▾</button>
@@ -101,6 +160,7 @@ export class App {
     <div id="grid" class="grid" role="listbox" aria-label="Icons"></div>
   </aside>
   <section class="canvas-wrap">
+    <div id="doc-tabs" class="doc-tabs" role="tablist" aria-label="Open diagrams"></div>
     <div id="canvas-host" class="canvas-host"></div>
   </section>
   <aside id="props" class="props" aria-label="Properties"></aside>
@@ -109,7 +169,7 @@ export class App {
   <div id="status" class="status"></div>
   <button id="whats-new" class="whats-new" title="Version history: new features and fixes">What's new <span class="ver">v${APP_VERSION}</span><span class="dot" hidden></span></button>
 </footer>`;
-    for (const id of ['diagram-name', 'search', 'category', 'legacy', 'grid', 'count', 'props', 'status', 'zoom', 'open-file', 'custom-file', 'add-custom']) {
+    for (const id of ['doc-tabs', 'diagram-name', 'search', 'category', 'legacy', 'grid', 'count', 'props', 'status', 'zoom', 'open-file', 'custom-file', 'add-custom']) {
       this.el[id] = root.querySelector(`#${id}`)!;
     }
     this.editor = new Editor(this, root.querySelector('#canvas-host')!);
@@ -118,11 +178,30 @@ export class App {
     this.bindKeys();
     this.bindClipboard();
     this.bindWhatsNew(root);
+    this.bindTabs();
     (this.el['diagram-name'] as HTMLInputElement).value = this.diagram.name;
     this.refreshCategories();
     this.renderLibrary();
     this.renderProps();
+    this.renderTabs();
     requestAnimationFrame(() => this.editor.fit());
+  }
+
+  private bindTabs(): void {
+    const bar = this.el['doc-tabs'];
+    bar.addEventListener('click', (e) => {
+      const t = e.target as Element;
+      const close = t.closest('[data-close]')?.getAttribute('data-close');
+      if (close) return this.closeTab(close);
+      if (t.closest('[data-act="new-tab"]')) return this.newTab();
+      const id = t.closest('[data-doc]')?.getAttribute('data-doc');
+      if (id) this.switchTab(id);
+    });
+    // Middle-click closes a tab, as in a browser.
+    bar.addEventListener('auxclick', (e) => {
+      const id = (e.target as Element).closest('[data-doc]')?.getAttribute('data-doc');
+      if (id && e.button === 1) this.closeTab(id);
+    });
   }
 
   /* ------------------------------------------------------------------ state */
@@ -190,38 +269,136 @@ export class App {
     this.restore(next);
   }
 
+  /** Shows an opened or imported diagram in a new tab (or in the current tab if it is blank and untouched). */
   setDiagram(d: Diagram): void {
-    this.undoStack.push(this.last);
-    if (this.undoStack.length > 200) this.undoStack.shift();
-    this.redoStack = [];
-    this.diagram = d;
-    // A newly opened protected diagram starts view-only.
-    this.editKeys = [];
     this.embedCustomIcons(d);
-    this.selection.clear();
-    this.last = JSON.stringify(d);
-    void this.autosave();
-    (this.el['diagram-name'] as HTMLInputElement).value = d.name;
-    this.editor.fit();
+    const doc = newDoc(d);
+    if (this.isBlank(this.doc)) {
+      // Reuse the blank tab, keeping its place.
+      const i = this.docs.indexOf(this.doc);
+      this.docs[i] = doc;
+      void deleteTab(this.doc.id).catch(() => undefined);
+    } else {
+      this.saveView();
+      this.docs.splice(this.docs.indexOf(this.doc) + 1, 0, doc);
+    }
+    this.doc = doc;
+    this.showDoc(true);
+    void this.autosave(true);
+  }
+
+  /** A new, empty diagram in a new tab. */
+  newTab(): void {
+    this.saveView();
+    const doc = newDoc(emptyDiagram());
+    this.docs.splice(this.docs.indexOf(this.doc) + 1, 0, doc);
+    this.doc = doc;
+    this.showDoc(true);
+    void this.autosave(true);
+  }
+
+  /** Shows another tab. */
+  switchTab(id: string): void {
+    const doc = this.docs.find((x) => x.id === id);
+    if (!doc || doc === this.doc) return;
+    this.saveView();
+    this.doc = doc;
+    this.showDoc(!doc.view);
+    void this.autosave(true, false);
+  }
+
+  /** Closes a tab, asking first if it has unsaved changes. The last tab is replaced by an empty one. */
+  closeTab(id: string): void {
+    const doc = this.docs.find((x) => x.id === id);
+    if (!doc) return;
+    if (this.isDirty(doc) && !confirm(`Close “${doc.diagram.name}”? Changes since it was last saved will be lost.`)) return;
+    const i = this.docs.indexOf(doc);
+    this.docs.splice(i, 1);
+    this.pendingDrafts.delete(doc.id);
+    void deleteTab(doc.id).catch(() => undefined);
+    if (!this.docs.length) this.docs.push(newDoc(emptyDiagram()));
+    if (doc === this.doc) {
+      this.doc = this.docs[Math.min(i, this.docs.length - 1)];
+      this.showDoc(!this.doc.view);
+    } else this.renderTabs();
+    void this.autosave(true, false);
+  }
+
+  /** Whether a tab has changes that are not in a saved file. */
+  isDirty(doc: Doc): boolean {
+    return doc.last !== doc.saved && (doc.diagram.nodes.length > 0 || doc.diagram.edges.length > 0 || doc.undoStack.length > 0);
+  }
+
+  private isBlank(doc: Doc): boolean {
+    return !doc.diagram.nodes.length && !doc.diagram.edges.length && !doc.undoStack.length && !doc.redoStack.length;
+  }
+
+  private saveView(): void {
+    this.doc.view = { ...this.editor.view };
+  }
+
+  /** Redraws everything for the tab now showing. */
+  private showDoc(fit: boolean): void {
+    (this.el['diagram-name'] as HTMLInputElement).value = this.diagram.name;
+    if (fit || !this.doc.view) this.editor.fit();
+    else {
+      this.editor.view = { ...this.doc.view };
+      this.editor.render();
+    }
+    this.renderTabs();
     this.renderProps();
     this.updateStatus();
   }
 
-  private async autosave(): Promise<void> {
-    this.pendingDraft = this.last;
+  /** The tab strip above the canvas. */
+  renderTabs(): void {
+    const bar = this.el['doc-tabs'];
+    if (!bar) return;
+    bar.innerHTML =
+      this.docs
+        .map((d) => {
+          const active = d === this.doc;
+          const dirty = this.isDirty(d);
+          const lock = d.diagram.protection ? '🔒 ' : '';
+          return `<div class="doc-tab${active ? ' active' : ''}" role="tab" aria-selected="${active}" data-doc="${esc(d.id)}" title="${esc(d.diagram.name)}${dirty ? ' (unsaved changes)' : ''}">
+            <span class="doc-name">${lock}${esc(d.diagram.name)}</span>${dirty ? '<span class="doc-dirty" aria-label="unsaved changes">●</span>' : ''}
+            <button class="doc-close" data-close="${esc(d.id)}" title="Close this diagram" aria-label="Close ${esc(d.diagram.name)}">×</button></div>`;
+        })
+        .join('') + `<button class="doc-new" data-act="new-tab" title="New diagram in a new tab">+</button>`;
+    bar.querySelector('.doc-tab.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+
+  /** Every open diagram (for features that look across all tabs). */
+  openDiagrams(): Diagram[] {
+    return this.docs.map((d) => d.diagram);
+  }
+
+  /** Writes the showing tab's draft (and the list of tabs) to browser storage, one write at a time. */
+  private async autosave(workspace = false, content = true): Promise<void> {
+    if (content) this.pendingDrafts.set(this.doc.id, this.last);
+    // The list of tabs is tiny: write it with every draft, so a reload always finds it.
+    if (workspace || content) this.pendingWorkspace = true;
+    this.renderTabs();
     if (this.savingDraft) return;
     this.savingDraft = true;
     this.updateStatus();
-    while (this.pendingDraft !== undefined) {
-      const json = this.pendingDraft;
-      this.pendingDraft = undefined;
+    while (this.pendingDrafts.size || this.pendingWorkspace) {
       try {
-        await saveDraft(json);
+        for (const [id, json] of [...this.pendingDrafts]) {
+          this.pendingDrafts.delete(id);
+          await saveTab(id, json);
+        }
+        if (this.pendingWorkspace) {
+          this.pendingWorkspace = false;
+          await saveWorkspace({ tabs: this.docs.map((d) => d.id), active: this.doc.id, unsaved: this.docs.filter((d) => this.isDirty(d)).map((d) => d.id) });
+        }
         this.draftFailed = false;
       } catch {
         this.draftFailed = true;
+        break;
       }
     }
+    this.pendingDrafts.clear();
     this.savingDraft = false;
     this.updateStatus();
   }
@@ -377,13 +554,15 @@ export class App {
           menu.hidden = !menu.hidden;
           break;
         case 'new':
-          if ((!this.diagram.nodes.length && !this.diagram.edges.length) || confirm('Start a new diagram? Unsaved changes are kept in undo history.')) this.setDiagram(emptyDiagram());
+          this.newTab();
           break;
         case 'open':
           (this.el['open-file'] as HTMLInputElement).click();
           break;
         case 'save':
           download(`${fileStem(this.diagram.name)}.awsarch.json`, 'application/json', exportJson(this.lib, this.diagram));
+          this.doc.saved = this.last;
+          void this.autosave(true, false);
           break;
         case 'export-svg':
           download(`${fileStem(this.diagram.name)}.svg`, 'image/svg+xml', exportSvg(this.lib, this.diagram));

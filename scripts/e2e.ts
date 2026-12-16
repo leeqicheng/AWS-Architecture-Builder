@@ -744,7 +744,7 @@ async function main() {
       await p3.evaluate(() => {
         const put = IDBObjectStore.prototype.put;
         IDBObjectStore.prototype.put = function (value, key) {
-          if (key === 'diagram') throw new DOMException('Test storage limit', 'QuotaExceededError');
+          if (String(key).startsWith('diagram')) throw new DOMException('Test storage limit', 'QuotaExceededError');
           return put.call(this, value, key);
         };
       });
@@ -757,15 +757,48 @@ async function main() {
     }
   });
 
-  await step('New clears stale redo but can still be undone', async () => {
+  await step('tabs: New opens another diagram in a new tab; each tab keeps its own drawing and undo history', async () => {
+    const tabs = () => p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      return { count: a.docs.length, active: a.docs.findIndex((d: any) => d.diagram === a.diagram), nodes: a.diagram.nodes.length };
+    });
     await p3.locator('.tile').first().click();
-    await p3.click('[data-act="undo"]');
-    p3.once('dialog', (d: any) => d.accept());
+    const first = await tabs();
     await p3.click('[data-act="new"]');
-    await p3.click('[data-act="redo"]');
-    assert(await p3.locator('#canvas .node').count() === 0, 'redo resurrected the previous drawing');
+    const second = await tabs();
+    assert(second.count === first.count + 1 && second.nodes === 0, `New did not open an empty tab: ${JSON.stringify(second)}`);
+    assert((await p3.locator('#doc-tabs .doc-tab').count()) === second.count, 'tab strip out of step');
+    // Draw in the new tab, then undo there: the first tab is untouched.
+    await p3.locator('.tile').nth(1).click();
+    await p3.locator('.tile').nth(2).click();
+    assert((await tabs()).nodes === 2, 'could not draw in the new tab');
     await p3.click('[data-act="undo"]');
-    assert(await p3.locator('#canvas .node.image').count() === 1, 'New could not be undone');
+    assert((await tabs()).nodes === 1, 'undo in the new tab');
+    await p3.fill('#diagram-name', 'Second diagram');
+    await p3.press('#diagram-name', 'Enter');
+    await p3.locator('#doc-tabs .doc-tab', { hasText: 'Second diagram' }).waitFor();
+    // Switch back: the first drawing, as it was.
+    await p3.locator('#doc-tabs .doc-tab').nth(first.active).click();
+    const back = await tabs();
+    assert(back.nodes === first.nodes, `first tab changed: ${JSON.stringify(back)}`);
+    // The + button also opens a tab; closing it returns to a neighbour.
+    await p3.click('#doc-tabs [data-act="new-tab"]');
+    assert((await tabs()).count === second.count + 1, '+ did not add a tab');
+    await p3.locator('#doc-tabs .doc-tab.active .doc-close').click();
+    assert((await tabs()).count === second.count, 'close did not remove the tab');
+    // Every tab comes back after a reload.
+    await p3.waitForSelector('#status[data-autosave="ready"]');
+    await p3.reload();
+    await p3.waitForSelector('.tile');
+    const names = await p3.locator('#doc-tabs .doc-name').allTextContents();
+    assert(names.length === second.count && names.includes('Second diagram'), `after reload: ${JSON.stringify(names)}`);
+    // Closing a tab with unsaved changes asks first.
+    let asked = '';
+    p3.once('dialog', (d: any) => { asked = d.message(); d.dismiss(); });
+    await p3.locator('#doc-tabs .doc-tab', { hasText: 'Second diagram' }).locator('.doc-close').click();
+    assert(asked.includes('Second diagram') && (await p3.locator('#doc-tabs .doc-tab').count()) === second.count, 'unsaved tab closed without asking');
+    await p3.screenshot({ path: join(OUT, 'e2e-tabs.png') });
+    return `${names.length} tabs restored after reload: ${names.join(' | ')}`;
   });
 
   await step('removing a custom icon keeps its artwork on canvas and in the next saved file', async () => {
@@ -814,7 +847,6 @@ async function main() {
     const saved = JSON.parse(bytes.toString('utf8'));
     assert(saved.edges.length === 2 && saved.edges[0].from === saved.edges[0].to, 'loop missing from save');
     assert(saved.edges[1].toPoint?.x === 260 && saved.edges[1].toPoint.y === 100, 'free endpoint missing from save');
-    p3.once('dialog', (d: any) => d.accept());
     await p3.click('[data-act="new"]');
     await p3.setInputFiles('#open-file', { name: 'connectors.awsarch.json', mimeType: 'application/json', buffer: bytes });
     await p3.waitForFunction(() => document.querySelectorAll('#canvas .edge').length === 2);
@@ -833,7 +865,6 @@ async function main() {
     const node = (id: string) => diagram.nodes.find((n: any) => n.id === id);
     assert(diagram.edges.length === 1 && node(diagram.edges[0].from).iconRef === 'aws/service/aws-lambda' &&
       node(diagram.edges[0].to).iconRef === 'aws/service/amazon-simple-storage-service', 'incorrect icons or connector direction');
-    p3.once('dialog', (d: any) => d.accept());
     await p3.click('[data-act="new"]');
     await p3.setInputFiles('#open-file', { name: 'converted.awsarch.json', mimeType: 'application/json', buffer: saved });
     await p3.waitForFunction(() => document.querySelectorAll('#canvas .node.icon image').length === 2);
@@ -855,7 +886,6 @@ async function main() {
   });
 
   await step('public clients can connect through the Internet to a generic web server', async () => {
-    p3.once('dialog', (d: any) => d.accept());
     await p3.click('[data-act="new"]');
     await p3.fill('#search', '');
     await p3.getByRole('tab', { name: 'All AWS Icons' }).click();
@@ -1038,7 +1068,6 @@ async function main() {
 
   await step('VPC Lattice Service Network has a usable boundary and standalone SVG', async () => {
     await p3.bringToFront();
-    p3.once('dialog', (d: any) => d.accept());
     await p3.click('[data-act="new"]');
     await p3.waitForFunction(() => (window as any).__awsab.diagram.nodes.length === 0);
     await p3.getByRole('tab', { name: 'VPC Lattice', exact: true }).click();
@@ -1103,7 +1132,6 @@ async function main() {
     assert(/marker-start="url\(#arrow\)" marker-end="url\(#arrow\)"/.test(svg), 'two-way arrows were missing from SVG export');
     const [jsonDl] = await Promise.all([p3.waitForEvent('download'), p3.locator('[data-act="save"]').first().click()]);
     const saved = readFileSync(await jsonDl.path());
-    p3.once('dialog', (d: any) => d.accept());
     await p3.click('[data-act="new"]');
     await p3.setInputFiles('#open-file', jsonFile(saved));
     await p3.waitForFunction(() => (window as any).__awsab.diagram.edges.length === 4);

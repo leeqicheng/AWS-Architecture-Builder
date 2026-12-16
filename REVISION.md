@@ -3,6 +3,12 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 21 — tabs (version 1.21.0)
+
+- Several diagrams can be open at once, each in a tab above the canvas (`#doc-tabs`). **New** and **+** open an empty diagram in a new tab. **Open / Import** (`App.setDiagram`) opens in a new tab, or reuses the current tab when it is blank and untouched. Closing a tab with unsaved changes asks first; closing the last tab leaves an empty one.
+- Each tab is a `Doc` in `App.docs` with its own diagram, selection, undo/redo, password keys and view. `App.diagram`, `selection` and the history fields are getters onto the showing tab, so the rest of the code is unchanged.
+- Drafts are stored per tab in IndexedDB (`diagram:<id>`), with a `workspace` record listing the tabs, the active one and those with unsaved changes. A single draft from earlier versions is restored as the first tab. A tab counts as unsaved until it is saved to a file (*Save* marks it saved).
+
 ## Revision 20 — What's new (version 1.20.0)
 
 - A **What's new** button at the bottom right of the app (in a full-width status bar) opens the version history: every release, newest first, with *New*, *Improved* and *Fixed* lists. A red dot marks it until the current version has been opened (`awsab.seenVersion` in localStorage).
@@ -70,7 +76,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 20)
+## Current state (revision 21)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,

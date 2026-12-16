@@ -10,9 +10,9 @@ import { buildCatalogue } from '../icon-library/core/catalogue.ts';
 import { diffManifests, mergeForInstall, type LibraryDiff } from '../icon-library/core/update.ts';
 import type { CatalogueBuild, IconEntry, IconManifest } from '../icon-library/core/types.ts';
 import { bundledLibrary, toDataUrl, type InstalledLibrary } from '../icon-library/library.ts';
-import { clearInstalledOverride, loadDraft, saveInstalledOverride } from './store.ts';
+import { clearInstalledOverride, saveInstalledOverride } from './store.ts';
 import { esc } from './render.ts';
-import { usedIconRefs, validateDiagram } from './model.ts';
+import { usedIconRefs } from './model.ts';
 
 export function openAdmin(app: App): void {
   let dlg = document.getElementById('admin') as HTMLDialogElement | null;
@@ -105,7 +105,7 @@ function renderOverview(app: App, dlg: HTMLDialogElement): void {
         },
       });
       if (build.manifest.icons.length === 0) throw new Error('No AWS icons found in this ZIP. Is it the official Icon package?');
-      renderReview(app, dlg, build, diffManifests(m, build.manifest), await savedRefs());
+      renderReview(app, dlg, build, diffManifests(m, build.manifest), await savedRefs(app));
     } catch (e) {
       prog.textContent = `Import failed: ${(e as Error).message}`;
     }
@@ -116,14 +116,10 @@ function preview(entry: IconEntry, src: string | undefined, extra = ''): string 
   return `<figure class="pv" title="${esc(entry.fullName)}\n${esc(entry.sourceName)}">${src ? `<img src="${src}" alt="">` : '<span class="noimg">?</span>'}<figcaption>${esc(entry.name)}${extra}</figcaption></figure>`;
 }
 
-async function savedRefs(): Promise<Set<string>> {
+/** Icons used by any open tab, so the review can warn before one of them is removed. */
+async function savedRefs(app: App): Promise<Set<string>> {
   const refs = new Set<string>();
-  try {
-    const saved = await loadDraft();
-    if (saved) usedIconRefs(validateDiagram(saved)).forEach((r) => refs.add(r));
-  } catch {
-    /* ignore */
-  }
+  for (const d of app.openDiagrams()) usedIconRefs(d).forEach((r) => refs.add(r));
   return refs;
 }
 
