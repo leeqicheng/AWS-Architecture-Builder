@@ -1,0 +1,173 @@
+/**
+ * Version history shown under "What's new" (bottom right of the app).
+ *
+ * Add an entry at the TOP for every change that users can notice, and set the same version in
+ * package.json (a test checks they match). Write for users, not developers: what they can now do,
+ * or what no longer goes wrong.
+ */
+export interface Release {
+  version: string;
+  date: string;
+  title: string;
+  /** New features. */
+  added?: string[];
+  /** Existing features that work better. */
+  improved?: string[];
+  /** Bugs fixed. */
+  fixed?: string[];
+}
+
+export const CHANGELOG: Release[] = [
+  {
+    version: '1.20.0',
+    date: '2026-12-16',
+    title: "What's new",
+    added: ["This What's new panel (bottom right), listing every version with its new features and fixes. A dot marks it when there is something you have not seen yet."],
+  },
+  {
+    version: '1.19.0',
+    date: '2026-12-16',
+    title: 'Edit password',
+    added: [
+      'Password… in the toolbar gives a diagram an edit password. Anyone can open the saved file and view, copy or export it; editing needs “Unlock to edit” and the password.',
+      'The app warns you if a protected file was changed outside it without the password.',
+    ],
+  },
+  {
+    version: '1.18.0',
+    date: '2026-12-14',
+    title: 'Two-way arrows and four-side connection handles',
+    added: [
+      'Arrowheads at the start, the end, both ends or neither. draw.io arrow settings are imported.',
+      'A selected shape shows a connection handle on each side: drag from the side you want the line to leave.',
+    ],
+  },
+  {
+    version: '1.17.0',
+    date: '2026-12-14',
+    title: 'VPC Lattice and networking symbols',
+    added: ['A VPC Lattice library tab: the official logo, the service network boundary and 17 resource shapes, each marked SHAPE.'],
+    improved: ['Clearer pictorial shapes for the other networking stand-ins. Existing diagrams keep working.'],
+  },
+  {
+    version: '1.16.0',
+    date: '2026-12-14',
+    title: 'Copy and paste',
+    added: ['Copy and paste selected items within a diagram or between browser tabs, with their contents, connections and artwork. Paste can be undone.'],
+  },
+  {
+    version: '1.15.0',
+    date: '2026-12-14',
+    title: 'Smooth dragging on big diagrams',
+    improved: ['On big diagrams only the lines near what you drag move until you let go: a drag frame takes about 40 ms instead of about 1 s with 300 lines.'],
+  },
+  {
+    version: '1.14.0',
+    date: '2026-12-14',
+    title: 'Rectangle selection',
+    added: ['Shift- or Ctrl-drag on empty canvas to select everything inside a rectangle.'],
+  },
+  {
+    version: '1.13.0',
+    date: '2026-12-14',
+    title: 'Choose where a line attaches',
+    added: [
+      'Drag the diamond at the end of a selected line to pin it to another side, reconnect it to another shape, or leave the end free. Double-click to unpin.',
+      'Leaves from and Arrives at menus in the line properties. draw.io attachment points are imported.',
+    ],
+    fixed: ['Grabbing a line end again right after a drag no longer counts as a double-click.'],
+  },
+  {
+    version: '1.12.0',
+    date: '2026-12-14',
+    title: 'Servers & Clients',
+    added: ['A Servers & Clients tab with 22 generic symbols such as web servers, virtual machines, public clients and gateways.'],
+  },
+  {
+    version: '1.11.0',
+    date: '2026-12-14',
+    title: 'Editable diagrams from pictures',
+    added: ['Opening a PNG or JPEG of a diagram can find AWS icons and arrows in it and turn them into an editable diagram, after you review the matches.'],
+  },
+  {
+    version: '1.10.0',
+    date: '2026-12-14',
+    title: 'draw.io PNG import',
+    fixed: ['PNGs exported by older draw.io versions, and PNGs with unusual metadata, now import as editable diagrams.'],
+    improved: ['A PNG without diagram data explains how to export an editable copy before placing it as a background.'],
+  },
+  {
+    version: '1.9.0',
+    date: '2026-12-14',
+    title: 'Saving and editing fixes',
+    improved: ['Autosave keeps larger diagrams and tells you when it fails, so you can save by hand.'],
+    fixed: [
+      'Removing a custom icon from the library no longer removes its artwork from diagrams.',
+      'New and Open no longer leave a stale redo history.',
+      'Duplicated connections keep their bends.',
+      'draw.io self-loops and lines with free ends are imported and survive saving.',
+    ],
+  },
+  {
+    version: '1.8.0',
+    date: '2026-12-14',
+    title: 'Numbered steps for walkthroughs (TRA)',
+    added: [
+      'Numbered badges with a description and an arrow to their component. They follow the component and can be re-aimed with the mouse.',
+      'A steps legend that keeps itself up to date, renumbering and per-step colours.',
+    ],
+  },
+  {
+    version: '1.7.0',
+    date: '2026-12-14',
+    title: 'Faster, more reliable line routing',
+    improved: ['Routing 300 lines among 200 icons went from 211 s to about 2 s.'],
+    fixed: [
+      'Lines sometimes gave up and were drawn straight through other shapes.',
+      'Lines could run through icon labels wider than their icon, or back through their own end shapes.',
+      'Bend points could vanish from a line, leaving no handle to drag.',
+    ],
+  },
+  {
+    version: '1.6.0',
+    date: '2026-12-14',
+    title: 'Lines route around shapes',
+    added: [
+      'Lines route around icons, labels and boundary titles with right angles, and re-route as you drag.',
+      'Add, move and remove bends by hand; switch any line, or all of them, between right-angled and straight.',
+    ],
+  },
+  {
+    version: '1.5.0',
+    date: '2026-12-14',
+    title: 'Better draw.io matching',
+    fixed: ['Real draw.io files, which store internal shape names, now match the right AWS icons (97% of shapes).'],
+  },
+  {
+    version: '1.4.0',
+    date: '2026-12-14',
+    title: 'draw.io import',
+    added: [
+      'Open draw.io files (.drawio, .xml, and PNG or SVG exports with the diagram embedded) as editable diagrams, with an import report.',
+      'Plain pictures are placed as a locked background to trace over.',
+    ],
+  },
+  {
+    version: '1.3.0',
+    date: '2026-12-14',
+    title: 'Portable app',
+    added: ['A ready-to-use app folder: double-click AWS Architecture Builder.html to run it offline.'],
+  },
+  {
+    version: '1.0.0',
+    date: '2026-12-14',
+    title: 'First version',
+    added: [
+      'Offline AWS architecture diagram editor with all 809 official AWS icons.',
+      'Boundaries, connections, labels, undo and redo; save, open, and export to SVG, PNG and HTML.',
+      'Offline icon library updates from the official AWS package.',
+    ],
+  },
+];
+
+export const APP_VERSION = CHANGELOG[0].version;

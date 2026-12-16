@@ -1180,6 +1180,24 @@ async function main() {
     return 'set, saved without the password, opened view-only (drag/delete/undo blocked), wrong password refused, unlocked and edited, outside change flagged, removed';
   });
 
+  await step("what's new: the bottom-right button lists every version with its features and fixes", async () => {
+    const btn = p3.locator('#whats-new');
+    const box = (await btn.boundingBox())!;
+    const vp = p3.viewportSize()!;
+    assert(box.x + box.width > vp.width - 40 && box.y + box.height > vp.height - 40, `not at the bottom right: ${JSON.stringify(box)}`);
+    assert(await btn.locator('.dot').isVisible(), 'no dot for an unseen version');
+    await btn.click();
+    const dlg = p3.locator('#whats-new-dialog');
+    await dlg.waitFor();
+    const releases = await dlg.locator('.release').count();
+    const fixes = await dlg.locator('.release h4.fixed').count();
+    const first = await dlg.locator('.release .ver').first().textContent();
+    assert(releases >= 10 && fixes >= 3, `${releases} releases, ${fixes} with fixes`);
+    await dlg.locator('[data-x]').first().click();
+    assert(!(await btn.locator('.dot').isVisible()), 'dot still shown after reading');
+    return `${releases} versions, newest ${first}`;
+  });
+
   await p3ctx.close();
 
   await step('no network requests and no page errors', async () => {

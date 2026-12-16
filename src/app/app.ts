@@ -8,6 +8,7 @@ import { prefs, loadCustomIcons, saveCustomIcons, saveDraft } from './store.ts';
 import { openAdmin } from './admin.ts';
 import { OPEN_ACCEPT, openFile } from './importer.ts';
 import { placeStep } from './steps.ts';
+import { APP_VERSION, CHANGELOG } from './changelog.ts';
 import { keyFits, protect, sign, unlock, type EditKey } from './protect.ts';
 import { insertFragment, selectedFragment } from './clipboard.ts';
 
@@ -101,10 +102,13 @@ export class App {
   </aside>
   <section class="canvas-wrap">
     <div id="canvas-host" class="canvas-host"></div>
-    <div id="status" class="status"></div>
   </section>
   <aside id="props" class="props" aria-label="Properties"></aside>
-</main>`;
+</main>
+<footer class="statusbar">
+  <div id="status" class="status"></div>
+  <button id="whats-new" class="whats-new" title="Version history: new features and fixes">What's new <span class="ver">v${APP_VERSION}</span><span class="dot" hidden></span></button>
+</footer>`;
     for (const id of ['diagram-name', 'search', 'category', 'legacy', 'grid', 'count', 'props', 'status', 'zoom', 'open-file', 'custom-file', 'add-custom']) {
       this.el[id] = root.querySelector(`#${id}`)!;
     }
@@ -113,6 +117,7 @@ export class App {
     this.bindLibrary(root);
     this.bindKeys();
     this.bindClipboard();
+    this.bindWhatsNew(root);
     (this.el['diagram-name'] as HTMLInputElement).value = this.diagram.name;
     this.refreshCategories();
     this.renderLibrary();
@@ -1001,6 +1006,37 @@ export class App {
     (this.el['diagram-name'] as HTMLInputElement).disabled = ro;
   }
 
+  /* ---------------------------------------------------------- what's new */
+
+  private bindWhatsNew(root: HTMLElement): void {
+    const btn = root.querySelector<HTMLButtonElement>('#whats-new')!;
+    const dot = btn.querySelector<HTMLElement>('.dot')!;
+    dot.hidden = prefs.seenVersion() === APP_VERSION;
+    btn.addEventListener('click', () => {
+      prefs.setSeenVersion(APP_VERSION);
+      dot.hidden = true;
+      this.showWhatsNew();
+    });
+  }
+
+  /** The version history: every release with its new features, improvements and fixes. */
+  showWhatsNew(): void {
+    let dlg = document.getElementById('whats-new-dialog') as HTMLDialogElement | null;
+    if (!dlg) {
+      dlg = document.createElement('dialog');
+      dlg.id = 'whats-new-dialog';
+      dlg.className = 'admin whats-new-dialog';
+      document.body.appendChild(dlg);
+    }
+    dlg.innerHTML = `<div class="admin-head"><h2>What's new</h2><button class="close" data-x aria-label="Close">×</button></div>
+      <p class="hint">You are using version ${esc(APP_VERSION)}. Newest first.</p>
+      <div class="releases">${CHANGELOG.map((r, i) => releaseHtml(r, i === 0)).join('')}</div>`;
+    dlg.onclick = (e) => {
+      if ((e.target as Element).closest('[data-x]') || e.target === dlg) dlg!.close();
+    };
+    dlg.showModal();
+  }
+
   /* ------------------------------------------------------------ password */
 
   /** Asks for the edit password; on success the diagram becomes editable. */
@@ -1113,6 +1149,15 @@ export class App {
     dlg.showModal();
     dlg.querySelector<HTMLInputElement>('#pw-new')!.focus();
   }
+}
+
+function releaseHtml(r: (typeof CHANGELOG)[number], current: boolean): string {
+  const list = (cls: string, label: string, items?: string[]) =>
+    items?.length ? `<h4 class="${cls}">${label}</h4><ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  return `<section class="release${current ? ' current' : ''}">
+    <h3><span class="ver">v${esc(r.version)}</span> ${esc(r.title)} <time>${esc(r.date)}</time></h3>
+    ${list('added', 'New', r.added)}${list('improved', 'Improved', r.improved)}${list('fixed', 'Fixed', r.fixed)}
+  </section>`;
 }
 
 function sideSelect(id: string, label: string, value: Side | undefined): string {
