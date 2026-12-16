@@ -153,6 +153,22 @@ password.
   shows outside edits. It does not stop someone who rewrites the file by hand from removing it.
 - If you forget the password, you can still view and export the diagram, but not edit it.
 
+## Putting it on SharePoint
+
+`app/SharePoint/AWS-Architecture-Builder.aspx` is the same single-file app, named `.aspx`. SharePoint
+(2010 and later) shows `.aspx` pages in the browser, but downloads `.html` files instead of showing them.
+Upload it to a document library or *Site Assets* and click it.
+
+- It contains no server code. The build checks that nothing in it looks like ASP.NET code (`<%`,
+  `#include`, `runat=`), so SharePoint's page parser passes it through unchanged.
+- The file is pure ASCII, so it works whatever character encoding the server assumes. An end-to-end check
+  serves it over plain http with a Windows-1252 header, as SharePoint can.
+- Over plain http the browser offers no Web Crypto; the edit password uses its built-in fallback.
+- Diagrams are kept in each person's browser for that site, and in the files they save. Nothing is
+  stored on SharePoint unless you upload a saved diagram file.
+- Use Microsoft Edge or Google Chrome. Internet Explorer, and Edge in Internet Explorer mode, can't run
+  the app: the page then says so instead of staying blank.
+
 ## Privacy and security
 
 - **No network access at all.** The page's Content-Security-Policy blocks network requests

@@ -10,6 +10,9 @@ const ROOT = resolve(import.meta.dirname, '..');
 const OUT = join(ROOT, 'app');
 mkdirSync(OUT, { recursive: true });
 copyFileSync(join(ROOT, 'dist', 'AWS-Architecture-Builder.html'), join(OUT, 'AWS Architecture Builder.html'));
+// The same file, named for SharePoint: upload it to a document library and open it in the browser.
+mkdirSync(join(OUT, 'SharePoint'), { recursive: true });
+copyFileSync(join(ROOT, 'dist', 'AWS-Architecture-Builder.html'), join(OUT, 'SharePoint', 'AWS-Architecture-Builder.aspx'));
 copyFileSync(join(ROOT, 'LICENSE'), join(OUT, 'LICENSE.txt'));
 const m = JSON.parse(readFileSync(join(ROOT, 'icon-library', 'aws-icons-manifest.json'), 'utf8'));
 writeFileSync(
@@ -64,6 +67,14 @@ NUMBERED STEPS (FOR WALKTHROUGHS SUCH AS A TRA)
   point it elsewhere, drag the red dot under the badge onto another
   component. "Steps legend" adds a box listing every step in order, kept
   up to date. "Renumber" closes gaps after deleting a step.
+
+PUTTING IT ON SHAREPOINT (2010 OR LATER)
+  Upload SharePoint\AWS-Architecture-Builder.aspx to a document library
+  (or Site Assets) and click it to open it in the browser. It is the same
+  app as the .html file, renamed, because SharePoint downloads .html files
+  instead of showing them. It contains no server code, so SharePoint runs
+  nothing; diagrams stay in each person's browser and in files they save.
+  Open it in Microsoft Edge or Google Chrome, not Internet Explorer.
 
 BROWSERS
   Tested with Chromium-based browsers (Google Chrome, Microsoft Edge).

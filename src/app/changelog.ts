@@ -19,6 +19,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.23.0',
+    date: '2026-12-16',
+    title: 'Works as a SharePoint page',
+    added: ['A copy named AWS-Architecture-Builder.aspx (in the app folder, under SharePoint) to upload to a SharePoint document library and open in the browser.'],
+    fixed: [
+      'The app no longer stays blank when a server (such as SharePoint) declares a different character encoding: the file is now plain ASCII.',
+      'Browsers that cannot run the app, such as Internet Explorer, now show a message saying to use Edge or Chrome instead of a blank page.',
+    ],
+  },
+  {
     version: '1.22.0',
     date: '2026-12-16',
     title: 'Save keeps the file name',

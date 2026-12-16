@@ -3,6 +3,16 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 23 — SharePoint compatibility (version 1.23.0)
+
+- `npm run release` also writes `app/SharePoint/AWS-Architecture-Builder.aspx`, a byte-identical copy of the standalone file named for SharePoint, which downloads `.html` files but shows `.aspx` pages. Git stores the identical blob once.
+- `scripts/make-standalone.ts` now:
+  - writes the file as pure ASCII (`\uXXXX` in scripts, CSS escapes in styles, character references in HTML), before the script hashes are taken;
+  - fails the build if the output has a non-ASCII character or anything ASP.NET would parse as server code (`<%`, `<!-- #include`, `runat=`).
+- Why: ASP.NET reads a page without a byte-order mark in the server's code page, and SharePoint can declare that charset. The previous build then failed its CSP hashes and stayed blank, which was confirmed by serving it with `charset=windows-1252`.
+- `index.html` asks IE for its newest mode (`X-UA-Compatible: IE=edge`). It also shows a static "open in Edge or Chrome" message that the app replaces when it starts, so unsupported browsers aren't left blank.
+- New end-to-end check: the page is served over plain http as `…/Shared Documents/AWS-Architecture-Builder.aspx` with a Windows-1252 header, under a non-localhost name, so there is no secure context and no Web Crypto. It checks that the app starts, its text is intact, and the edit password works through the script fallback.
+
 ## Revision 22 — Save keeps the file name (version 1.22.0)
 
 - Each tab remembers the file it was opened from (`Doc.fileName`, passed by `importer.ts` to `App.setDiagram`) and, after a Save, the name it was saved as. It is kept across reloads in the `workspace` record (`files`).
@@ -82,7 +92,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 22)
+## Current state (revision 23)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -100,7 +110,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - **Status:** all checks passed at the last run.
   - `npm test`: 239 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 37 end-to-end checks
+  - `npm run test:e2e`: 38 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 
