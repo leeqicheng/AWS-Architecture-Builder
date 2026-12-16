@@ -3,6 +3,13 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 19 — edit password
+
+- **Password…** in the toolbar sets, changes or removes an edit password, or locks the diagram again. The saved file stays viewable by anyone; when it is opened, the diagram is view-only (pan, zoom, select, copy, export) until **Unlock to edit** is given the password.
+- The file stores a `protection` record: a random salt, PBKDF2-SHA256 (60,000 iterations) and a check value derived from the password, never the password. It also stores an HMAC of the diagram content under a key only the password yields. Each edit made while unlocked re-signs it, so a change made outside the app without the password is reported on the next unlock.
+- Limits (stated in the dialog): the diagram is not encrypted, so someone who rewrites the file by hand can remove the protection. It stops edits in the app and makes outside edits visible.
+- SHA-256, HMAC and PBKDF2 also have plain-script versions in `src/app/protect.ts`, because Web Crypto is missing from pages served over plain http (for example an intranet site); tests check them against Node's crypto. View-only mode is enforced in the editor, the keyboard and paste handlers, the library, and the properties panel, and `App.commit()` reverts any change to a locked diagram.
+
 ## Revision 18 — two-way arrows and four-side connection handles
 
 - A selected box or icon shows a connector handle on each side. Dropping near a target edge pins the arrival side; dropping in the centre keeps automatic routing.
@@ -57,7 +64,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 18)
+## Current state (revision 19)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -73,9 +80,9 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 226 unit tests, including the routing stress tests
+  - `npm test`: 232 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 34 end-to-end checks
+  - `npm run test:e2e`: 35 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 

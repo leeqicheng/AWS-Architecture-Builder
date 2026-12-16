@@ -8,6 +8,7 @@ import { prefs, loadCustomIcons, saveCustomIcons, saveDraft } from './store.ts';
 import { openAdmin } from './admin.ts';
 import { OPEN_ACCEPT, openFile } from './importer.ts';
 import { placeStep } from './steps.ts';
+import { keyFits, protect, sign, unlock, type EditKey } from './protect.ts';
 import { insertFragment, selectedFragment } from './clipboard.ts';
 
 const DEFAULT_SIZE: Record<string, number> = { service: 64, resource: 48, general: 48, category: 64, group: 40, shape: 64, enterprise: 56, custom: 64 };
@@ -20,6 +21,9 @@ export class App {
   private undoStack: string[] = [];
   private redoStack: string[] = [];
   private last: string;
+  /** Keys for editing password-protected diagrams, once their password has been given. Never saved.
+   *  Earlier ones are kept so that undoing a password change does not lock the diagram. */
+  private editKeys: EditKey[] = [];
   private pendingDraft?: string;
   private savingDraft = false;
   private draftFailed = false;
@@ -74,6 +78,8 @@ export class App {
     <button data-act="add-legend" title="Add a list of all steps with their descriptions, kept up to date">Steps legend</button>
   </div>
   <div class="tb-group right">
+    <button data-act="unlock" class="unlock" title="This diagram has an edit password. Anyone can view it; enter the password to edit." hidden>🔒 Unlock to edit</button>
+    <button data-act="password" title="Set, change or remove the edit password, or lock the diagram">Password…</button>
     <button data-act="admin" title="Manage the offline AWS icon library">Icon Library</button>
   </div>
   <input type="file" id="open-file" accept="${OPEN_ACCEPT}" hidden>
@@ -116,7 +122,29 @@ export class App {
 
   /* ------------------------------------------------------------------ state */
 
+  /** A password-protected diagram that has not been unlocked: it can be viewed, not changed. */
+  get readOnly(): boolean {
+    return !!this.diagram.protection && !this.editKey;
+  }
+
+  /** The key that unlocks the current diagram's protection, if it has been given. */
+  private get editKey(): EditKey | null {
+    return this.editKeys.find((k) => keyFits(this.diagram, k)) ?? null;
+  }
+
   commit(): void {
+    if (this.readOnly) {
+      // Nothing may change a locked diagram: put back anything that slipped through.
+      if (JSON.stringify(this.diagram) !== this.last) this.restore(this.last);
+      else {
+        this.editor.render();
+        this.renderProps();
+        this.updateStatus();
+      }
+      return;
+    }
+    // Keep the content signature of a protected diagram current, so its file shows no outside change.
+    if (this.diagram.protection && this.editKey) this.diagram.protection.mac = sign(this.editKey, this.diagram);
     const now = JSON.stringify(this.diagram);
     if (now !== this.last) {
       this.undoStack.push(this.last);
@@ -142,6 +170,7 @@ export class App {
   }
 
   undo(): void {
+    if (this.readOnly) return;
     const prev = this.undoStack.pop();
     if (prev === undefined) return;
     this.redoStack.push(this.last);
@@ -149,6 +178,7 @@ export class App {
   }
 
   redo(): void {
+    if (this.readOnly) return;
     const next = this.redoStack.pop();
     if (next === undefined) return;
     this.undoStack.push(this.last);
@@ -160,6 +190,8 @@ export class App {
     if (this.undoStack.length > 200) this.undoStack.shift();
     this.redoStack = [];
     this.diagram = d;
+    // A newly opened protected diagram starts view-only.
+    this.editKeys = [];
     this.embedCustomIcons(d);
     this.selection.clear();
     this.last = JSON.stringify(d);
@@ -167,6 +199,7 @@ export class App {
     (this.el['diagram-name'] as HTMLInputElement).value = d.name;
     this.editor.fit();
     this.renderProps();
+    this.updateStatus();
   }
 
   private async autosave(): Promise<void> {
@@ -217,6 +250,7 @@ export class App {
 
   /** Adds a catalogue item to the canvas, centred at world (x, y). Returns the node id. */
   addItem(itemId: string, x: number, y: number): string | undefined {
+    if (this.readOnly) return undefined;
     const item = this.lib.resolve(itemId);
     if (!item) return undefined;
     let node: DiagramNode;
@@ -372,6 +406,12 @@ export class App {
           break;
         case 'admin':
           openAdmin(this);
+          break;
+        case 'unlock':
+          void this.askUnlock();
+          break;
+        case 'password':
+          this.passwordDialog();
           break;
         case 'add-step':
           this.addStep();
@@ -577,6 +617,16 @@ export class App {
   }
 
   renderProps(): void {
+    this.renderPropsPanel();
+    if (!this.readOnly) return;
+    // View only: the panel shows the values but nothing in it can be changed.
+    const p = this.el.props;
+    p.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLSelectElement | HTMLTextAreaElement>('input, button, select, textarea').forEach((el) => (el.disabled = true));
+    p.insertAdjacentHTML('afterbegin', `<div class="readonly-note">🔒 <b>View only.</b> This diagram has an edit password. <button data-unlock class="primary small">Unlock to edit</button></div>`);
+    p.querySelector('[data-unlock]')!.addEventListener('click', () => void this.askUnlock());
+  }
+
+  private renderPropsPanel(): void {
     const p = this.el.props;
     const sel = [...this.selection];
     const d = this.diagram;
@@ -841,6 +891,7 @@ export class App {
   }
 
   duplicate(): void {
+    if (this.readOnly) return;
     const fragment = selectedFragment(this.diagram, this.selection, false);
     if (!fragment.nodes.length) return;
     this.selection = insertFragment(this.lib, this.diagram, fragment, 30, 30, this.selection);
@@ -857,7 +908,7 @@ export class App {
       e.preventDefault();
     });
     document.addEventListener('paste', (e) => {
-      if (!e.clipboardData || textField(e)) return;
+      if (!e.clipboardData || textField(e) || this.readOnly) return;
       const text = e.clipboardData.getData('text/plain');
       if (!text || text.length > 64 * 1024 * 1024 || !text.trimStart().startsWith('{')) return;
       let fragment: Diagram;
@@ -885,6 +936,18 @@ export class App {
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, select, dialog')) return;
       const mod = e.ctrlKey || e.metaKey;
+      if (this.readOnly) {
+        // View only: select all, clear the selection and copy (handled by the copy event) still work.
+        if (mod && e.key.toLowerCase() === 'a') {
+          e.preventDefault();
+          this.selection = new Set([...this.diagram.nodes, ...this.diagram.edges].map((item) => item.id));
+          this.selectionChanged();
+        } else if (e.key === 'Escape') {
+          this.selection.clear();
+          this.selectionChanged();
+        }
+        return;
+      }
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) this.redo();
@@ -927,6 +990,128 @@ export class App {
       (missing ? ` · ⚠ ${missing} missing icon reference(s)` : '') +
       (this.savingDraft ? ' · Autosaving…' : this.draftFailed ? ' · Autosave failed. Use Save to keep this diagram.' : '');
     this.el.status.dataset.autosave = this.savingDraft ? 'pending' : this.draftFailed ? 'failed' : 'ready';
+    const ro = this.readOnly;
+    if (ro) this.el.status.textContent += ' · 🔒 View only: unlock with the password to edit';
+    else if (this.diagram.protection) this.el.status.textContent += ' · Edit password set (unlocked)';
+    document.body.classList.toggle('readonly', ro);
+    const root = this.el.props.ownerDocument;
+    root.querySelector<HTMLElement>('[data-act="unlock"]')!.hidden = !ro;
+    root.querySelector<HTMLElement>('[data-act="password"]')!.hidden = ro;
+    for (const act of ['undo', 'redo', 'add-step', 'add-legend']) root.querySelector<HTMLButtonElement>(`[data-act="${act}"]`)!.disabled = ro;
+    (this.el['diagram-name'] as HTMLInputElement).disabled = ro;
+  }
+
+  /* ------------------------------------------------------------ password */
+
+  /** Asks for the edit password; on success the diagram becomes editable. */
+  async askUnlock(): Promise<boolean> {
+    if (!this.readOnly) return true;
+    const dlg = passwordDialogElement();
+    dlg.innerHTML = `<form method="dialog" class="pw-form">
+      <div class="admin-head"><h2>Unlock to edit</h2><button type="button" class="close" data-x>×</button></div>
+      <p>Anyone can view this diagram. Enter its edit password to change it.</p>
+      <label>Password<input type="password" id="pw-unlock" autocomplete="current-password" required></label>
+      <p class="pw-error" role="alert"></p>
+      <div class="btns"><button type="button" data-x>Cancel</button><button type="submit" class="primary">Unlock</button></div>
+    </form>`;
+    return new Promise((resolve) => {
+      const form = dlg.querySelector('form')!;
+      const input = dlg.querySelector<HTMLInputElement>('#pw-unlock')!;
+      const error = dlg.querySelector<HTMLElement>('.pw-error')!;
+      let done = false;
+      const finish = (ok: boolean) => {
+        if (done) return;
+        done = true;
+        if (dlg.open) dlg.close();
+        resolve(ok);
+      };
+      dlg.querySelectorAll('[data-x]').forEach((b) => b.addEventListener('click', () => finish(false)));
+      dlg.oncancel = () => finish(false);
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const submit = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
+        submit.disabled = true;
+        error.textContent = 'Checking…';
+        const result = await unlock(this.diagram, input.value);
+        submit.disabled = false;
+        if (!result) {
+          error.textContent = 'That password is not right.';
+          input.select();
+          return;
+        }
+        this.editKeys.push(result.key);
+        this.editor.render();
+        this.renderProps();
+        this.updateStatus();
+        if (!result.intact) {
+          error.textContent = '';
+          form.innerHTML = `<div class="admin-head"><h2>Unlocked</h2></div>
+            <p class="pw-warning">⚠ This diagram was changed outside the app, without the password, after it was last saved with it.
+            Check it before you save it again; saving accepts the changes.</p>
+            <div class="btns"><button type="button" class="primary" data-ok>OK</button></div>`;
+          form.querySelector('[data-ok]')!.addEventListener('click', () => finish(true));
+          return;
+        }
+        finish(true);
+      });
+      dlg.showModal();
+      input.focus();
+    });
+  }
+
+  /** Set, change or remove the edit password, or lock the diagram again. */
+  passwordDialog(): void {
+    if (this.readOnly) {
+      void this.askUnlock();
+      return;
+    }
+    const has = !!this.diagram.protection;
+    const dlg = passwordDialogElement();
+    dlg.innerHTML = `<form method="dialog" class="pw-form">
+      <div class="admin-head"><h2>${has ? 'Edit password' : 'Set an edit password'}</h2><button type="button" class="close" data-x>×</button></div>
+      <p>${has ? 'This diagram has an edit password. You can change it, remove it, or lock the diagram now.' : 'Anyone who opens the saved file can still view the diagram, but editing it will need this password.'}</p>
+      <label>${has ? 'New password' : 'Password'}<input type="password" id="pw-new" autocomplete="new-password" minlength="4"></label>
+      <label>Repeat it<input type="password" id="pw-again" autocomplete="new-password"></label>
+      <p class="hint">The file stores a salted check of the password, never the password itself. If you forget it, the diagram can still be viewed and exported, but not edited.
+      The diagram is not encrypted: this stops edits in the app and shows when the file was changed outside it, but someone who rewrites the file by hand can remove the password.</p>
+      <p class="pw-error" role="alert"></p>
+      <div class="btns">
+        ${has ? '<button type="button" data-lock>Lock now</button><button type="button" data-remove class="danger">Remove password</button>' : ''}
+        <button type="button" data-x>Cancel</button><button type="submit" class="primary">${has ? 'Change password' : 'Set password'}</button>
+      </div>
+    </form>`;
+    const close = () => dlg.open && dlg.close();
+    const error = dlg.querySelector<HTMLElement>('.pw-error')!;
+    dlg.querySelectorAll('[data-x]').forEach((b) => b.addEventListener('click', close));
+    dlg.querySelector('[data-lock]')?.addEventListener('click', () => {
+      this.editKeys = [];
+      this.selection.clear();
+      close();
+      this.editor.render();
+      this.renderProps();
+      this.updateStatus();
+    });
+    dlg.querySelector('[data-remove]')?.addEventListener('click', () => {
+      if (!confirm('Remove the edit password? Anyone will be able to edit the saved file.')) return;
+      delete this.diagram.protection;
+      close();
+      this.commit();
+    });
+    dlg.querySelector('form')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pw = dlg.querySelector<HTMLInputElement>('#pw-new')!.value;
+      const again = dlg.querySelector<HTMLInputElement>('#pw-again')!.value;
+      if (pw.length < 4) return void (error.textContent = 'Use at least 4 characters.');
+      if (pw !== again) return void (error.textContent = 'The two passwords are different.');
+      error.textContent = 'Saving…';
+      const { protection, key } = await protect(this.diagram, pw);
+      this.diagram.protection = protection;
+      this.editKeys.push(key);
+      close();
+      this.commit();
+    });
+    dlg.showModal();
+    dlg.querySelector<HTMLInputElement>('#pw-new')!.focus();
   }
 }
 
@@ -1008,3 +1193,14 @@ export async function svgToPng(svg: string, scale: number): Promise<Blob> {
 }
 
 export { loadCustomIcons };
+
+function passwordDialogElement(): HTMLDialogElement {
+  let dlg = document.getElementById('password-dialog') as HTMLDialogElement | null;
+  if (!dlg) {
+    dlg = document.createElement('dialog');
+    dlg.id = 'password-dialog';
+    dlg.className = 'admin import password';
+    document.body.appendChild(dlg);
+  }
+  return dlg;
+}

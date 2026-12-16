@@ -18,6 +18,15 @@ YOUR WORK
     and Open to load it again on any computer.
   - Export gives SVG, PNG or HTML for documents and slides.
 
+EDIT PASSWORD
+  Click "Password..." before saving to give the diagram an edit password.
+  Anyone can open the saved file and view or export it; to change it they
+  must click "Unlock to edit" and type the password. The file keeps a
+  salted check of the password, never the password itself, and the app
+  warns you if the file was changed outside it without the password.
+  The diagram is not encrypted, so this is a guard against unwanted edits,
+  not a way to keep the diagram secret.
+
 BRINGING IN DIAGRAMS FROM DRAW.IO
   Click "Open / Import" (or drag the file onto the canvas) and choose:
   - a .drawio or .xml file saved from draw.io / diagrams.net, or

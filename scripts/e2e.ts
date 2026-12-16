@@ -1112,6 +1112,74 @@ async function main() {
     assert(links.every(([from, , to], i) => savedEdges[i].fromSide === from && savedEdges[i].toSide === to), 'endpoint sides did not survive reopening');
   });
 
+  await step('edit password: anyone can view, editing needs the password, outside changes are flagged', async () => {
+    const state = () => p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      return { nodes: a.diagram.nodes, edges: a.diagram.edges, readOnly: a.readOnly, protection: a.diagram.protection };
+    });
+    // Set a password.
+    await p3.click('[data-act="password"]');
+    await p3.fill('#pw-new', 'Tra-2026!');
+    await p3.fill('#pw-again', 'Tra-2026!');
+    await p3.click('#password-dialog [type="submit"]');
+    await p3.waitForFunction(() => !!(window as any).__awsab.diagram.protection);
+    assert(!(await state()).readOnly, 'the person who set the password should still be editing');
+    // Save: the file has the protection record and not the password.
+    const [download] = await Promise.all([p3.waitForEvent('download'), p3.locator('[data-act="save"]').first().click()]);
+    const text = readFileSync(await download.path(), 'utf8');
+    const saved = JSON.parse(text);
+    assert(saved.protection?.kdf === 'PBKDF2-SHA256' && !text.includes('Tra-2026'), 'protection missing, or password in the file');
+    writeFileSync(join(OUT, 'e2e-protected.awsarch.json'), text);
+    // Reopen it: view only.
+    await p3.setInputFiles('#open-file', join(OUT, 'e2e-protected.awsarch.json'));
+    await p3.waitForFunction(() => (window as any).__awsab.readOnly === true);
+    assert(await p3.locator('[data-act="unlock"]').isVisible(), 'no Unlock button');
+    const before = await state();
+    await p3.screenshot({ path: join(OUT, 'e2e-locked.png') });
+    const icon = p3.locator(`#canvas .node[data-id="${before.nodes[0].id}"]`).first();
+    const b = (await icon.boundingBox())!;
+    await p3.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await p3.mouse.down();
+    await p3.mouse.move(b.x + b.width / 2 + 80, b.y + b.height / 2 + 60, { steps: 6 });
+    await p3.mouse.up();
+    await p3.keyboard.press('Delete');
+    await p3.keyboard.press('Control+z');
+    const viewed = await state();
+    assert(JSON.stringify(viewed.nodes) === JSON.stringify(before.nodes) && viewed.edges.length === before.edges.length, 'a locked diagram changed');
+    assert((await p3.locator('#props input:not([disabled]), #props select:not([disabled])').count()) === 0, 'properties editable while locked');
+    assert((await p3.locator('#canvas [data-handle]').count()) === 0, 'edit handles shown while locked');
+    // Wrong password, then the right one.
+    await p3.click('[data-act="unlock"]');
+    await p3.fill('#pw-unlock', 'guess');
+    await p3.click('#password-dialog [type="submit"]');
+    await p3.locator('#password-dialog .pw-error', { hasText: 'not right' }).waitFor();
+    await p3.fill('#pw-unlock', 'Tra-2026!');
+    await p3.click('#password-dialog [type="submit"]');
+    await p3.waitForFunction(() => (window as any).__awsab.readOnly === false);
+    await p3.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await p3.mouse.down();
+    await p3.mouse.move(b.x + b.width / 2 + 80, b.y + b.height / 2 + 60, { steps: 6 });
+    await p3.mouse.up();
+    const edited = await state();
+    assert(edited.nodes[0].x !== before.nodes[0].x, 'could not edit after unlocking');
+    // A copy changed in a text editor without the password: flagged on unlock.
+    saved.nodes[0].label = 'Changed in Notepad';
+    await p3.setInputFiles('#open-file', { name: 'tampered.awsarch.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(saved)) });
+    await p3.waitForFunction(() => (window as any).__awsab.readOnly === true);
+    await p3.click('[data-act="unlock"]');
+    await p3.fill('#pw-unlock', 'Tra-2026!');
+    await p3.click('#password-dialog [type="submit"]');
+    await p3.locator('#password-dialog .pw-warning').waitFor();
+    await p3.click('#password-dialog [data-ok]');
+    // Remove the password.
+    p3.once('dialog', (d: any) => d.accept());
+    await p3.click('[data-act="password"]');
+    await p3.click('#password-dialog [data-remove]');
+    const plain = await state();
+    assert(!plain.protection && !plain.readOnly, 'password not removed');
+    return 'set, saved without the password, opened view-only (drag/delete/undo blocked), wrong password refused, unlocked and edited, outside change flagged, removed';
+  });
+
   await p3ctx.close();
 
   await step('no network requests and no page errors', async () => {

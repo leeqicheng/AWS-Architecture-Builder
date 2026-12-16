@@ -83,8 +83,10 @@ export class Editor {
       s += `<rect class="sel" x="${n.x - 3}" y="${n.y - 3}" width="${n.w + 6}" height="${n.h + 6}"/>`;
     }
     const edge = selection.size === 1 ? diagram.edges.find((e) => selection.has(e.id)) : undefined;
-    if (edge) s += this.bendHandles(edge.id);
-    if (nodes.length === 1 && !nodes[0].locked) {
+    // View-only (password-protected) diagrams get no editing handles.
+    const editable = !this.app.readOnly;
+    if (edge && editable) s += this.bendHandles(edge.id);
+    if (nodes.length === 1 && !nodes[0].locked && editable) {
       const n = nodes[0];
       const hs = 8 / this.view.zoom;
       const corners: Array<[string, number, number]> = [
@@ -235,7 +237,7 @@ export class Editor {
         void this.app.importFile(file);
         return;
       }
-      if (!id) return;
+      if (!id || this.app.readOnly) return;
       e.preventDefault();
       const p = this.toWorld(e.clientX, e.clientY);
       this.app.addItem(id, p.x, p.y);
@@ -254,6 +256,25 @@ export class Editor {
     const sel = [...app.selection];
     const selEdge = sel.length === 1 ? app.diagram.edges.find((x) => x.id === sel[0]) : undefined;
     const endEl = t.closest('[data-end]');
+    if (app.readOnly) {
+      // View only: select, pan and rectangle-select, nothing that changes the diagram.
+      const nodeId = t.closest('[data-id]')?.getAttribute('data-id');
+      const edgeId = t.closest('[data-edge]')?.getAttribute('data-edge');
+      const id = nodeId ?? edgeId;
+      if (id) {
+        if (e.shiftKey || e.metaKey || e.ctrlKey) {
+          if (app.selection.has(id)) app.selection.delete(id);
+          else app.selection.add(id);
+        } else app.selection = new Set([id]);
+        app.selectionChanged();
+        this.drag = null;
+      } else if (e.shiftKey || e.metaKey || e.ctrlKey) {
+        this.drag = { mode: 'marquee', x0: p.x, y0: p.y, base: new Set(app.selection), moved: false };
+      } else {
+        this.drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, vx: this.view.x, vy: this.view.y, moved: false };
+      }
+      return;
+    }
     if (endEl && selEdge) {
       const end = endEl.getAttribute('data-end') as 'from' | 'to';
       const now = performance.now();
