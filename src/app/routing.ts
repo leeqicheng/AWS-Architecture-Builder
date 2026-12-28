@@ -564,7 +564,7 @@ function routeChanged(d: Diagram, prev: { routes: Map<string, Pt[]>; snap: Snaps
   for (const e of todo) {
     const pts = edgePath(d, e, ctx, nodes);
     if (!pts) continue;
-    out.set(e.id, clipEnds(pts, nodes.get(e.from), nodes.get(e.to), e.points));
+    out.set(e.id, clipEnds(pts, nodes.get(e.from), nodes.get(e.to), e.points, d.fileShapes));
     ctx.used.add(pts);
   }
   // Keep the diagram's order, which the canvas draws in.
@@ -576,6 +576,8 @@ function layoutKey(d: Diagram): string {
   const parts: Array<string | number> = [];
   for (const n of d.nodes) parts.push(n.id, n.type, n.x, n.y, n.w, n.h, n.type === 'group' ? `${n.label.length}:${n.iconRef ? 1 : 0}` : n.type === 'icon' ? n.label : (n.box?.shape ?? ''));
   parts.push('|', d.avoidShapes ? 1 : 0);
+  // Where lines end depends on the outlines of file shapes.
+  for (const [k, s] of Object.entries(d.fileShapes ?? {})) parts.push(k, s.paths.map((p) => p.d.length).join());
   for (const e of d.edges) parts.push(e.id, e.from, e.to, e.route ?? '', e.fromSide ?? '', e.toSide ?? '', JSON.stringify([e.fromPoint, e.toPoint, e.points]));
   return JSON.stringify(parts);
 }
@@ -588,7 +590,7 @@ function routeAllUncached(d: Diagram): Map<string, Pt[]> {
     const pts = edgePath(d, e, ctx, nodes);
     if (!pts) continue;
     // Lanes are kept from the routes as planned; only what is drawn ends on the shapes' outlines.
-    out.set(e.id, clipEnds(pts, nodes.get(e.from), nodes.get(e.to), e.points));
+    out.set(e.id, clipEnds(pts, nodes.get(e.from), nodes.get(e.to), e.points, d.fileShapes));
     ctx.used.add(pts);
   }
   return out;

@@ -1,6 +1,7 @@
 /** Copy and insert native diagram fragments. The system clipboard carries diagram JSON. */
 import { newId, nextStepNumber, reparent, reparentAll, usedIconRefs, type Diagram, type DiagramEdge, type DiagramNode } from './model.ts';
 import type { IconLibrary } from '../icon-library/library.ts';
+import { addFileShape, FILE_PREFIX, fileShapeOf, type FileShapes } from './file-shapes.ts';
 import { routeAll } from './routing.ts';
 
 export function selectedFragment(d: Diagram, selection: Set<string>, includeFree = true): Diagram {
@@ -40,7 +41,13 @@ export function selectedFragment(d: Diagram, selection: Set<string>, includeFree
       });
     }
   }
-  return { ...d, nodes, edges };
+  // Only the file shapes the copied nodes use travel with them.
+  const used: FileShapes = {};
+  for (const n of nodes) {
+    const shape = fileShapeOf(n.box?.shape, d.fileShapes);
+    if (shape) used[n.box!.shape.slice(FILE_PREFIX.length)] = shape;
+  }
+  return { ...d, nodes, edges, fileShapes: Object.keys(used).length ? used : undefined };
 }
 
 /** Keep a pasted snapshot separate when another embedded asset already uses its ID. */
@@ -98,6 +105,11 @@ export function insertFragment(
         if (target) clone.step.target = target;
         else if (!duplicateSelection) delete clone.step.target;
       }
+    }
+    const shape = duplicateSelection ? undefined : fileShapeOf(clone.box?.shape, fragment.fileShapes);
+    if (shape) {
+      const key = addFileShape((d.fileShapes ??= {}), shape, clone.box!.shape.slice(FILE_PREFIX.length));
+      clone.box!.shape = key ? FILE_PREFIX + key : 'rect';
     }
     if (!clone.parentId) roots.push(clone.id);
     if (duplicateSelection ? duplicateSelection.has(n.id) : !clone.parentId) selected.add(clone.id);

@@ -19,6 +19,21 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.29.0',
+    date: '2026-12-28',
+    title: 'Open and save Visio drawings',
+    added: [
+      'Open / Import reads Visio drawings (.vsdx). Each shape is drawn from the outline stored in your file, with its text, colours and lines; every page opens in its own tab.',
+      'The shapes of an opened Visio file appear in the Shapes tab under "From this file", so you can add more of them. They are saved with the diagram.',
+      'Opening a Visio stencil (.vssx) adds its shapes to the diagram you are working on.',
+      'Export > Visio (.vsdx) saves the diagram for Visio, with shapes that can be resized and lines attached at both ends.',
+    ],
+    improved: [
+      'Older Visio files (.vsd, .vss) are answered with how to save them in the newer format.',
+      'Visio themes, gradients and shadows are not reproduced: themed shapes come in with plain colours. AWS icons go to Visio as pictures.',
+    ],
+  },
+  {
     version: '1.28.0',
     date: '2026-12-28',
     title: 'Drawing shapes, as in Visio',

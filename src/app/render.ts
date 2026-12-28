@@ -10,6 +10,7 @@ import { midpoint, routeAll } from './routing.ts';
 import { iconLabelLines, wrapLabel } from './labels.ts';
 import { shapeById } from './shapes.ts';
 import { outlinedShape, outlineHit } from './outline.ts';
+import { fileShapeOf, scalePath } from './file-shapes.ts';
 
 export function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -95,7 +96,7 @@ export function boxTextLayout(n: DiagramNode): { lines: string[]; lineHeight: nu
   return { lines, lineHeight, top, fontSize: fs };
 }
 
-function renderBox(n: DiagramNode): string {
+function renderBox(d: Diagram, n: DiagramNode): string {
   const b = n.box ?? { shape: 'rect', fill: 'none', stroke: '#545B64', dash: '', fontColor: '#232F3E', fontSize: 12 };
   let s = `<g class="node box" data-id="${esc(n.id)}">`;
   const dash = (b.strokeWidth ? ` stroke-width="${b.strokeWidth}"` : '') + (b.dash ? ` stroke-dasharray="${esc(b.dash)}"` : '');
@@ -103,7 +104,14 @@ function renderBox(n: DiagramNode): string {
   const fill = b.shape === 'text' ? 'transparent' : esc(b.fill === 'none' ? 'transparent' : b.fill);
   const stroke = b.shape === 'text' ? 'none' : esc(b.stroke);
   const shape = shapeById(b.shape);
-  if (b.shape === 'ellipse') s += `<ellipse cx="${n.x + n.w / 2}" cy="${n.y + n.h / 2}" rx="${n.w / 2}" ry="${n.h / 2}" fill="${fill}" stroke="${stroke}"${dash}/>`;
+  const file = fileShapeOf(b.shape, d.fileShapes);
+  if (file) {
+    // A drawing with no filled part has no inside to click: the whole box selects it.
+    if (!file.paths.some((p) => p.fill)) s += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" fill="transparent" stroke="none"/>`;
+    for (const p of file.paths) {
+      s += `<path class="shape" transform="translate(${n.x},${n.y})" d="${scalePath(p.d, n.w, n.h)}" fill="${p.fill ? fill : 'none'}" fill-rule="evenodd" stroke="${p.stroke ? stroke : 'none'}" stroke-linejoin="round"${dash}/>`;
+    }
+  } else if (b.shape === 'ellipse') s += `<ellipse cx="${n.x + n.w / 2}" cy="${n.y + n.h / 2}" rx="${n.w / 2}" ry="${n.h / 2}" fill="${fill}" stroke="${stroke}"${dash}/>`;
   else if (!shape || ['rect', 'rounded', 'text'].includes(shape.id)) s += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}"${b.shape === 'rounded' ? ' rx="8"' : ''} fill="${fill}" stroke="${stroke}"${dash}/>`;
   else {
     // A line drawing has no inside to click: the whole box selects it.
@@ -139,8 +147,8 @@ export function stepPointer(d: Diagram, n: DiagramNode): { from: [number, number
   let tx = Math.min(Math.max(cx, t.x), t.x + t.w);
   let ty = Math.min(Math.max(cy, t.y), t.y + t.h);
   // A diamond, star and the like: go on to the outline. (Ellipses stay as they were drawn before.)
-  if (outlinedShape(t) && t.box!.shape !== 'ellipse') {
-    const hit = outlineHit([cx, cy], [tx, ty], t) ?? outlineHit([cx, cy], [t.x + t.w / 2, t.y + t.h / 2], t);
+  if (outlinedShape(t, d.fileShapes) && t.box!.shape !== 'ellipse') {
+    const hit = outlineHit([cx, cy], [tx, ty], t, d.fileShapes) ?? outlineHit([cx, cy], [t.x + t.w / 2, t.y + t.h / 2], t, d.fileShapes);
     if (hit) [tx, ty] = hit;
   }
   const dist = Math.hypot(tx - cx, ty - cy);
@@ -268,7 +276,7 @@ export function renderNodes(lib: IconLibrary, d: Diagram, kind: 'group' | 'icon'
       n.type === 'group'
         ? renderGroup(lib, d, n)
         : n.type === 'box'
-          ? renderBox(n)
+          ? renderBox(d, n)
           : n.type === 'image'
             ? renderImage(lib, d, n)
             : n.type === 'step'

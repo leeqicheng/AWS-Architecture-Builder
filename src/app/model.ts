@@ -1,11 +1,13 @@
 /** Diagram document model and pure editing operations. */
 import { sanitizeProtection, type Protection } from './protect.ts';
 import { shapeById } from './shapes.ts';
+import { fileShapeOf, sanitizeFileShapes, type FileShapes } from './file-shapes.ts';
 import type { BoundaryStyle } from '../icon-library/groups.ts';
 
 /** Appearance of a free-form shape or text (mostly from imported draw.io diagrams). */
 export interface BoxStyle {
-  /** Id of a shape in the catalogue (shapes.ts): 'rect', 'rounded', 'ellipse', 'text', 'diamond'… */
+  /** Id of a shape in the catalogue (shapes.ts): 'rect', 'rounded', 'ellipse', 'text', 'diamond'…, or
+   *  `file:<key>` for a shape of the diagram's `fileShapes`. */
   shape: string;
   fill: string;
   stroke: string;
@@ -137,6 +139,8 @@ export interface Diagram {
   iconPackage?: string;
   /** Snapshots of every referenced icon, so a saved file is self-contained. */
   embeddedIcons?: Record<string, EmbeddedIcon>;
+  /** Outlines of shapes that came from the person's own files, in use or offered under "From this file". */
+  fileShapes?: FileShapes;
   /** Edit password: anyone can view, editing needs the password (see protect.ts). */
   protection?: Protection;
   /** Right-angled lines go around other shapes (off by default: they go through, and people bend them as they like). */
@@ -315,6 +319,7 @@ export function validateDiagram(x: unknown): Diagram {
   }
   const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
   const ids = new Set<string>();
+  const fileShapes = sanitizeFileShapes(d.fileShapes);
   const nodes: DiagramNode[] = [];
   for (const n of d.nodes) {
     if (!n || typeof n.id !== 'string' || ids.has(n.id) || !NODE_TYPES.includes(n.type)) continue;
@@ -339,7 +344,7 @@ export function validateDiagram(x: unknown): Diagram {
         : n.type === 'group'
           ? { style: sanitizeStyle({ stroke: '#7D8998', fill: 'none', dash: '6 4', labelColor: '#232F3E', strokeWidth: 2 }) }
           : {}),
-      ...(n.type === 'box' ? { box: sanitizeBox(n.box) } : {}),
+      ...(n.type === 'box' ? { box: sanitizeBox(n.box, fileShapes) } : {}),
       ...(n.type === 'step' ? { step: sanitizeStep(n.step) } : {}),
     });
   }
@@ -391,21 +396,22 @@ export function validateDiagram(x: unknown): Diagram {
     ...(d.iconPackage ? { iconPackage: String(d.iconPackage) } : {}),
     ...(Object.keys(embedded).length ? { embeddedIcons: embedded } : {}),
     ...(d.avoidShapes === true ? { avoidShapes: true } : {}),
+    ...(Object.keys(fileShapes).length ? { fileShapes } : {}),
     ...(sanitizeProtection(d.protection) ? { protection: sanitizeProtection(d.protection) } : {}),
   };
 }
 
 const NODE_TYPES: string[] = ['icon', 'group', 'box', 'image', 'step', 'legend'];
-export const EMBED_MIMES = ['image/svg+xml', 'image/png', 'image/jpeg'];
+export const EMBED_MIMES = ['image/svg+xml', 'image/png', 'image/jpeg', 'image/gif', 'image/bmp'];
 
 const COLOR = /^(#[0-9a-fA-F]{3,8}|none|transparent|[a-zA-Z]{3,20})$/;
 
-export function sanitizeBox(b: any): BoxStyle {
+export function sanitizeBox(b: any, fileShapes?: FileShapes): BoxStyle {
   const c = (v: unknown, dflt: string) => (typeof v === 'string' && COLOR.test(v) ? v : dflt);
   const pick = <T extends string>(v: unknown, opts: readonly T[], dflt: T): T => (opts.includes(v as T) ? (v as T) : dflt);
   b = b && typeof b === 'object' ? b : {};
   return {
-    shape: typeof b.shape === 'string' && shapeById(b.shape) ? b.shape : 'rect',
+    shape: typeof b.shape === 'string' && (shapeById(b.shape) || fileShapeOf(b.shape, fileShapes)) ? b.shape : 'rect',
     fill: c(b.fill, 'none'),
     stroke: c(b.stroke, 'none'),
     dash: typeof b.dash === 'string' && /^[\d.\s]*$/.test(b.dash) ? b.dash : '',

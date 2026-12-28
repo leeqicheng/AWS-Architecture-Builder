@@ -182,7 +182,8 @@ function stable(v: unknown): string {
 function content(d: Diagram): Uint8Array {
   // Signed in the form a saved file is read back in, so reopening the file gives the same bytes.
   const n = validateDiagram(JSON.parse(JSON.stringify({ ...d, embeddedIcons: undefined, protection: undefined })));
-  return enc(stable({ name: n.name, nodes: n.nodes, edges: n.edges }));
+  // Absent shapes leave no key, so signatures made before there were any still match.
+  return enc(stable({ name: n.name, nodes: n.nodes, edges: n.edges, fileShapes: n.fileShapes }));
 }
 
 function equal(a: string, b: string): boolean {

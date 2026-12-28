@@ -13,6 +13,7 @@ import { loadPlaywright } from './lib/playwright.ts';
 import { locatePackage } from './build-icon-catalogue.ts';
 import { readZip } from '../src/icon-library/core/zip.ts';
 import { makeZip } from '../tests/helpers.ts';
+import { stencil } from '../tests/vsdx-fixtures.ts';
 import { audit, rng } from '../tests/routing-stress-lib.ts';
 import { routeAll } from '../src/app/routing.ts';
 import { flatten } from '../src/app/outline.ts';
@@ -1900,6 +1901,91 @@ async function main() {
     assert(JSON.stringify(await boxes()) === before, 'a locked diagram changed');
     await p3.click('[data-tab="all"]');
     assert(await p3.locator('#category').isVisible(), 'icon categories did not come back');
+  });
+
+  // ---------------------------------------------------------------- Visio
+  const visioFile = join(OUT, 'e2e-visio.vsdx');
+  const counts = () => p3.evaluate(() => {
+    const d = (window as any).__awsab.diagram;
+    return { nodes: d.nodes.length, edges: d.edges.length, fileShapes: Object.keys(d.fileShapes ?? {}).length };
+  });
+  const closeReport = async () => {
+    await p3.locator('#import-report[open]').waitFor();
+    await p3.click('#import-report .btns [data-x]');
+  };
+  const newTab = () => p3.evaluate(() => {
+    const a = (window as any).__awsab;
+    a.newTab();
+    a.editor.view = { x: 0, y: 0, zoom: 1 };
+    a.editor.render();
+  });
+
+  await step('Visio: export a diagram, open the file again, add more of a shape from it, save and reopen', async () => {
+    await newTab();
+    await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      const from = a.addShape('diamond', 150, 150);
+      a.addShape('cylinder', 450, 150);
+      const to = a.addItem('aws/service/aws-lambda', 450, 380);
+      a.diagram.edges.push({ id: 'v1', from, to, label: 'invokes' });
+      a.commit();
+    });
+    const before = await counts();
+    await p3.click('[data-act="export-menu"]');
+    const [download] = await Promise.all([p3.waitForEvent('download'), p3.click('[data-act="export-vsdx"]')]);
+    assert(download.suggestedFilename().endsWith('.vsdx'), download.suggestedFilename());
+    await download.saveAs(visioFile);
+    const parts = readZip(new Uint8Array(readFileSync(visioFile))).map((e) => e.path);
+    assert(parts.includes('visio/pages/page1.xml') && parts.includes('visio/media/image1.png'), `parts: ${parts.join(' ')}`);
+    await p3.setInputFiles('#open-file', visioFile);
+    await closeReport();
+    const after = await counts();
+    assert(after.nodes === before.nodes && after.edges === before.edges, `${JSON.stringify(after)} not ${JSON.stringify(before)}`);
+    assert(after.fileShapes === 2, `${after.fileShapes} file shapes`);
+    await p3.click('[data-tab="shapes"]');
+    assert((await p3.locator('#grid h4').first().textContent()) === 'From this file', 'no From this file group');
+    const own = p3.locator('#grid .tile[data-item^="draw:file:"]');
+    assert(await own.count() === 2, `${await own.count()} tiles from the file`);
+    await own.first().click();
+    const added = await p3.evaluate(() => (window as any).__awsab.diagram.nodes.at(-1));
+    assert(added.box.shape.startsWith('file:') && await p3.locator(`#canvas .node[data-id="${added.id}"] path.shape`).count() > 0, `added: ${JSON.stringify(added)}`);
+    const [saved] = await Promise.all([p3.waitForEvent('download'), p3.click('[data-act="save"]')]);
+    const file = join(OUT, 'e2e-visio.awsarch.json');
+    await saved.saveAs(file);
+    await newTab();
+    assert(await own.count() === 0, 'another diagram lists these shapes');
+    await p3.setInputFiles('#open-file', file);
+    await p3.waitForFunction((n: number) => (window as any).__awsab.diagram.nodes.length === n, before.nodes + 1);
+    assert((await counts()).fileShapes === 2 && await own.count() === 2, 'file shapes were not kept');
+    return `${before.nodes} shapes and ${before.edges} line round-tripped; 2 shapes offered from the file`;
+  });
+
+  await step('Visio: a stencil adds shapes in one undo step, old files are explained, a locked diagram refuses', async () => {
+    await newTab();
+    const vssx = { name: 'team.vssx', mimeType: 'application/octet-stream', buffer: Buffer.from(stencil()) };
+    await p3.click('[data-tab="all"]');
+    await p3.setInputFiles('#open-file', vssx);
+    await p3.waitForFunction(() => Object.keys((window as any).__awsab.diagram.fileShapes ?? {}).length === 2);
+    assert(await p3.locator('[data-tab="shapes"]').getAttribute('aria-selected') === 'true', 'Shapes tab not shown');
+    assert(await p3.locator('#grid .tile[data-item^="draw:file:"]').count() === 2, 'stencil shapes not listed');
+    assert((await p3.locator('#status').textContent())!.includes('Added 2 shapes'), 'no message');
+    await p3.keyboard.press('Control+z');
+    assert((await counts()).fileShapes === 0 && await p3.locator('#grid .tile[data-item^="draw:file:"]').count() === 0, 'one undo did not remove them');
+    const message = new Promise<string>((resolve) => p3.once('dialog', (d: any) => (resolve(d.message()), void d.accept())));
+    await p3.setInputFiles('#open-file', { name: 'old.vsd', mimeType: 'application/octet-stream', buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) });
+    assert((await message).includes('older Visio format'), await message);
+    await p3.click('[data-act="password"]');
+    await p3.fill('#pw-new', 'Tra-2026!');
+    await p3.fill('#pw-again', 'Tra-2026!');
+    await p3.click('#password-dialog [type="submit"]');
+    await p3.waitForFunction(() => !!(window as any).__awsab.diagram.protection);
+    await p3.click('[data-act="password"]');
+    await p3.click('#password-dialog [data-lock]');
+    await p3.waitForFunction(() => (window as any).__awsab.readOnly === true);
+    const refused = new Promise<string>((resolve) => p3.once('dialog', (d: any) => (resolve(d.message()), void d.accept())));
+    await p3.setInputFiles('#open-file', vssx);
+    assert((await refused).includes('view-only'), await refused);
+    assert((await counts()).fileShapes === 0, 'a locked diagram changed');
   });
 
   await p3ctx.close();

@@ -70,7 +70,7 @@ function esc(s: string): string {
 }
 
 export function toDataUrl(mime: string, payload: string): string {
-  if (mime === 'image/png' || mime === 'image/jpeg') return `data:${mime};base64,${payload}`;
+  if (mime === 'image/png' || mime === 'image/jpeg' || mime === 'image/gif' || mime === 'image/bmp') return `data:${mime};base64,${payload}`;
   return `data:image/svg+xml;base64,${bytesToBase64(new TextEncoder().encode(payload))}`;
 }
 
