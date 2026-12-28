@@ -130,6 +130,7 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
     named as Visio users know them.
   - **Visio:** open `.vsdx` drawings and `.vssx` stencils (shapes are drawn from your own file), and export a
     diagram as `.vsdx`. Themes, gradients and shadows are not reproduced; not yet tried in Visio itself.
+  - **Line styles:** colour, thickness and solid, dashed or dotted lines, as in PowerPoint.
   - **Tabs:** open several diagrams in one window. *New* or **+** starts a new diagram in its own tab, and
     *Open / Import* opens files in new tabs. Each tab keeps its own undo history; all tabs come back next time.
   - Autosaves in the browser.

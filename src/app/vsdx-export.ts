@@ -8,6 +8,7 @@
 import type { IconLibrary } from '../icon-library/library.ts';
 import { writeZip } from '../icon-library/core/zip.ts';
 import { drawOrder, layerOf, STEP_COLOR, type Diagram, type DiagramNode } from './model.ts';
+import { LINE_COLOR, LINE_WIDTH } from './line-style.ts';
 import { diagramBounds, esc, labelArea, legendLayout, resolveImage, stepPointer, stepTextLines, syncLegends } from './render.ts';
 import { midpoint, routeAll } from './routing.ts';
 import { iconLabelBox } from './labels.ts';
@@ -375,7 +376,9 @@ export async function exportVsdx(lib: IconLibrary, d: Diagram, rasterise: Raster
       id,
       'Dynamic connector',
       pts,
-      cell('ObjType', 2) + lookCells({ fill: 'none', stroke: '#545B64', dash: e.dashed ? '6 4' : '', width: 1.6 }) +
+      cell('ObjType', 2) + lookCells({ fill: 'none', stroke: e.color ?? LINE_COLOR, dash: e.dash === 'dotted' ? '3 3' : e.dashed ? '6 4' : '', width: e.width ?? LINE_WIDTH }) +
+        // Heads grow with a thickness that was chosen (Visio's sizes run from 0 to 6; 2 is medium).
+        (e.width ? cell('BeginArrowSize', Math.min(5, Math.max(1, Math.ceil(e.width)))) + cell('EndArrowSize', Math.min(5, Math.max(1, Math.ceil(e.width)))) : '') +
         cell('BeginArrow', arrows === 'start' || arrows === 'both' ? 4 : 0) + cell('EndArrow', arrows === 'end' || arrows === 'both' ? 4 : 0),
       e.label ?? '',
     );

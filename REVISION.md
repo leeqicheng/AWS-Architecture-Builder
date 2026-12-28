@@ -3,6 +3,16 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 33 — line colour, thickness and dots (version 1.33.0)
+
+Package 10 of `docs/IMPROVEMENT-PLAN.md`, asked for by the owner ("like PowerPoint").
+
+- `src/app/line-style.ts`: swatches, widths, sanitising, dash patterns, head size. `DiagramEdge.color` (`#RRGGBB`), `width` (0.5-6, default 1.6 never stored), and `dash: 'dotted'` beside the old `dashed: true` (so older versions show dotted as dashed and existing password signatures still match; fixtures `tests/fixtures/legacy-lines*.json` were made with the previous code).
+- A styled line draws each arrowhead as its own path in the line's colour, sized `8 + 3 x thickness`, with the line pulled back to the head's base. Unstyled lines keep the old shared marker and render byte for byte as before.
+- Panel: "Line style" group, also for several lines at once ("Mixed"). `App.newLineStyle` gives hand-drawn lines the last style used; imports are not affected.
+- Visio: `LineColor`, `LineWeight`, `LinePattern` both ways; default-looking Visio lines stay the app default. draw.io: `strokeColor`, `strokeWidth`, dotted patterns. Pictures: colour and thickness sampled when clearly not the default.
+- The e2e step `steps: numbered callouts` failed intermittently (a null bounding box). It now waits for the icon and the aim handle to be visible; it passed twice in a row afterwards. The cause was not pinned down further.
+
 ## Revision 32 — acceptance test on real samples (version 1.32.0)
 
 Package 9 of `docs/IMPROVEMENT-PLAN.md`. Read `docs/ACCEPTANCE-TEST.md` for the per-sample results and sources; no sample is in the repository.
@@ -187,7 +197,7 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 32)
+## Current state (revision 33)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -203,9 +213,9 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 379 unit tests, including the routing stress tests
+  - `npm test`: 393 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 64 end-to-end checks
+  - `npm run test:e2e`: 65 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 

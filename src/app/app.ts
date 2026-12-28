@@ -2,7 +2,7 @@
 import { IconLibrary, TABS, type CatalogItem, type CustomIcon, type InstalledLibrary, type TabId } from '../icon-library/library.ts';
 import { inspectSvg, sanitizeSvg, bytesToBase64, pngSize } from '../icon-library/core/svg.ts';
 import { Editor, DRAG_MIME } from './editor.ts';
-import { ARROWHEADS, byId, deleteNodes, groupAt, isAnnotation, moveNodes, emptyDiagram, newId, nextStepNumber, randomKey, renumberSteps, reparentAll, STEP_COLOR, STEP_SIZE, usedIconRefs, validateDiagram, type Arrowheads, type Diagram, type DiagramNode, type Side } from './model.ts';
+import { ARROWHEADS, byId, deleteNodes, groupAt, isAnnotation, moveNodes, emptyDiagram, newId, nextStepNumber, randomKey, renumberSteps, reparentAll, STEP_COLOR, STEP_SIZE, usedIconRefs, validateDiagram, type Arrowheads, type Diagram, type DiagramEdge, type DiagramNode, type Side } from './model.ts';
 import { diagramBounds, esc, exportHtml, exportJson, exportSvg } from './render.ts';
 import { prefs, loadCustomIcons, saveCustomIcons, saveTab, deleteTab, saveWorkspace, loadWorkspace } from './store.ts';
 import { openAdmin } from './admin.ts';
@@ -21,6 +21,7 @@ import { dropIndex, followOrder, moveItem } from './tab-order.ts';
 import { SHAPE_GROUPS, SHAPES, searchShapes, shapeById, type ShapeDef } from './shapes.ts';
 import { addFileShape, FILE_PREFIX, fileShapeOf, scalePath, type FileShape, type FileShapes } from './file-shapes.ts';
 import { exportVsdx } from './vsdx-export.ts';
+import { dashOfLine, LINE_COLOR, LINE_SWATCHES, LINE_WIDTH, LINE_WIDTHS, setArrowheads, setColor, setDash, setWidth, styleOfLine, type Dash, type LineStyle } from './line-style.ts';
 
 /** One open diagram (a tab): its content, history, selection and view. */
 interface Doc {
@@ -88,6 +89,8 @@ export class App {
   private savingDraft = false;
   private draftFailed = false;
   private lastPaste?: { text: string; count: number };
+  /** The style of the line last styled here: new hand-drawn lines start with it. Not saved. */
+  newLineStyle?: LineStyle;
   /** A passing message in the status bar. */
   private notice = '';
   private noticeTimer = 0;
@@ -1276,6 +1279,7 @@ export class App {
         ${d.nodes.some((n) => n.type === 'step') ? `<fieldset><legend>Steps</legend>
           <div class="btns"><button id="p-renumber" title="Number the steps 1, 2, 3… in their current order, closing gaps">Renumber 1, 2, 3…</button>${d.nodes.some((n) => n.type === 'legend') ? '' : '<button id="p-addlegend">Add steps legend</button>'}</div>
         </fieldset>` : ''}
+        ${this.newLineStyle ? newLineHint(this.newLineStyle) : ''}
         ${d.edges.length ? `<fieldset><legend>All connections</legend>
           <label class="chk" title="Off: right-angled lines go straight through other shapes, and you bend them where you want. On: they find a way around."><input type="checkbox" id="p-avoid" ${d.avoidShapes ? 'checked' : ''}> Route lines around shapes</label>
           <div class="btns"><button id="p-all-orth" title="Right-angled lines (each follows the setting above)">Right angles</button><button id="p-all-straight">Straight</button><button id="p-all-unbend" title="Remove manual bends and pinned sides, and let every line route itself">Reset bends</button></div>
@@ -1293,6 +1297,10 @@ export class App {
       p.querySelector('#p-all-unbend')?.addEventListener('click', () => (d.edges.forEach((e) => (delete e.points, delete e.fromSide, delete e.toSide)), this.commit()));
       p.querySelector('#p-renumber')?.addEventListener('click', () => (renumberSteps(d), this.commit()));
       p.querySelector('#p-addlegend')?.addEventListener('click', () => this.addLegend());
+      p.querySelector('#p-newline-reset')?.addEventListener('click', () => {
+        this.newLineStyle = undefined;
+        this.renderProps();
+      });
       return;
     }
     const edge = sel.length === 1 ? d.edges.find((e) => e.id === sel[0]) : undefined;
@@ -1305,11 +1313,8 @@ export class App {
           <option value="through" ${edge.route === 'through' ? 'selected' : ''}>Right angles, through shapes</option>
           <option value="straight" ${edge.route === 'straight' ? 'selected' : ''}>Straight</option>
         </select></label>
-        <label>Arrowheads<select id="p-arrowheads">
-          ${ARROWHEADS.map((v) => `<option value="${v}" ${v === (edge.arrowheads ?? 'end') ? 'selected' : ''}>${{ end: 'End only', both: 'Both ends', start: 'Start only', none: 'None' }[v]}</option>`).join('')}
-        </select></label>
         <div class="grid4">${sideSelect('p-fromside', 'Leaves from', edge.fromSide)}${sideSelect('p-toside', 'Arrives at', edge.toSide)}</div>
-        <label class="chk"><input type="checkbox" id="p-dashed" ${edge.dashed ? 'checked' : ''}> Dashed</label>
+        ${lineStyleHtml([edge])}
         <p class="hint">Drag a blue square on the line to bend it there. Drag a white dot to move a bend; double-click it to remove it.
         Drag a diamond at either end to pin the line to another side, or onto another shape to reconnect it; double-click it to unpin.</p>
         <div class="btns">${edge.points?.length ? '<button id="p-unbend">Remove bends</button>' : ''}<button id="p-reverse">Reverse</button><button id="p-delete" class="danger">Delete</button></div>`;
@@ -1319,12 +1324,7 @@ export class App {
         else delete edge.route;
         this.commit();
       });
-      p.querySelector('#p-arrowheads')!.addEventListener('change', (e) => {
-        const value = (e.target as HTMLSelectElement).value as Arrowheads;
-        if (value === 'end') delete edge.arrowheads;
-        else edge.arrowheads = value;
-        this.commit();
-      });
+      this.bindLineStyle([edge]);
       for (const [id, key] of [['p-fromside', 'fromSide'], ['p-toside', 'toSide']] as const) {
         p.querySelector(`#${id}`)!.addEventListener('change', (e) => {
           const v = (e.target as HTMLSelectElement).value as Side | '';
@@ -1338,10 +1338,6 @@ export class App {
         this.commit();
       });
       p.querySelector('#p-elabel')!.addEventListener('change', (e) => this.setLabel(edge.id, (e.target as HTMLInputElement).value));
-      p.querySelector('#p-dashed')!.addEventListener('change', (e) => {
-        edge.dashed = (e.target as HTMLInputElement).checked;
-        this.commit();
-      });
       p.querySelector('#p-reverse')!.addEventListener('click', () => {
         [edge.from, edge.to] = [edge.to, edge.from];
         [edge.fromPoint, edge.toPoint] = [edge.toPoint, edge.fromPoint];
@@ -1357,20 +1353,27 @@ export class App {
       return;
     }
     const nodes = sel.map((id) => byId(d, id)).filter((n): n is DiagramNode => !!n);
+    const lines = d.edges.filter((e) => this.selection.has(e.id));
     if (nodes.length !== 1) {
       const shapes = arrangeable(d, this.selection);
-      p.innerHTML = `<h3>${nodes.length} selected</h3>
+      p.innerHTML = `<h3>${nodes.length || lines.length} ${nodes.length ? '' : lines.length === 1 ? 'line ' : 'lines '}selected</h3>
+        ${lines.length ? lineStyleHtml(lines) : ''}
         ${nodes.length ? arrangeHtml(shapes.length, shapes.filter((n) => !n.locked).length) + ORDER_HTML : ''}
         <div class="btns"><button id="p-lockall">Lock all</button><button id="p-unlockall">Unlock all</button><button id="p-delete" class="danger">Delete</button></div>`;
       p.querySelector('#p-lockall')!.addEventListener('click', () => (nodes.forEach((n) => (n.locked = true)), this.commit()));
       p.querySelector('#p-unlockall')!.addEventListener('click', () => (nodes.forEach((n) => (n.locked = false)), this.commit()));
       p.querySelector('#p-delete')!.addEventListener('click', () => this.deleteSelection());
       this.bindArrange();
+      this.bindLineStyle(lines);
       return;
     }
     const n = nodes[0];
     if (n.type === 'step' || n.type === 'legend') {
       this.renderAnnotationProps(n);
+      if (lines.length) {
+        p.insertAdjacentHTML('beforeend', lineStyleHtml(lines));
+        this.bindLineStyle(lines);
+      }
       return;
     }
     const item = n.iconRef ? this.lib.resolve(n.iconRef) : undefined;
@@ -1387,6 +1390,7 @@ export class App {
       ${item?.assets.dark && n.type === 'icon' ? `<label>Variant<select id="p-theme"><option value="light">Light</option><option value="dark" ${n.theme === 'dark' ? 'selected' : ''}>Dark</option></select></label>` : ''}
       ${n.type === 'group' ? groupStyleHtml(n) : ''}
       ${n.type === 'box' ? boxStyleHtml(n, d.fileShapes) : ''}
+      ${lines.length ? lineStyleHtml(lines) : ''}
       ${n.type === 'image' ? '<p class="hint">Pictures are drawn behind everything. Lock it while you trace over it; unlock it to move, resize or delete it.</p>' : ''}
       ${n.type === 'image' && n.opacity ? '<div class="btns"><button id="p-nopicture">Remove background picture</button></div>' : ''}
       <p class="muted">Parent: ${parent ? esc(parent.label) : 'canvas'}</p>
@@ -1471,9 +1475,38 @@ export class App {
       });
     }
     this.bindArrange();
+    this.bindLineStyle(lines);
     on('p-dup', 'click', () => this.duplicate());
     on('p-delete', 'click', () => this.deleteSelection());
     on('p-nopicture', 'click', () => this.removePicture(n.id));
+  }
+
+  /** The "Line style" controls, applied to all of `lines` in one undo step each. */
+  private bindLineStyle(lines: DiagramEdge[]): void {
+    if (!lines.length) return;
+    const p = this.el.props;
+    const apply = (change: (e: DiagramEdge) => void) => {
+      if (this.readOnly) return;
+      lines.forEach(change);
+      this.newLineStyle = styleOfLine(lines[lines.length - 1]);
+      this.commit();
+    };
+    p.querySelectorAll<HTMLButtonElement>('[data-linecolor]').forEach((b) => b.addEventListener('click', () => apply((e) => setColor(e, b.dataset.linecolor))));
+    const colour = p.querySelector<HTMLInputElement>('#p-lcolor')!;
+    // Shown while the picker is open; one undo step when it is done.
+    colour.addEventListener('input', () => {
+      if (this.readOnly) return;
+      lines.forEach((e) => setColor(e, colour.value));
+      this.editor.scheduleRender();
+    });
+    colour.addEventListener('change', () => apply((e) => setColor(e, colour.value)));
+    const select = (id: string, fn: (e: DiagramEdge, value: string) => void) => {
+      const el = p.querySelector<HTMLSelectElement>(`#${id}`)!;
+      el.addEventListener('change', () => apply((e) => fn(e, el.value)));
+    };
+    select('p-lwidth', (e, v) => setWidth(e, v ? Number(v) : undefined));
+    select('p-ldash', (e, v) => setDash(e, v as Dash));
+    select('p-arrowheads', (e, v) => setArrowheads(e, v as Arrowheads));
   }
 
   /** Properties of a step or of the steps legend. */
@@ -1875,6 +1908,41 @@ const ORDER_HTML = `<div class="btns"><button data-arrange="front" title="Draw a
 function sideSelect(id: string, label: string, value: Side | undefined): string {
   const opts: Array<[string, string]> = [['', 'Automatic'], ['top', 'Top'], ['right', 'Right'], ['bottom', 'Bottom'], ['left', 'Left']];
   return `<label>${label}<select id="${id}">${opts.map(([v, t]) => `<option value="${v}" ${(value ?? '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+}
+
+const ARROW_NAMES: Record<Arrowheads, string> = { end: 'End only', both: 'Both ends', start: 'Start only', none: 'None' };
+const DASH_NAMES: Record<Dash, string> = { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted' };
+
+/** Controls for the look of one or more lines; a value they do not share shows as "Mixed". */
+function lineStyleHtml(lines: DiagramEdge[]): string {
+  const shared = (of: (e: DiagramEdge) => string) => (lines.every((e) => of(e) === of(lines[0])) ? of(lines[0]) : null);
+  const colour = shared((e) => e.color ?? '');
+  const select = (id: string, label: string, value: string | null, options: Array<[string, string]>) =>
+    `<label>${label}<select id="${id}">${value === null ? '<option value="mixed" selected disabled>Mixed</option>' : ''}${options.map(([v, t]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+  const widths = [...LINE_WIDTHS];
+  // An imported in-between thickness stays selectable as it is.
+  for (const e of lines) if (e.width && !widths.includes(e.width)) widths.push(e.width);
+  const chip = ([value, name]: [string, string]) =>
+    `<button type="button" class="swatch" data-linecolor="${value}" style="background:${value}" title="${name}" aria-label="${name}" aria-pressed="${colour === value}"></button>`;
+  return `<fieldset class="linestyle"><legend>Line style</legend>
+    <span class="flabel">Colour${colour === null ? ': <b>Mixed</b>' : ''}</span>
+    <div class="swatches">${LINE_SWATCHES.map(chip).join('')}</div>
+    <div class="colourrow"><input type="color" id="p-lcolor" value="${(colour || LINE_COLOR).toLowerCase()}" title="Any colour" aria-label="Any colour">
+      <button type="button" class="small" data-linecolor="" aria-pressed="${colour === ''}">Default</button></div>
+    <div class="grid4">${select('p-lwidth', 'Thickness', shared((e) => String(e.width ?? '')), [['', `Default (${LINE_WIDTH})`], ...widths.sort((a, b) => a - b).map((w): [string, string] => [String(w), String(w)])])}
+    ${select('p-ldash', 'Dash', shared(dashOfLine), Object.entries(DASH_NAMES))}</div>
+    ${select('p-arrowheads', 'Arrowheads', shared((e) => e.arrowheads ?? 'end'), ARROWHEADS.map((v): [string, string] => [v, ARROW_NAMES[v]]))}
+  </fieldset>`;
+}
+
+/** What the next hand-drawn line will look like, with a way back to the plain one. */
+function newLineHint(s: LineStyle): string {
+  const parts = [
+    s.width ? `${s.width} thick` : '',
+    s.dash === 'dotted' ? 'dotted' : s.dashed ? 'dashed' : '',
+    s.arrowheads ? `arrowheads: ${ARROW_NAMES[s.arrowheads].toLowerCase()}` : '',
+  ].filter(Boolean);
+  return `<p class="hint newline">New lines: <span class="chip" style="background:${esc(s.color ?? LINE_COLOR)}" title="${esc(s.color ?? 'Default colour')}"></span> ${esc(parts.join(', '))} <button type="button" id="p-newline-reset" class="link">Reset</button></p>`;
 }
 
 const DASHES: Array<[string, string]> = [['', 'Solid'], ['6 4', 'Dashed'], ['3 3', 'Dotted'], ['10 4 2 4', 'Dash-dot']];

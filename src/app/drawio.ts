@@ -22,6 +22,7 @@ import { bytesToBase64, inspectSvg, sanitizeSvg } from '../icon-library/core/svg
 import { AwsIconMatcher } from './drawio-match.ts';
 import { DRAWIO_AWS_TITLES } from './drawio-aws-titles.ts';
 import { emptyDiagram, newId, randomKey, reparentAll, type BoxStyle, type Diagram, type DiagramEdge, type DiagramNode, type EmbeddedIcon, type Side } from './model.ts';
+import { clampWidth, lineColor, lineWidth } from './line-style.ts';
 
 /* ================================================================ XML */
 
@@ -457,6 +458,21 @@ function dashOf(c: Cell): string {
   return p && /^[\d.\s]+$/.test(p) ? p : '6 4';
 }
 
+/** A connection's colour, thickness and dashes. draw.io's defaults stay this app's plain line. */
+function edgeLook(c: Cell): Pick<DiagramEdge, 'color' | 'width' | 'dashed' | 'dash'> {
+  const stroke = lineColor(c.style.strokeColor);
+  const size = Number(c.style.strokeWidth);
+  const width = size > 0 && size !== 1 ? lineWidth(clampWidth(size)) : undefined;
+  const dashed = c.style.dashed === '1';
+  return {
+    ...(stroke ? { color: stroke } : {}),
+    ...(width ? { width } : {}),
+    ...(dashed ? { dashed: true } : {}),
+    // A pattern of 1-pixel strokes is what draw.io calls dotted.
+    ...(dashed && /^1\s/.test(c.style.dashPattern ?? '') ? { dash: 'dotted' as const } : {}),
+  };
+}
+
 function nameOfShape(c: Cell): { name: string; title?: string; kind: IconKind[] } | null {
   const s = c.style;
   const shape = s.shape ?? '';
@@ -661,7 +677,7 @@ export function convertPage(page: DrawioPage, ctx: ImportContext, meta: { file: 
       ...(fromPoint ? { fromPoint } : {}),
       ...(toPoint ? { toPoint } : {}),
       ...(text ? { label: text.slice(0, 200) } : {}),
-      ...(c.style.dashed === '1' ? { dashed: true } : {}),
+      ...edgeLook(c),
       ...(straight ? { route: 'straight' as const } : {}),
       ...(points.length ? { points: points.slice(0, 100) } : {}),
     };

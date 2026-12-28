@@ -1,0 +1,111 @@
+{
+ "format": "aws-architecture-builder",
+ "version": 1,
+ "name": "Legacy lines",
+ "nodes": [
+  {
+   "id": "a",
+   "type": "box",
+   "x": 0,
+   "y": 0,
+   "w": 80,
+   "h": 40,
+   "label": "a",
+   "locked": false,
+   "parentId": null,
+   "box": {
+    "shape": "rect",
+    "fill": "none",
+    "stroke": "#545B64",
+    "dash": "",
+    "fontColor": "#232F3E",
+    "fontSize": 12,
+    "align": "center",
+    "valign": "middle"
+   }
+  },
+  {
+   "id": "b",
+   "type": "box",
+   "x": 240,
+   "y": 0,
+   "w": 80,
+   "h": 40,
+   "label": "b",
+   "locked": false,
+   "parentId": null,
+   "box": {
+    "shape": "rect",
+    "fill": "none",
+    "stroke": "#545B64",
+    "dash": "",
+    "fontColor": "#232F3E",
+    "fontSize": 12,
+    "align": "center",
+    "valign": "middle"
+   }
+  },
+  {
+   "id": "c",
+   "type": "box",
+   "x": 240,
+   "y": 160,
+   "w": 80,
+   "h": 40,
+   "label": "c",
+   "locked": false,
+   "parentId": null,
+   "box": {
+    "shape": "rect",
+    "fill": "none",
+    "stroke": "#545B64",
+    "dash": "",
+    "fontColor": "#232F3E",
+    "fontSize": 12,
+    "align": "center",
+    "valign": "middle"
+   }
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": "a",
+   "to": "b",
+   "label": "HTTPS"
+  },
+  {
+   "id": "e2",
+   "from": "a",
+   "to": "c",
+   "dashed": true,
+   "arrowheads": "both"
+  },
+  {
+   "id": "e3",
+   "from": "b",
+   "to": "c",
+   "arrowheads": "none",
+   "route": "straight"
+  },
+  {
+   "id": "e4",
+   "from": "c",
+   "to": "",
+   "toPoint": {
+    "x": 400,
+    "y": 260
+   },
+   "dashed": true,
+   "arrowheads": "start"
+  }
+ ],
+ "protection": {
+  "v": 1,
+  "kdf": "PBKDF2-SHA256",
+  "iterations": 1000,
+  "salt": "5VnxjWy8vLcHcnL1RkWtkQ==",
+  "check": "+4tEAmaFFvC9H15vTswBnJUSleHBYWz23BLP+IpBRNA=",
+  "mac": "05hgzANQnkx2rm1nu93tjOlhHvfu19qg6nM+ugEn+TM="
+ }
+}

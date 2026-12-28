@@ -613,6 +613,8 @@ async function main() {
     assert(drawn[0].text!.includes('1') && drawn[0].text!.includes('User request arrives'), `drawn text ${drawn[0].text}`);
     // Moving the component moves its step with it.
     const el = p3.locator(`#canvas .node.icon[data-id="${icons[0].id}"] image`).first();
+    // The canvas is redrawn after the panel edits above: wait for the icon rather than read a box that is not there yet.
+    await el.waitFor({ state: 'visible' });
     const b = (await el.boundingBox())!;
     await p3.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await p3.mouse.down();
@@ -625,8 +627,11 @@ async function main() {
     assert(moved.x !== steps[0].x && moved.y !== steps[0].y, `step did not follow its component: ${JSON.stringify(moved)}`);
     // Re-aim step 2 by dragging the dot under its badge onto a third component.
     await select(steps[1].id);
+    await p3.locator('#canvas .connector.aim').waitFor({ state: 'visible' });
     const aim = (await p3.locator('#canvas .connector.aim').boundingBox())!;
-    const third = (await p3.locator(`#canvas .node.icon[data-id="${icons[2].id}"] image`).first().boundingBox())!;
+    const thirdIcon = p3.locator(`#canvas .node.icon[data-id="${icons[2].id}"] image`).first();
+    await thirdIcon.waitFor({ state: 'visible' });
+    const third = (await thirdIcon.boundingBox())!;
     await p3.mouse.move(aim.x + aim.width / 2, aim.y + aim.height / 2);
     await p3.mouse.down();
     await p3.mouse.move(third.x + third.width / 2, third.y + third.height / 2, { steps: 8 });
@@ -2276,6 +2281,123 @@ async function main() {
     const message = await page.evaluate(() => (window as any).__awsab.ocr(new ImageData(20, 20)).then(() => '', (e: Error) => e.message));
     assert(message.startsWith('The add-on folder (asset/TAD) was not found'), message || 'no error');
     return message;
+  });
+
+  await step('line style: colour, thickness, dots, several lines, the style of new lines, saved and exported', async () => {
+    await newTab();
+    await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      const box = (id: string, x: number, y: number) => ({ id, type: 'box', x, y, w: 80, h: 48, label: id, parentId: null,
+        box: { shape: 'rect', fill: '#FFFFFF', stroke: '#545B64', dash: '', fontColor: '#232F3E', fontSize: 12 } });
+      a.newLineStyle = undefined;
+      a.diagram.nodes.push(box('a', 60, 60), box('b', 320, 60), box('c', 60, 220), box('d', 320, 220));
+      a.diagram.edges.push({ id: 'one', from: 'a', to: 'b' }, { id: 'two', from: 'c', to: 'd' });
+      a.commit();
+    });
+    const select = (...ids: string[]) => p3.evaluate((ids: string[]) => {
+      const a = (window as any).__awsab;
+      a.selection = new Set(ids);
+      a.selectionChanged();
+    }, ids);
+    const edges = () => p3.evaluate(() => (window as any).__awsab.diagram.edges);
+    const drawn = (id: string) => p3.locator(`#canvas [data-edge="${id}"]`).evaluate((g: any) => {
+      const l = [...g.querySelectorAll('polyline')].at(-1);
+      return { stroke: l.getAttribute('stroke'), width: l.getAttribute('stroke-width'), dashes: l.getAttribute('stroke-dasharray'),
+        heads: [...g.querySelectorAll('.arrowhead')].map((h: any) => h.getAttribute('fill')) };
+    });
+    const undo = async () => {
+      await p3.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await p3.keyboard.press('Control+z');
+    };
+
+    await select('one');
+    await p3.click('.linestyle [data-linecolor="#D13212"]');
+    assert((await drawn('one')).stroke === '#D13212', 'swatch colour not drawn');
+    await p3.locator('#p-lcolor').fill('#12ab34');
+    await p3.selectOption('#p-lwidth', '4');
+    let look = await drawn('one');
+    assert(look.stroke === '#12AB34' && look.width === '4' && look.heads.join() === '#12AB34', `styled: ${JSON.stringify(look)}`);
+    // One change, one undo step.
+    await undo();
+    look = await drawn('one');
+    assert(look.stroke === '#12AB34' && look.width !== '4', `undo of thickness: ${JSON.stringify(look)}`);
+    await undo();
+    assert((await drawn('one')).stroke === '#D13212', 'undo of the custom colour');
+    await undo();
+    assert(!(await edges())[0].color, 'undo of the swatch');
+    for (let i = 0; i < 3; i++) await p3.keyboard.press('Control+y');
+    await select('one');
+    await p3.selectOption('#p-ldash', 'dotted');
+    look = await drawn('one');
+    assert(look.width === '4' && look.dashes === '4 6', `dotted: ${JSON.stringify(look)}`);
+
+    await select('one', 'two');
+    assert((await p3.locator('.props h3').textContent()) === '2 lines selected', 'title for two lines');
+    assert(await p3.locator('#p-lwidth').inputValue() === 'mixed' && await p3.locator('#p-ldash').inputValue() === 'mixed', 'not mixed');
+    assert((await p3.locator('.linestyle .flabel').textContent())!.includes('Mixed'), 'colour not shown as mixed');
+    await p3.selectOption('#p-lwidth', '3');
+    assert((await edges()).every((e: any) => e.width === 3), 'both lines did not change');
+    await undo();
+    assert((await edges()).map((e: any) => e.width).join() === '4,', 'one undo did not restore both');
+    await p3.keyboard.press('Control+y');
+    // Shapes selected along with the lines do not hide the controls.
+    await select('a', 'b', 'one', 'two');
+    await p3.click('.linestyle [data-linecolor="#8C4FFF"]');
+    assert((await edges()).every((e: any) => e.color === '#8C4FFF'), 'lines selected with shapes did not change');
+
+    // A line drawn by hand takes the style of the line styled last (the second one).
+    const drag = async () => {
+      await select('b');
+      const dot = (await p3.locator('#canvas [data-handle="connect"][data-side="bottom"]').boundingBox())!;
+      const to = (await p3.locator('#canvas [data-id="d"] rect').boundingBox())!;
+      await p3.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
+      await p3.mouse.down();
+      await p3.mouse.move(to.x + to.width / 2, to.y + 3, { steps: 8 });
+      await p3.mouse.up();
+      return (await edges()).at(-1);
+    };
+    let added = await drag();
+    assert(added.color === '#8C4FFF' && added.width === 3 && !added.dashed, `new line: ${JSON.stringify(added)}`);
+    await undo();
+    await select();
+    assert((await p3.locator('.props .newline').textContent())!.includes('3 thick'), 'no hint of the current default');
+    await p3.click('#p-newline-reset');
+    assert(await p3.locator('.props .newline').count() === 0, 'hint stayed after Reset');
+    added = await drag();
+    assert(!added.color && !added.width && added.from === 'b', `after Reset: ${JSON.stringify(added)}`);
+    await select(added.id);
+    await p3.click('.linestyle button.small[data-linecolor=""]');
+    assert(await p3.evaluate(() => (window as any).__awsab.newLineStyle === undefined), 'a plain line should leave no default');
+
+    await p3.click('[data-act="export-menu"]');
+    const [svg] = await Promise.all([p3.waitForEvent('download'), p3.click('[data-act="export-svg"]')]);
+    const out = readFileSync(await svg.path(), 'utf8');
+    assert(out.includes('stroke="#8C4FFF" stroke-width="3"') && /class="arrowhead"[^>]*fill="#8C4FFF"/.test(out), 'style missing from SVG export');
+    const before = JSON.stringify(await edges());
+    const [saved] = await Promise.all([p3.waitForEvent('download'), p3.click('[data-act="save"]')]);
+    const file = { name: 'line-style.awsarch.json', mimeType: 'application/json', buffer: readFileSync(await saved.path()) };
+    await newTab();
+    await p3.setInputFiles('#open-file', file);
+    await p3.waitForFunction(() => (window as any).__awsab.diagram.edges.length === 3);
+    // Reopening may list a line's fields in another order.
+    const plain = (json: string) => JSON.stringify(JSON.parse(json).map((e: any) => Object.entries(e).sort()));
+    assert(plain(JSON.stringify(await edges())) === plain(before), `after reopening: ${JSON.stringify(await edges())}`);
+    const opened = JSON.stringify(await edges());
+
+    await p3.click('[data-act="password"]');
+    await p3.fill('#pw-new', 'Tra-2026!');
+    await p3.fill('#pw-again', 'Tra-2026!');
+    await p3.click('#password-dialog [type="submit"]');
+    await p3.waitForFunction(() => !!(window as any).__awsab.diagram.protection);
+    await p3.click('[data-act="password"]');
+    await p3.click('#password-dialog [data-lock]');
+    await p3.waitForFunction(() => (window as any).__awsab.readOnly === true);
+    for (const ids of [['one'], ['one', 'two']]) {
+      await select(...ids);
+      const open = await p3.locator('.linestyle').locator('button:not([disabled]), input:not([disabled]), select:not([disabled])').count();
+      assert(open === 0 && await p3.locator('.linestyle select').count() === 3, 'a locked diagram offers line style controls');
+    }
+    assert(JSON.stringify(await edges()) === opened, 'a locked diagram changed');
   });
 
   await p3ctx.close();
