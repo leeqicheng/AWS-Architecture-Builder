@@ -1,22 +1,25 @@
 # AWS Architecture Builder
 
 **Draw AWS architecture diagrams with the complete, official AWS Architecture Icons — in one HTML file that
-runs offline in your browser.** Bring your existing draw.io diagrams along: they import as editable diagrams.
+runs offline in your browser.** Bring what you already have: draw.io files, Visio drawings and pictures of
+diagrams open as editable diagrams.
 
 ![The editor showing a three-tier web application imported from draw.io](docs/images/editor.png)
 
 - **Every official AWS icon:** 809 of 809 icons from AWS's own icon package (`Icon-package_07312026`),
   generated from the package and proven complete by an [automated audit](AWS-ICON-AUDIT.md).
-- **Import from draw.io:** open `.drawio` files and draw.io PNG/SVG exports, and get the official icons,
-  proper boundaries and your connections back.
-- **Nothing to install, nothing sent anywhere:** a single HTML file with no server, no sign-in and no
-  network access. It works on a plane.
+- **Opens draw.io, Visio and pictures:** `.drawio` files, Visio drawings (`.vsdx`) and stencils (`.vssx`),
+  and PNG or JPG pictures of a diagram, which are converted into shapes, lines and text.
+- **General drawing too:** 55 basic, arrow and flowchart shapes, coloured and dotted lines, numbered steps,
+  several diagrams in tabs, and an optional edit password.
+- **Nothing to install, nothing sent anywhere:** a single HTML file with no server and no sign-in. It
+  works on a plane, and it can be put on SharePoint as one page.
 
 ## Get started in 30 seconds
 
 1. Get the app. Either:
    - open [`app/AWS Architecture Builder.html`](app/AWS%20Architecture%20Builder.html) on GitHub and
-     click **Download raw file** (about 3.5 MB), or
+     click **Download raw file** (about 3.7 MB), or
    - choose **Code → Download ZIP** and use the `app/` folder inside it.
 2. Double-click the file. It opens in your browser. It is tested in Chrome and Edge; current Firefox
    and Safari should also work.
@@ -32,22 +35,26 @@ To try an example, open [`examples/three-tier-web-app.drawio`](examples/three-ti
 | [`three-tier-web-app.awsarch.json`](examples/three-tier-web-app.awsarch.json) | The same diagram after import, saved by this app. It embeds every icon it uses. |
 | [`three-tier-web-app.svg`](examples/three-tier-web-app.svg) | The SVG export, which is self-contained and ready for documents and wikis |
 
-## Import your draw.io diagrams
+## Import what you already have
 
-Click **Open / Import**, or drop a file onto the canvas.
+Click **Open / Import**, or drop files onto the canvas. Several files can be opened at once; each opens in
+its own tab.
 
 | You have | What you get |
 |---|---|
 | A `.drawio` or `.xml` file (compressed or not, one or many pages) | An editable diagram. For files with several pages, you choose which page. |
-| A PNG or SVG exported from draw.io (with draw.io's default *Include a copy of my diagram*) | An editable diagram, read from the copy hidden inside the image |
-| A PNG or JPG without embedded diagram data (for example exported from Visio) | **Try converting image** finds AWS icons, rectangles, ellipses, diamonds, boundaries and the lines between them, and reads the words when the add-on folder is available. The picture stays underneath, faded, until you remove it. **Use as background** keeps only the picture for tracing. |
-| Another supported picture (such as a plain SVG) | A locked background picture to trace over with real icons. |
+| A PNG or SVG exported from draw.io (with draw.io's default *Include a copy of my diagram*) | An editable diagram, read from the copy hidden inside the image. |
+| A Visio drawing (`.vsdx`) | An editable diagram, one tab per page. Each shape is drawn from the outline stored in your file. |
+| A Visio stencil (`.vssx`) | Its shapes are added to the diagram you are working on, under **Shapes › From this file**. |
+| A PNG or JPG picture of a diagram (for example exported from Visio) | **Try converting image** turns it into shapes, boundaries, lines and text. **Use as background** keeps only the picture for tracing. |
+| Another picture (such as a plain SVG) | A locked background picture to trace over. |
 
-Image conversion runs offline and works best on sharp diagrams with coloured AWS icons. Review the proposed matches before replacing the current canvas. Add original labels, boundaries, and missed connections in the editor.
+How well each of these works on real files is recorded in [docs/ACCEPTANCE-TEST.md](docs/ACCEPTANCE-TEST.md).
+In short: ask for the `.vsdx` or `.drawio` file whenever it exists; a picture is a best guess from pixels.
+
+### draw.io
 
 ![The import summary after opening a draw.io file](docs/images/drawio-import-report.png)
-
-What the import does:
 
 - **AWS shapes become official icons.** 873 of draw.io's 902 AWS shapes map onto the official package
   (97%). Where the match isn't exact, for example draw.io's per-type EC2 icons, the summary lists the
@@ -57,8 +64,42 @@ What the import does:
 - **AWS groups become boundaries.** These include AWS Cloud, Region, VPC, public and private subnets,
   Auto Scaling group and account. Rectangles you drew around other shapes become boundaries too, so
   nesting works: move a VPC and everything inside moves with it.
-- **Text, boxes, pictures and connections stay editable.** Connection labels, dashed lines and draw.io
-  bend points are kept. Other lines are drawn with right angles, and can be bent or routed around shapes.
+- **Text, shapes, pictures and connections stay editable.** Diamonds, cylinders, clouds, documents and
+  flowchart shapes keep their form. Connection labels, colours, thickness, dashed and dotted lines and
+  draw.io bend points are kept.
+
+### Visio
+
+- **Open:** `.vsdx` drawings come in with their shapes, text, colours, pictures, groups and connectors,
+  one tab per page. Shapes are drawn from the geometry in your own file, so they look as they do in
+  Visio; nothing of Microsoft's is bundled with this app. The shapes found in the file are listed under
+  **Shapes › From this file**, so you can add more of them, and they are saved with the diagram.
+- **Stencils:** opening a `.vssx` adds its shapes to that list. They come in as outlines, without the
+  stencil's colours.
+- **Export:** **Export › Visio (.vsdx)** writes shapes that can be resized in Visio and lines attached at
+  both ends. AWS icons go across as pictures.
+- **Not reproduced:** themes (a shape coloured only by its theme comes in white), gradients, shadows,
+  layers and shape data. Older `.vsd` and `.vss` files must be saved as `.vsdx` / `.vssx` in Visio first.
+- **Not yet tried in Microsoft Visio itself.** Import was tested on 19 real Visio files and export was
+  checked by reading it back and with LibreOffice.
+
+### Pictures
+
+**Try converting image** looks at the pixels and builds a diagram:
+
+- AWS icons, including in scaled or JPEG pictures and the older icon style.
+- Rectangles, rounded rectangles, ellipses and diamonds with their fill colours; a box with other items
+  inside becomes a boundary with those items nested in it.
+- Lines followed around corners, with arrowheads at either end, solid, dashed or dotted, in their colour.
+- **Layered box drawings as Visio exports them** (filled boxes inside filled bands, bold titles, dotted
+  connectors) convert almost completely.
+- **Text** is read and becomes labels on boxes, boundaries and lines. This needs the add-on folder (see
+  [Putting it on SharePoint](#putting-it-on-sharepoint)); without it the words stay visible in the
+  picture underneath.
+- The original picture stays underneath, locked, until you remove it, so nothing is lost.
+
+Limits: other shapes (cylinders, stars and so on), curved lines and text over lines may stay in the
+background picture, and a few characters can be misread. Check the result against the original.
 
 ## Features
 
@@ -119,29 +160,30 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
   - Copy and paste selected canvas items with **Ctrl+C / Ctrl+V** (or **⌘C / ⌘V** on Mac).
     Boundaries include their contents, and connections between copied items travel with them.
     You can paste into another builder tab. Use **Ctrl+D / ⌘D** for a quick duplicate.
-  - Undo and redo, and pan and zoom.
-  - **Your work is guarded:** Ctrl+S saves, the browser asks before you leave with unsaved changes, and if
-    the app is open in two windows only the first autosaves (the second tells you) so they can't overwrite
-    each other.
-  - **Arrange:** align and evenly space selected shapes, bring to front or send to back, and press **?** for
-    the list of shortcuts.
+  - Undo and redo, pan and zoom (also **Ctrl +**, **Ctrl -** and **Ctrl 0** to fit).
   - **Rename in place:** double-click a shape, a line or a tab to type its name there.
-  - **Drawing shapes:** a *Shapes* tab with 55 basic, arrow and flowchart shapes, drawn by this project and
-    named as Visio users know them.
-  - **Visio:** open `.vsdx` drawings and `.vssx` stencils (shapes are drawn from your own file), and export a
-    diagram as `.vsdx`. Themes, gradients and shadows are not reproduced; not yet tried in Visio itself.
-  - **Line styles:** colour, thickness and solid, dashed or dotted lines, as in PowerPoint.
-  - **Tabs:** open several diagrams in one window. *New* or **+** starts a new diagram in its own tab, and
-    *Open / Import* opens files in new tabs. Each tab keeps its own undo history; all tabs come back next time.
-  - Autosaves in the browser.
+  - **Arrange:** align and evenly space selected shapes, bring to front or send to back. Press **?** for
+    the list of every mouse and keyboard shortcut.
+- **Drawing shapes:** the *Shapes* tab has 55 basic, block-arrow and flowchart shapes, drawn by this
+  project and findable by the names Visio uses (such as *Start/End* or *Can*). Each takes a fill, an
+  outline colour, thickness and dash, and bold or aligned text, and can be changed into another shape.
+- **Line styles, as in PowerPoint:** give a line a colour, a thickness from 0.5 to 6 and a solid, dashed
+  or dotted pattern; the arrowhead follows. Style several lines at once; a new line starts with the style
+  you last used.
+- **Tabs:** open several diagrams in one window. *New* or **+** starts a new diagram in its own tab, and
+  *Open / Import* opens files in new tabs. Double-click a tab to rename it, drag it to reorder. Each tab
+  keeps its own undo history; all tabs come back next time.
+- **Your work is guarded:** diagrams autosave in the browser, **Ctrl+S** saves a file under the name it
+  was opened from, and the browser asks before you leave with unsaved changes. If the app is open in two
+  windows, only the first autosaves and the second tells you, so they can't overwrite each other.
 - **Honest artwork:** official icons are used exactly as AWS ships them. 31 components with no official
   icon, such as Lattice listeners and TGW route tables, get separate SVG symbols tagged `SHAPE`.
   The **VPC Lattice** tab brings together the official service icon, a resizable Service Network
   boundary, and the standalone Service Network, service, listener, target group, endpoint,
   resource gateway and other resource symbols. See AWS's [Service Network diagram](https://docs.aws.amazon.com/vpc-lattice/latest/ug/service-networks.html) and [Resource Gateway diagram](https://docs.aws.amazon.com/vpc-lattice/latest/ug/resource-gateway.html) for examples.
 - **Your own icons:** upload SVG or PNG icons into the *Custom Icons* tab. SVGs are sanitised first.
-- **Exports:** self-contained SVG, PNG, HTML page, and a diagram file (`.awsarch.json`) that embeds every
-  icon it uses, so it opens anywhere.
+- **Exports:** self-contained SVG, PNG, HTML page, Visio (`.vsdx`), and a diagram file (`.awsarch.json`)
+  that embeds every icon it uses, so it opens anywhere.
 - **Offline icon updates:** when AWS publishes a new icon package, download the ZIP on any connected
   machine and import it under **Icon Library**.
   - You review what was added, updated, renamed and removed before installing.
@@ -175,10 +217,12 @@ library or *Site Assets* and click it.
 
 **Add-on folder.** Upload the `app/SharePoint/assets` folder to the same place, so that `assets/TAD/` sits
 beside `TAD.aspx`. It holds libraries that are too big for the single file; today that is text
-recognition (Tesseract, see `THIRD-PARTY-NOTICES.md`), about 9 MB. The page reads the folder only when a
+recognition for converted pictures (Tesseract, see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)), about 9 MB. The page reads the folder only when a
 feature needs it, checks every file against a fingerprint built into the page, and works without the
 folder. A page opened from disk cannot read the folder (browsers forbid it), so the add-ons work only
-when the page is served from a site. The files are named `.bin` so SharePoint treats them as plain data.
+when the page is served from a site. Press **?** in the app after using such a feature to see whether
+the folder was found. The library files are named `.bin`; if your SharePoint refuses that extension, the
+folder cannot be used yet.
 
 - It contains no server code. The build checks that nothing in it looks like ASP.NET code (`<%`,
   `#include`, `runat=`), so SharePoint's page parser passes it through unchanged.
@@ -210,7 +254,8 @@ npm run release           # rebuild the portable app/ folder
 npm run docs:screenshots  # regenerate README screenshots and examples/ exports (after a build)
 ```
 
-Requirements: Node.js 22 or newer. The app itself has no runtime dependencies.
+Requirements: Node.js 22 or newer. The app itself has no runtime dependencies; the optional add-on folder
+is copied from two development packages at build time.
 Contributors and AI agents continuing the work should read [REVISION.md](REVISION.md) first.
 
 ## How the icon catalogue is built
@@ -246,15 +291,15 @@ exist.
 ## Verification
 
 ```bash
-npm test                 # unit tests: generator, update/merge, search, mandatory components, model
+npm test                 # unit tests: icons, model, routing, shapes, Visio, picture reading, password
 npm run build
 npm run audit:icons      # 5-stage completeness audit (incl. headless-browser render of every icon)
-npm run test:e2e         # real mouse drag & drop, nesting, lock/resize, exports, offline update
+npm run test:e2e         # the built app in a real browser: drawing, imports, exports, tabs, SharePoint hosting
 npm run verify           # all of the above
 ```
 
-The audit and the end-to-end tests run the built single-file app in headless Chromium with networking
-disabled. They need Playwright, which they find either in the project or in the global npm installation.
+The audit and the end-to-end tests run the built single-file app in headless Chromium. The only network
+use is a local stand-in for SharePoint that serves the page and its add-on folder. They need Playwright, which they find either in the project or in the global npm installation.
 
 ## Security
 
@@ -278,4 +323,5 @@ project are original artwork and are not AWS icons.
 
 The code is under the [MIT License](LICENSE). The AWS Architecture Icons belong to Amazon Web Services and
 are not covered by the MIT License (see above). The draw.io shape vocabulary in `src/app/drawio-aws-titles.ts`
-is under the Apache License 2.0.
+is under the Apache License 2.0. The libraries in the optional add-on folder have their own licences, listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
