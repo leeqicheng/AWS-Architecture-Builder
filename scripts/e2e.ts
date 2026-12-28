@@ -987,7 +987,7 @@ async function main() {
   await step('picture conversion: a diagram exported as PNG is read back, without the add-on folder', async () => {
     await loadTruth(p3);
     const r = await convert(p3, 'truth.png', truthPng);
-    assert(r.report.includes('Text was not read because the add-on folder asset/TAD is not available; the words stay visible in the background picture.'), r.report);
+    assert(r.report.includes('Text was not read because the add-on folder assets/TAD is not available; the words stay visible in the background picture.'), r.report);
     assert(/4 AWS icons/.test(r.report) && /2 shapes/.test(r.report) && /1 boundary/.test(r.report) && /5 lines/.test(r.report), r.report);
     assert(r.icons.join() === ICONS.join(), `icons ${r.icons}`);
     assert(r.inside.join() === 'amazon-ec2,amazon-rds', `inside ${r.inside}`);
@@ -2133,9 +2133,9 @@ async function main() {
     assert((await counts()).fileShapes === 0, 'a locked diagram changed');
   });
 
-  await step('add-on folder: text in a picture is read over plain http, from asset/TAD/ only and only when asked', async () => {
+  await step('add-on folder: text in a picture is read over plain http, from assets/TAD/ only and only when asked', async () => {
     const PAGE = '/sites/x/TAD.aspx';
-    const FOLDER = '/sites/x/asset/TAD/';
+    const FOLDER = '/sites/x/assets/TAD/';
     const html = readFileSync(join(ROOT, 'dist', 'AWS-Architecture-Builder.html'));
     let folder: 'ok' | 'absent' | 'error-page' | 'tampered' = 'ok';
     const served: string[] = [];
@@ -2146,7 +2146,7 @@ async function main() {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=windows-1252' });
         res.end(html);
       } else if (/^[\w-]+\.bin$/.test(name) && (folder === 'ok' || folder === 'tampered')) {
-        const body = readFileSync(join(ROOT, 'dist', 'asset', 'TAD', name));
+        const body = readFileSync(join(ROOT, 'dist', 'assets', 'TAD', name));
         if (folder === 'tampered' && name === 'eng-data.bin') body[body.length >> 1] ^= 1;
         res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
         res.end(body);
@@ -2225,7 +2225,7 @@ async function main() {
       at('Private', 400, 230);
       assert(first.lines.map((l: any) => l.text).join(' / ') === 'Hello Visio 123 / Private subnet', first.lines.map((l: any) => l.text).join(' / '));
       assert(['loading', 'starting', 'reading'].every((s) => first.stages.includes(s)), `progress: ${first.stages}`);
-      assert(await stateLine(pg) === 'Add-on folder (asset/TAD): found.', 'folder state not shown');
+      assert(await stateLine(pg) === 'Add-on folder (assets/TAD): found.', 'folder state not shown');
       const again = await read(pg, true);
       assert(again.lines.map((l: any) => l.text).join(' / ') === 'Hello Visio 123 / Private subnet', `from a PNG: ${again.error || again.lines.map((l: any) => l.text)}`);
       const cancelled = await pg.evaluate(async () => {
@@ -2256,9 +2256,9 @@ async function main() {
 
       const refused: string[] = [];
       for (const [mode, expected, state] of [
-        ['absent', 'The add-on folder (asset/TAD) was not found', 'not found'],
-        ['error-page', 'The add-on folder (asset/TAD) was not found', 'not found'],
-        ['tampered', 'The add-on folder holds different files than this version of the page expects. Upload the asset folder that came with this TAD.aspx.', 'do not match'],
+        ['absent', 'The add-on folder (assets/TAD) was not found', 'not found'],
+        ['error-page', 'The add-on folder (assets/TAD) was not found', 'not found'],
+        ['tampered', 'The add-on folder holds different files than this version of the page expects. Upload the assets folder that came with this TAD.aspx.', 'do not match'],
       ] as const) {
         folder = mode;
         const other = await open();
@@ -2279,7 +2279,7 @@ async function main() {
 
   await step('add-on folder: a page opened from disk says it was not found', async () => {
     const message = await page.evaluate(() => (window as any).__awsab.ocr(new ImageData(20, 20)).then(() => '', (e: Error) => e.message));
-    assert(message.startsWith('The add-on folder (asset/TAD) was not found'), message || 'no error');
+    assert(message.startsWith('The add-on folder (assets/TAD) was not found'), message || 'no error');
     return message;
   });
 

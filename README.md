@@ -173,7 +173,7 @@ password.
 `.aspx` pages in the browser, but downloads `.html` files instead of showing them. Upload it to a document
 library or *Site Assets* and click it.
 
-**Add-on folder.** Upload the `app/SharePoint/asset` folder to the same place, so that `asset/TAD/` sits
+**Add-on folder.** Upload the `app/SharePoint/assets` folder to the same place, so that `assets/TAD/` sits
 beside `TAD.aspx`. It holds libraries that are too big for the single file; today that is text
 recognition (Tesseract, see `THIRD-PARTY-NOTICES.md`), about 9 MB. The page reads the folder only when a
 feature needs it, checks every file against a fingerprint built into the page, and works without the
@@ -194,7 +194,7 @@ when the page is served from a site. The files are named `.bin` so SharePoint tr
 
 - **Nothing leaves your site.** The page's Content-Security-Policy allows requests only to the site the
   page itself is on (`connect-src 'self'`), and the app uses that only to read its add-on folder
-  `asset/TAD/` when a feature needs it. There are no update checks, analytics or fonts from the web.
+  `assets/TAD/` when a feature needs it. There are no update checks, analytics or fonts from the web.
   Opened from disk, it makes no requests at all.
 - **Your diagrams stay on your computer:** in your browser's storage and in files you save.
 - **Imported files are treated as untrusted.** SVGs are sanitised; icons are shown only as images, where

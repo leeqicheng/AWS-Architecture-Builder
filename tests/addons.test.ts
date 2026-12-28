@@ -35,7 +35,7 @@ describe('add-on folder loader', () => {
       const { addons, requests } = setup(() => bytes(good), { subtle });
       expect((await addons.load('ocr')).get('a.bin')).toEqual(good);
       expect(addons.state()).toBe('found');
-      expect(requests[0].url).toBe('http://sharepoint.test/sites/x/asset/TAD/a.bin');
+      expect(requests[0].url).toBe('http://sharepoint.test/sites/x/assets/TAD/a.bin');
       expect(requests[0].init).toMatchObject({ credentials: 'same-origin', redirect: 'error' });
       await addons.load('ocr');
       expect(requests).toHaveLength(1);

@@ -22,7 +22,7 @@ The built single-file app (`dist/AWS-Architecture-Builder.html`) was driven in C
   to match) and the export rendered with LibreOffice.
 - **Stencils:** 4 files. Each was opened into an empty drawing, the *From this file* list was checked and
   three shapes were added.
-- **Pictures:** converted with the text-reading add-on (`asset/TAD/`) served over local http, and compared
+- **Pictures:** converted with the text-reading add-on (`assets/TAD/`) served over local http, and compared
   by eye with the background picture shown and removed. One picture was also converted without the add-on.
 
 The samples were downloaded for testing only. None of them, and nothing taken from them, is in the
@@ -90,7 +90,7 @@ yet proven; a real export from a colleague is the test still to do.**
 | Two Azure Architecture Center SVGs saved by Visio (`learn.microsoft.com/en-us/azure/architecture/`) | Microsoft documentation | Boundaries, captions | Icons (not AWS), most lines | Poor |
 | Screenshot of Visio with an AWS diagram (`https://techcommunity.microsoft.com/blog/microsoft_365blog/sketch-your-aws-architecture-using-visio-for-the-web/1836236`) | Microsoft blog; no licence on the image | 5 icons | The program's own menus are read as dozens of text boxes. Crop screenshots first. | Poor |
 
-Conversion took 4 to 8 seconds a picture. Without `asset/TAD/`, icons, boxes and lines are still found, no
+Conversion took 4 to 8 seconds a picture. Without `assets/TAD/`, icons, boxes and lines are still found, no
 words are read (they stay visible in the faded picture), and the report says so.
 
 ## Faults found and fixed
@@ -123,5 +123,5 @@ words are read (they stay visible in the faded picture), and the report says so.
 2. After opening it, look over each page: captions, line ends, and any white shape that should be coloured.
 3. If you only have a picture, send the original PNG at full size (not a screenshot). From draw.io, save
    the PNG with "include a copy of my diagram".
-4. Keep the `asset/TAD/` folder beside the app, or words in pictures are not read.
+4. Keep the `assets/TAD/` folder beside the app, or words in pictures are not read.
 5. Expect to redraw lines and replace some icons after converting a picture.

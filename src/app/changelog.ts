@@ -19,6 +19,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.33.1',
+    date: '2026-12-28',
+    title: 'Add-on folder is assets/TAD',
+    fixed: [
+      'The page now looks for its add-on folder in assets/TAD (with an s) beside TAD.aspx, the name used on SharePoint. With the folder under the old name, the words in a converted picture were not read.',
+    ],
+  },
+  {
     version: '1.33.0',
     date: '2026-12-28',
     title: 'Line colour, thickness and dots',
