@@ -2,7 +2,7 @@
 import { IconLibrary, TABS, type CatalogItem, type CustomIcon, type InstalledLibrary, type TabId } from '../icon-library/library.ts';
 import { inspectSvg, sanitizeSvg, bytesToBase64, pngSize } from '../icon-library/core/svg.ts';
 import { Editor, DRAG_MIME } from './editor.ts';
-import { ARROWHEADS, byId, deleteNodes, groupAt, isAnnotation, moveNodes, emptyDiagram, newId, nextStepNumber, renumberSteps, reparentAll, STEP_COLOR, STEP_SIZE, usedIconRefs, validateDiagram, type Arrowheads, type Diagram, type DiagramNode, type Side } from './model.ts';
+import { ARROWHEADS, byId, deleteNodes, groupAt, isAnnotation, moveNodes, emptyDiagram, newId, nextStepNumber, randomKey, renumberSteps, reparentAll, STEP_COLOR, STEP_SIZE, usedIconRefs, validateDiagram, type Arrowheads, type Diagram, type DiagramNode, type Side } from './model.ts';
 import { diagramBounds, esc, exportHtml, exportJson, exportSvg } from './render.ts';
 import { prefs, loadCustomIcons, saveCustomIcons, saveTab, deleteTab, saveWorkspace, loadWorkspace } from './store.ts';
 import { openAdmin } from './admin.ts';
@@ -490,6 +490,17 @@ export class App {
     const item = byId(this.diagram, id) ?? this.diagram.edges.find((e) => e.id === id);
     if (!item || (item.label ?? '') === label) return;
     item.label = label;
+    this.commit();
+  }
+
+  /** Takes a tracing picture out, locked or not, as one undo step. */
+  removePicture(id: string): void {
+    if (this.readOnly) return;
+    const n = byId(this.diagram, id);
+    if (!n || n.type !== 'image') return;
+    this.diagram.nodes = this.diagram.nodes.filter((x) => x !== n);
+    if (n.iconRef && !this.diagram.nodes.some((x) => x.iconRef === n.iconRef)) delete this.diagram.embeddedIcons?.[n.iconRef];
+    this.selection.delete(id);
     this.commit();
   }
 
@@ -1211,7 +1222,7 @@ export class App {
         alert(`${f.name}: not a valid SVG or PNG`);
         continue;
       }
-      custom.push({ id: `custom/${crypto.randomUUID()}`, name: f.name.replace(/\.(svg|png)$/i, '').replace(/[_-]+/g, ' '), mime, payload, aliases: [], createdAt: new Date().toISOString() });
+      custom.push({ id: `custom/${randomKey()}`, name: f.name.replace(/\.(svg|png)$/i, '').replace(/[_-]+/g, ' '), mime, payload, aliases: [], createdAt: new Date().toISOString() });
     }
     await saveCustomIcons(custom);
     this.lib = new IconLibrary(this.lib.installed, custom);
@@ -1377,6 +1388,7 @@ export class App {
       ${n.type === 'group' ? groupStyleHtml(n) : ''}
       ${n.type === 'box' ? boxStyleHtml(n, d.fileShapes) : ''}
       ${n.type === 'image' ? '<p class="hint">Pictures are drawn behind everything. Lock it while you trace over it; unlock it to move, resize or delete it.</p>' : ''}
+      ${n.type === 'image' && n.opacity ? '<div class="btns"><button id="p-nopicture">Remove background picture</button></div>' : ''}
       <p class="muted">Parent: ${parent ? esc(parent.label) : 'canvas'}</p>
       ${ORDER_HTML}
       <div class="btns">
@@ -1461,6 +1473,7 @@ export class App {
     this.bindArrange();
     on('p-dup', 'click', () => this.duplicate());
     on('p-delete', 'click', () => this.deleteSelection());
+    on('p-nopicture', 'click', () => this.removePicture(n.id));
   }
 
   /** Properties of a step or of the steps legend. */

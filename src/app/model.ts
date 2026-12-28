@@ -62,6 +62,8 @@ export interface DiagramNode {
   style?: BoundaryStyle;
   box?: BoxStyle;
   step?: StepInfo;
+  /** How strongly a picture is drawn, 0.05 to 1 (unset: fully). A converted picture lies faded underneath. */
+  opacity?: number;
 }
 
 /** Steps and legends annotate the diagram: they are not connected, nested or routed around like components. */
@@ -155,6 +157,11 @@ let counter = 0;
 export function newId(prefix: string): string {
   counter = (counter + 1) % 1e6;
   return `${prefix}-${Date.now().toString(36)}-${counter.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/** A random key in hex. Unlike crypto.randomUUID this also works on a page served over plain http. */
+export function randomKey(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export function byId(d: Diagram, id: string | null | undefined): DiagramNode | undefined {
@@ -346,6 +353,7 @@ export function validateDiagram(x: unknown): Diagram {
           : {}),
       ...(n.type === 'box' ? { box: sanitizeBox(n.box, fileShapes) } : {}),
       ...(n.type === 'step' ? { step: sanitizeStep(n.step) } : {}),
+      ...(n.type === 'image' && num(n.opacity) && n.opacity! < 1 ? { opacity: Math.max(0.05, n.opacity!) } : {}),
     });
   }
   for (const n of nodes) if (n.parentId && !ids.has(n.parentId)) n.parentId = null;

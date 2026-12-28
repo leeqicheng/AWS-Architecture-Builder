@@ -19,6 +19,22 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.31.0',
+    date: '2026-12-28',
+    title: 'Pictures become diagrams',
+    added: [
+      'Try converting image now also finds rectangles, rounded rectangles, ellipses, diamonds and boundaries, with their colours, and nests what is inside a boundary.',
+      'Lines are followed around corners, with arrowheads at either end and dashed lines, between any recognised items.',
+      'With the add-on folder beside TAD.aspx, the words in the picture are read and become the labels of icons, shapes, lines and boundaries.',
+      'The original picture stays underneath, faded and locked, so nothing is lost. Remove it from its properties when you are done.',
+    ],
+    improved: [
+      'AWS icons are recognised in pictures that were scaled or saved as JPEG.',
+      'Converting shows its progress and can be cancelled; the summary counts what was recognised.',
+    ],
+    fixed: ['On a plain-http page such as SharePoint, placing a background picture, importing pictures from draw.io or Visio and adding custom icons no longer fail.'],
+  },
+  {
     version: '1.30.0',
     date: '2026-12-28',
     title: 'TAD.aspx and an add-on folder for SharePoint',

@@ -1,0 +1,198 @@
+/**
+ * Puts the readings of a picture together: which shapes are boundaries, where the lines run, and the
+ * diagram that lays them exactly over their place in the picture. Pure module (no DOM).
+ */
+import { components, diff, eraseRect, inkMask, pixel, textBlocks, INK_DIFF, type Raster, type Rect, type Rgb } from './image-raster.ts';
+import { findShapes, type FoundShape } from './image-shapes.ts';
+import { eraseItems, findLines, type FoundLine, type LineItem } from './image-lines.ts';
+import { emptyDiagram, newId, reparentAll, type Diagram, type DiagramEdge, type DiagramNode, type Side } from './model.ts';
+
+export interface FoundIcon {
+  /** The whole icon tile, in picture pixels. */
+  rect: Rect;
+  id: string;
+  name: string;
+}
+
+export interface Structure {
+  icons: FoundIcon[];
+  shapes: Array<FoundShape & { boundary: boolean }>;
+  /** Items the lines refer to: the icons first, then the shapes. */
+  lines: FoundLine[];
+  /** Where lettering was seen, for keeping it away from icons' line ends and from the report. */
+  captions: Array<Rect | undefined>;
+  textSeen: number;
+}
+
+const centreIn = (inner: Rect, outer: Rect) => {
+  const x = inner.x + inner.w / 2, y = inner.y + inner.h / 2;
+  return x >= outer.x && x <= outer.x + outer.w && y >= outer.y && y <= outer.y + outer.h;
+};
+
+/** The lines of lettering directly under an icon. */
+function captionOf(icon: Rect, blocks: Rect[]): Rect | undefined {
+  const cx = icon.x + icon.w / 2;
+  let caption: Rect | undefined;
+  let bottom = icon.y + icon.h;
+  for (const b of [...blocks].sort((p, q) => p.y - q.y)) {
+    if (b.y < bottom - 4 || b.y > bottom + Math.max(14, Math.min(40, icon.h * 0.45))) continue;
+    if (Math.abs(b.x + b.w / 2 - cx) > Math.max(icon.w * 0.6, b.w * 0.25)) continue;
+    const x = Math.min(b.x, caption?.x ?? b.x);
+    const right = Math.max(b.x + b.w, caption ? caption.x + caption.w : 0);
+    const y = caption?.y ?? b.y;
+    bottom = b.y + b.h;
+    caption = { x, y, w: right - x, h: bottom - y };
+  }
+  return caption;
+}
+
+export function readStructure(r: Raster, bg: Rgb, found: FoundIcon[]): Structure {
+  const ink = inkMask(r, bg);
+  const all = findShapes(r, bg, ink);
+  // A boundary's corner badge is not a resource.
+  const icons = found.filter(
+    (i) => !all.some((s) => (s.kind === 'rect' || s.kind === 'rounded') && s.w > i.rect.w * 2.5 && s.h > i.rect.h * 1.5 && Math.abs(i.rect.x - s.x) <= 9 && Math.abs(i.rect.y - s.y) <= 9),
+  );
+  // An icon's own square and artwork are not shapes.
+  const plain = all.filter((s) => !icons.some((i) => centreIn(s, i.rect) && s.w * s.h <= 2 * i.rect.w * i.rect.h));
+  const shapes = plain.map((s) => {
+    const holds = (o: Rect) => o.w * o.h < 0.8 * s.w * s.h && centreIn(o, s);
+    const boundary = (s.kind === 'rect' || s.kind === 'rounded') && (icons.some((i) => holds(i.rect)) || plain.some((o) => o !== s && holds(o)));
+    return { ...s, boundary };
+  });
+
+  // Inside a coloured fill, what is drawn differs from the fill rather than from the page.
+  const drawn = ink.slice();
+  for (const s of [...shapes].sort((a, b) => b.w * b.h - a.w * a.h)) {
+    if (!s.fill || !s.boundary) continue;
+    const fill = [1, 3, 5].map((i) => parseInt(s.fill!.slice(i, i + 2), 16));
+    if (diff(fill, bg) <= INK_DIFF - 14) continue;
+    for (let y = Math.max(0, Math.ceil(s.y)); y < Math.min(r.height, s.y + s.h); y++) {
+      for (let x = Math.max(0, Math.ceil(s.x)); x < Math.min(r.width, s.x + s.w); x++) drawn[y * r.width + x] = diff(pixel(r, x, y), fill) > INK_DIFF ? 1 : 0;
+    }
+  }
+
+  const items: LineItem[] = [
+    ...icons.map((i): LineItem => ({ rect: i.rect, kind: 'icon', outline: 'rect', thickness: 0 })),
+    ...shapes.map((s): LineItem => ({ rect: s, kind: s.boundary ? 'group' : 'box', outline: s.kind === 'ellipse' || s.kind === 'diamond' ? s.kind : 'rect', thickness: s.thickness })),
+  ];
+  const mask = drawn.slice();
+  eraseItems(mask, r.width, r.height, items);
+  const blocks = components(mask, r.width, r.height).length > 60000 ? [] : textBlocks(mask, r.width, r.height);
+  const captions = icons.map((i, k) => (items[k].caption = captionOf(i.rect, blocks)));
+  for (const b of blocks) eraseRect(mask, r.width, r.height, { x: b.x - 1, y: b.y - 1, w: b.w + 2, h: b.h + 2 });
+  const lines = findLines(mask, drawn, r.width, r.height, items);
+  return { icons, shapes, lines, captions, textSeen: blocks.length };
+}
+
+export interface Built {
+  diagram: Diagram;
+  /** The traced path of each connection, in diagram units, for placing its label. */
+  paths: Map<string, Array<[number, number]>>;
+}
+
+type Pt = [number, number];
+
+/** How far a leg is from level or upright, in radians. */
+const tilt = ([ax, ay]: Pt, [bx, by]: Pt) => {
+  const a = Math.abs(Math.atan2(by - ay, bx - ax)) % (Math.PI / 2);
+  return Math.min(a, Math.PI / 2 - a);
+};
+const slant = (a: Pt, b: Pt) => tilt(a, b) > 0.11 && Math.hypot(b[0] - a[0], b[1] - a[1]) > 12;
+
+const sideTowards = ([ax, ay]: Pt, [bx, by]: Pt): Side => (Math.abs(bx - ax) >= Math.abs(by - ay) ? (bx > ax ? 'right' : 'left') : by > ay ? 'bottom' : 'top');
+
+/** Bend points and pinned sides that make this app's router draw the traced path. */
+function shapeEdge(edge: DiagramEdge, path: Pt[], from: DiagramNode | undefined, to: DiagramNode | undefined): void {
+  const slanted = path.some((p, i) => i > 0 && slant(path[i - 1], p));
+  const corners = path.slice(1, -1).map(([x, y]): Pt => [x, y]);
+  if (!slanted) {
+    // Make each leg exactly level or upright.
+    for (let i = 1; i < path.length; i++) {
+      const [ax, ay] = i === 1 ? path[0] : corners[i - 2];
+      const next = corners[i - 1];
+      if (!next) break;
+      const [px, py] = path[i - 1];
+      if (Math.abs(path[i][0] - px) >= Math.abs(path[i][1] - py)) next[1] = ay;
+      else next[0] = ax;
+    }
+  }
+  const centred = !!from && !!to && (Math.abs(from.x + from.w / 2 - to.x - to.w / 2) <= 6 || Math.abs(from.y + from.h / 2 - to.y - to.h / 2) <= 6);
+  // A straight line that is not quite level is drawn as it is, not squared up.
+  const tilted = !corners.length && path.length === 2 && tilt(path[0], path[1]) > 0.025 && Math.hypot(path[1][0] - path[0][0], path[1][1] - path[0][1]) > 40;
+  if (slanted || tilted || (!corners.length && centred)) edge.route = 'straight';
+  if (corners.length) edge.points = corners.map(([x, y]) => ({ x: Math.round(x), y: Math.round(y) }));
+  if (edge.route !== 'straight') {
+    if (from) edge.fromSide = sideTowards(path[0], path[1]);
+    if (to) edge.toSide = sideTowards(path[path.length - 1], path[path.length - 2]);
+  }
+}
+
+export function buildDiagram(s: Structure, scale: number, name: string): Built {
+  const diagram = emptyDiagram(name);
+  const at = (v: number) => Math.round(v / scale);
+  const rect = (r: Rect) => ({ x: at(r.x), y: at(r.y), w: Math.max(8, at(r.w)), h: Math.max(8, at(r.h)) });
+  const width = (t: number) => Math.min(6, Math.max(1, Math.round(t / scale)));
+  const nodes: DiagramNode[] = [
+    ...s.icons.map((i): DiagramNode => ({ id: newId('n'), type: 'icon', iconRef: i.id, label: i.name, parentId: null, ...rect(i.rect) })),
+    ...s.shapes.map((f): DiagramNode => {
+      const base = { id: newId('n'), label: '', parentId: null, ...rect(f) };
+      if (f.boundary) {
+        const stroke = f.stroke ?? f.fill ?? '#7d8998';
+        return { ...base, type: 'group', style: { stroke, fill: f.fill ?? 'none', dash: f.dashed ? '6 4' : '', labelColor: stroke, strokeWidth: width(f.thickness) || 1 } };
+      }
+      const t = width(f.thickness);
+      return {
+        ...base,
+        type: 'box',
+        box: {
+          shape: f.kind,
+          fill: f.fill ?? 'none',
+          stroke: f.stroke ?? 'none',
+          dash: f.dashed ? '6 4' : '',
+          fontColor: f.fill && luminance(f.fill) < 120 ? '#ffffff' : '#232F3E',
+          fontSize: 12,
+          align: 'center',
+          valign: 'middle',
+          ...(t > 1 ? { strokeWidth: t } : {}),
+        },
+      };
+    }),
+  ];
+  // Larger shapes first, so smaller ones are drawn over them.
+  const icons = nodes.slice(0, s.icons.length);
+  diagram.nodes = [...nodes.slice(s.icons.length).sort((a, b) => b.w * b.h - a.w * a.h), ...icons];
+  reparentAll(diagram);
+
+  const paths = new Map<string, Pt[]>();
+  for (const line of s.lines) {
+    let path = line.points.map(([x, y]): Pt => [x / scale, y / scale]);
+    let from = line.from, to = line.to;
+    const both = line.arrowStart && line.arrowEnd;
+    if (line.arrowStart && !line.arrowEnd) {
+      path = path.reverse();
+      [from, to] = [to, from];
+    }
+    const a = from >= 0 ? nodes[from] : undefined;
+    const b = to >= 0 ? nodes[to] : undefined;
+    const point = ([x, y]: Pt) => ({ x: Math.round(x), y: Math.round(y) });
+    const edge: DiagramEdge = {
+      id: newId('e'),
+      from: a?.id ?? '',
+      to: b?.id ?? '',
+      ...(a ? {} : { fromPoint: point(path[0]) }),
+      ...(b ? {} : { toPoint: point(path[path.length - 1]) }),
+      ...(both ? { arrowheads: 'both' as const } : !line.arrowStart && !line.arrowEnd ? { arrowheads: 'none' as const } : {}),
+      ...(line.dashed ? { dashed: true } : {}),
+    };
+    shapeEdge(edge, path, a, b);
+    diagram.edges.push(edge);
+    paths.set(edge.id, path);
+  }
+  return { diagram, paths };
+}
+
+export function luminance(colour: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}

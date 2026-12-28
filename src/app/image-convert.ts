@@ -1,24 +1,35 @@
+/**
+ * Reads a flat picture (a PNG or JPEG, for example exported from Visio) into editable items over a faded
+ * copy of the picture. This is the browser side: decoding, matching icons against the installed package,
+ * reading text with the add-on; the recognition of shapes and lines is in image-build.ts.
+ */
 import type { IconLibrary } from '../icon-library/library.ts';
-import { emptyDiagram, newId, type Diagram, type DiagramNode } from './model.ts';
-
-interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+import { bytesToBase64, pngSize } from '../icon-library/core/svg.ts';
+import { AddonError } from './addons.ts';
+import { recogniseText } from './ocr.ts';
+import { backgroundColour, commonColour, flatten, hex, isDark, type Rect } from './image-raster.ts';
+import { buildDiagram, readStructure, type FoundIcon } from './image-build.ts';
+import { assignText, textBlocksFromOcr } from './image-text.ts';
+import { newId, randomKey, type Diagram } from './model.ts';
 
 interface IconTemplate {
   id: string;
   name: string;
   pixels: Uint8ClampedArray;
+  /** A sharper sample, for telling close candidates apart. */
+  fine: Uint8ClampedArray;
   /** Bounds of the coloured artwork, as fractions of the full image. */
   ink: Rect;
 }
 
 const SAMPLE = 24;
+const FINE = 48;
 const TEMPLATE_SIZE = 72;
-const MAX_SCAN_SIDE = 1800;
+const MAX_SCAN_SIDE = 2000;
+/** The longest side text recognition is given. */
+const MAX_TEXT_SIDE = 3200;
+/** How faded the picture underneath is drawn. */
+export const BACKGROUND_OPACITY = 0.35;
 const templates = new WeakMap<IconLibrary, Promise<IconTemplate[]>>();
 
 function canvas(w: number, h: number): CanvasRenderingContext2D {
@@ -54,15 +65,18 @@ function colourBounds({ data, width, height }: ImageData): Rect | null {
   return x1 < x0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 
+/** The part of a picture in `box`, on white, reduced to the size of the context. */
 function sample(ctx: CanvasRenderingContext2D, image: CanvasImageSource, box: Rect): Uint8ClampedArray {
+  const { width, height } = ctx.canvas;
   ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, SAMPLE, SAMPLE);
-  ctx.drawImage(image, box.x, box.y, box.w, box.h, 0, 0, SAMPLE, SAMPLE);
-  return ctx.getImageData(0, 0, SAMPLE, SAMPLE).data;
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(image, box.x, box.y, box.w, box.h, 0, 0, width, height);
+  return ctx.getImageData(0, 0, width, height).data;
 }
 
 async function buildTemplates(lib: IconLibrary): Promise<IconTemplate[]> {
   const thumb = canvas(SAMPLE, SAMPLE);
+  const sharp = canvas(FINE, FINE);
   const result: IconTemplate[] = [];
   // Batch decoding so the browser doesn't allocate surfaces for the whole catalogue at once.
   const icons = lib.items.filter((item) => item.official && !item.legacy && ['service', 'resource'].includes(item.kind));
@@ -83,7 +97,7 @@ async function buildTemplates(lib: IconLibrary): Promise<IconTemplate[]> {
       ctx.drawImage(image, 0, 0, w, h);
       const box = colourBounds(ctx.getImageData(0, 0, w, h));
       if (!box || box.w < 10 || box.h < 10) continue;
-      result.push({ id: item.id, name: item.name, pixels: sample(thumb, ctx.canvas, box),
+      result.push({ id: item.id, name: item.name, pixels: sample(thumb, ctx.canvas, box), fine: sample(sharp, ctx.canvas, box),
         ink: { x: box.x / w, y: box.y / h, w: box.w / w, h: box.h / h } });
     }
   }
@@ -126,108 +140,172 @@ function candidates({ width, height, data }: ImageData): Rect[] {
   return result.sort((a, b) => b.w * b.h - a.w * a.h).slice(0, 150);
 }
 
-function identify(pixels: Uint8ClampedArray, catalogue: IconTemplate[]): IconTemplate | undefined {
-  const scores: { icon: IconTemplate; error: number }[] = [];
-  for (const icon of catalogue) {
-    let total = 0;
-    for (let i = 0; i < pixels.length; i += 4) {
-      total += Math.abs(pixels[i] - icon.pixels[i]) + Math.abs(pixels[i + 1] - icon.pixels[i + 1]) +
-        Math.abs(pixels[i + 2] - icon.pixels[i + 2]);
-    }
-    scores.push({ icon, error: total / (SAMPLE * SAMPLE * 3 * 255) });
-  }
-  scores.sort((a, b) => a.error - b.error);
+/** Mean difference of two samples, 0 to 1. */
+function error(a: Uint8ClampedArray, b: Uint8ClampedArray): number {
+  let total = 0;
+  for (let i = 0; i < a.length; i += 4) total += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+  return total / ((a.length / 4) * 3 * 255);
+}
+
+function identify(pixels: Uint8ClampedArray, sharp: () => Uint8ClampedArray, catalogue: IconTemplate[]): IconTemplate | undefined {
+  const scores = catalogue.map((icon) => ({ icon, error: error(pixels, icon.pixels) })).sort((a, b) => a.error - b.error);
   const best = scores[0];
   if (!best || best.error > 0.115) return undefined;
   const runnerUp = scores.find(({ icon }) => icon.name !== best.icon.name);
-  return !runnerUp || runnerUp.error - best.error >= 0.012 ? best.icon : undefined;
+  if (!runnerUp || runnerUp.error - best.error >= 0.012) return best.icon;
+  // Related services (S3 and S3 Glacier) look much alike when small: compare the close ones again, sharper.
+  const fine = sharp();
+  const close = scores.filter((s) => s.error <= best.error + 0.012).slice(0, 12).map((s) => ({ icon: s.icon, error: error(fine, s.icon.fine) })).sort((a, b) => a.error - b.error);
+  const second = close.find(({ icon }) => icon.name !== close[0].icon.name);
+  return !second || second.error - close[0].error >= 0.009 ? close[0].icon : undefined;
 }
 
-interface Match {
-  box: Rect;
-  node: DiagramNode;
+export interface ConvertSummary {
+  icons: number;
+  shapes: number;
+  boundaries: number;
+  lines: number;
+  texts: number;
+  /** Why the text was not read, in words for the report; empty when it was. */
+  textNote: string;
+  dark: boolean;
 }
 
-/** Read straight horizontal/vertical arrows between aligned icons. Require a visible arrowhead. */
-function connect(d: Diagram, matches: Match[], image: ImageData): void {
-  const dark = (x: number, y: number) => {
-    x = Math.round(x);
-    y = Math.round(y);
-    if (x < 0 || y < 0 || x >= image.width || y >= image.height) return false;
-    const i = (y * image.width + x) * 4;
-    return image.data[i + 3] > 160 && !isColour(image.data, i) && Math.max(image.data[i], image.data[i + 1], image.data[i + 2]) < 175;
+export interface ConvertOptions {
+  onProgress?: (message: string) => void;
+  signal?: AbortSignal;
+}
+
+export const NO_ADDON_NOTE = 'Text was not read because the add-on folder asset/TAD is not available; the words stay visible in the background picture.';
+
+/** Lets the page redraw (the progress line, a press of Cancel) between stages. */
+async function pause(signal?: AbortSignal): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  signal?.throwIfAborted();
+}
+
+/** The picture drawn on white at a given scale. */
+function draw(img: HTMLImageElement, scale: number): CanvasRenderingContext2D {
+  const ctx = canvas(Math.max(1, Math.round(img.naturalWidth * scale)), Math.max(1, Math.round(img.naturalHeight * scale)));
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, ctx.canvas.width, ctx.canvas.height);
+  return ctx;
+}
+
+export async function convertFlatImage(file: File, lib: IconLibrary, options: ConvertOptions = {}): Promise<{ diagram: Diagram; summary: ConvertSummary }> {
+  const { signal, onProgress } = options;
+  const step = async (message: string) => {
+    onProgress?.(message);
+    await pause(signal);
   };
-  for (let i = 0; i < matches.length; i++) {
-    for (const other of matches.slice(i + 1)) {
-      const first = matches[i];
-      const a = first.box, b = other.box;
-      const horizontal = Math.abs(a.y + a.h / 2 - b.y - b.h / 2) <= 4;
-      const vertical = Math.abs(a.x + a.w / 2 - b.x - b.w / 2) <= 4;
-      if (horizontal === vertical) continue;
-      const axis = (box: Rect) => horizontal ? box.x : box.y;
-      const length = (box: Rect) => horizontal ? box.w : box.h;
-      const cross = Math.round(horizontal ? a.y + a.h / 2 : a.x + a.w / 2);
-      const [start, end] = axis(a) < axis(b) ? [first, other] : [other, first];
-      const lo = axis(start.box) + length(start.box);
-      const hi = axis(end.box);
-      if (hi - lo < 24 || matches.some(({ box }) => axis(box) > lo && axis(box) < hi &&
-        (horizontal ? box.y <= cross && cross < box.y + box.h : box.x <= cross && cross < box.x + box.w))) continue;
-      const ink = (along: number, across: number) => horizontal ? dark(along, across) : dark(across, along);
-      let coverage = 0;
-      for (let p = lo + 2; p < hi - 2; p++) {
-        if (ink(p, cross) || ink(p, cross - 1) || ink(p, cross + 1)) coverage++;
-      }
-      if (coverage / (hi - lo) < 0.58) continue;
-      if (![lo + 3, hi - 3].every((p) => ink(p, cross) || ink(p, cross - 1) || ink(p, cross + 1))) continue;
-      const arrow = (p: number, step: number) => {
-        for (let n = 4; n <= Math.min(22, (hi - lo) / 3); n++) {
-          if (ink(p + step * n, cross - 3) && ink(p + step * n, cross + 3)) return true;
-        }
-        return false;
-      };
-      const atStart = arrow(lo, 1);
-      const atEnd = arrow(hi, -1);
-      if (atStart === atEnd) continue;
-      d.edges.push({ id: newId('e'), from: (atEnd ? start : end).node.id, to: (atEnd ? end : start).node.id, route: 'straight' });
-    }
-  }
-}
-
-export async function convertFlatImage(file: File, lib: IconLibrary): Promise<Diagram> {
   const url = URL.createObjectURL(file);
   try {
+    await step('Opening the picture…');
     const img = await loadImage(url);
     const scale = Math.min(1, MAX_SCAN_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-    const source = canvas(Math.max(1, Math.round(img.naturalWidth * scale)), Math.max(1, Math.round(img.naturalHeight * scale)));
-    source.fillStyle = '#fff';
-    source.fillRect(0, 0, source.canvas.width, source.canvas.height);
-    source.drawImage(img, 0, 0, source.canvas.width, source.canvas.height);
+    const source = draw(img, scale);
     const data = source.getImageData(0, 0, source.canvas.width, source.canvas.height);
-    const diagram = emptyDiagram(file.name.replace(/\.[^.]+$/, ''));
+    const raster = flatten(data);
+    const bg = backgroundColour(raster);
+
+    await step('Looking for AWS icons…');
+    const found: FoundIcon[] = [];
     const boxes = candidates(data);
-    if (!boxes.length) return diagram;
-    let pending = templates.get(lib);
-    if (!pending) {
-      pending = buildTemplates(lib);
-      templates.set(lib, pending);
+    if (boxes.length) {
+      let pending = templates.get(lib);
+      if (!pending) {
+        pending = buildTemplates(lib);
+        templates.set(lib, pending);
+      }
+      const catalogue = await pending;
+      signal?.throwIfAborted();
+      const thumb = canvas(SAMPLE, SAMPLE);
+      thumb.imageSmoothingQuality = 'high';
+      const detail = canvas(FINE, FINE);
+      detail.imageSmoothingQuality = 'high';
+      for (const [i, box] of boxes.entries()) {
+        if (i % 10 === 9) await pause(signal);
+        const icon = identify(sample(thumb, source.canvas, box), () => sample(detail, source.canvas, box), catalogue);
+        if (!icon) continue;
+        const w = box.w / icon.ink.w, h = box.h / icon.ink.h;
+        found.push({ id: icon.id, name: icon.name, rect: { x: box.x - icon.ink.x * w, y: box.y - icon.ink.y * h, w, h } });
+      }
     }
-    const catalogue = await pending;
-    const thumb = canvas(SAMPLE, SAMPLE);
-    const matches: Match[] = [];
-    for (const box of boxes) {
-      const icon = identify(sample(thumb, source.canvas, box), catalogue);
-      if (!icon) continue;
-      const w = box.w / icon.ink.w, h = box.h / icon.ink.h;
-      const node: DiagramNode = {
-        id: newId('n'), type: 'icon', iconRef: icon.id, label: icon.name, parentId: null,
-        x: Math.round((box.x - icon.ink.x * w) / scale), y: Math.round((box.y - icon.ink.y * h) / scale),
-        w: Math.round(w / scale), h: Math.round(h / scale),
+
+    await step('Reading shapes and lines…');
+    const structure = readStructure(raster, bg, found);
+    const stem = file.name.replace(/\.[^.]+$/, '');
+    const { diagram, paths } = buildDiagram(structure, scale, stem);
+
+    await step('Reading text…');
+    let texts = 0;
+    let textNote = '';
+    try {
+      // Small lettering reads better enlarged; very large pictures are brought down.
+      const longest = Math.max(img.naturalWidth, img.naturalHeight);
+      const textScale = Math.min(MAX_TEXT_SIDE / longest, longest < 1500 ? 2 : 1);
+      const words = draw(img, textScale);
+      // Icon artwork would be read as junk, and outlines close to lettering spoil the reading of it.
+      words.fillStyle = hex(bg);
+      for (const { rect } of structure.icons) words.fillRect((rect.x / scale) * textScale, (rect.y / scale) * textScale, (rect.w / scale) * textScale, (rect.h / scale) * textScale);
+      words.setTransform(textScale / scale, 0, 0, textScale / scale, 0, 0);
+      for (const s of structure.shapes) {
+        if (!s.stroke) continue;
+        words.strokeStyle = s.fill ?? hex(bg);
+        words.lineWidth = s.thickness + 3;
+        words.beginPath();
+        if (s.kind === 'ellipse') words.ellipse(s.x + s.w / 2, s.y + s.h / 2, s.w / 2, s.h / 2, 0, 0, 2 * Math.PI);
+        else if (s.kind === 'diamond') {
+          words.moveTo(s.x + s.w / 2, s.y);
+          words.lineTo(s.x + s.w, s.y + s.h / 2);
+          words.lineTo(s.x + s.w / 2, s.y + s.h);
+          words.lineTo(s.x, s.y + s.h / 2);
+          words.closePath();
+        } else words.roundRect(s.x, s.y, s.w, s.h, s.kind === 'rounded' ? Math.min(16, s.w / 4, s.h / 4) : 0);
+        words.stroke();
+      }
+      words.setTransform(1, 0, 0, 1, 0, 0);
+      const lines = await recogniseText(words.getImageData(0, 0, words.canvas.width, words.canvas.height), {
+        signal,
+        onProgress: (p) => onProgress?.(p.status === 'reading' ? `Reading text… ${Math.round(p.progress * 100)}%` : 'Reading text: starting…'),
+      });
+      const around = (b: Rect) => {
+        const offsets: number[] = [];
+        const x0 = Math.round(b.x * scale) - 3, x1 = Math.round((b.x + b.w) * scale) + 3;
+        const y0 = Math.round(b.y * scale) - 3, y1 = Math.round((b.y + b.h) * scale) + 3;
+        const put = (x: number, y: number) => {
+          if (x >= 0 && y >= 0 && x < raster.width && y < raster.height) offsets.push((y * raster.width + x) * 4);
+        };
+        for (let x = x0; x <= x1; x++) put(x, y0), put(x, y1);
+        for (let y = y0; y <= y1; y++) put(x0, y), put(x1, y);
+        return hex(commonColour(raster.data, offsets).colour);
       };
-      diagram.nodes.push(node);
-      matches.push({ box, node });
+      texts = assignText(diagram, paths, textBlocksFromOcr(lines, textScale), around);
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      textNote = e instanceof AddonError && e.kind === 'missing' ? NO_ADDON_NOTE : `Text was not read (${(e as Error).message}); the words stay visible in the background picture.`;
     }
-    connect(diagram, matches, data);
-    return diagram;
+
+    const count = (type: string) => diagram.nodes.filter((n) => n.type === type).length;
+    const summary: ConvertSummary = {
+      icons: count('icon'),
+      shapes: structure.shapes.filter((s) => !s.boundary).length,
+      boundaries: count('group'),
+      lines: diagram.edges.length,
+      texts,
+      textNote,
+      dark: isDark(bg),
+    };
+
+    // The picture itself, at its own size, underneath everything.
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const ref = `import/${randomKey()}`;
+    diagram.embeddedIcons = { [ref]: { name: file.name, mime: pngSize(bytes).width ? 'image/png' : 'image/jpeg', payload: bytesToBase64(bytes), provenance: 'Picture imported for tracing' } };
+    diagram.nodes.unshift({ id: newId('n'), type: 'image', x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight, label: file.name, iconRef: ref, locked: true, opacity: BACKGROUND_OPACITY, parentId: null });
+    signal?.throwIfAborted();
+    return { diagram, summary };
   } finally {
     URL.revokeObjectURL(url);
   }

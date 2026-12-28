@@ -237,7 +237,7 @@ function renderLegend(d: Diagram, n: DiagramNode): string {
 function renderImage(lib: IconLibrary, d: Diagram, n: DiagramNode): string {
   const img = resolveImage(lib, d, n.iconRef);
   let s = `<g class="node image" data-id="${esc(n.id)}" data-via="${img.via}">`;
-  if (img.href) s += `<image x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" href="${img.href}" preserveAspectRatio="none"/>`;
+  if (img.href) s += `<image x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" href="${img.href}" preserveAspectRatio="none"${n.opacity ? ` opacity="${Number(n.opacity)}"` : ''}/>`;
   else s += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" fill="#FFF5F5" stroke="#D13212" stroke-dasharray="4 3"/>`;
   if (n.locked) s += lockGlyph(n.x + n.w - 14, n.y + 4);
   return s + '</g>';

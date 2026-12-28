@@ -21,7 +21,7 @@ import type { IconKind } from '../icon-library/core/types.ts';
 import { bytesToBase64, inspectSvg, sanitizeSvg } from '../icon-library/core/svg.ts';
 import { AwsIconMatcher } from './drawio-match.ts';
 import { DRAWIO_AWS_TITLES } from './drawio-aws-titles.ts';
-import { emptyDiagram, newId, reparentAll, type BoxStyle, type Diagram, type DiagramEdge, type DiagramNode, type EmbeddedIcon, type Side } from './model.ts';
+import { emptyDiagram, newId, randomKey, reparentAll, type BoxStyle, type Diagram, type DiagramEdge, type DiagramNode, type EmbeddedIcon, type Side } from './model.ts';
 
 /* ================================================================ XML */
 
@@ -806,7 +806,7 @@ function imageNode(c: Cell, r: { x: number; y: number; w: number; h: number }, e
     report.skipped.push(`Picture${text ? ` "${text}"` : ''} links to an external file (${src.slice(0, 60) || 'no source'}) and was not imported`);
     return null;
   }
-  const ref = `import/${crypto.randomUUID()}`;
+  const ref = `import/${randomKey()}`;
   embedded[ref] = { name: text || 'Imported picture', mime, payload, provenance: 'Picture imported from draw.io' };
   report.images++;
   return { id: newId('n'), type: 'image', ...r, label: text, iconRef: ref, parentId: null };
@@ -817,7 +817,7 @@ function imageNode(c: Cell, r: { x: number; y: number; w: number; h: number }, e
 /** A plain picture (no draw.io data) as a locked background image to trace over. */
 export function imageDiagram(file: string, mime: 'image/png' | 'image/jpeg' | 'image/svg+xml', payload: string, size: { width: number; height: number }): { diagram: Diagram; report: ImportReport } {
   const diagram = emptyDiagram(file.replace(/\.[^.]+$/, ''));
-  const ref = `import/${crypto.randomUUID()}`;
+  const ref = `import/${randomKey()}`;
   diagram.embeddedIcons = { [ref]: { name: file, mime, payload, provenance: 'Picture imported for tracing' } };
   const w = Math.max(50, Math.round(size.width || 800));
   const h = Math.max(50, Math.round(size.height || 600));

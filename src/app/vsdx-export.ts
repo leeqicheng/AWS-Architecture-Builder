@@ -299,7 +299,9 @@ export async function exportVsdx(lib: IconLibrary, d: Diagram, rasterise: Raster
         const drawn = iconLabelBox(n);
         const tw = Math.max(w, drawn?.w ?? w);
         extra = textBlock((w - tw) / 2, h + 2, tw, drawn?.h ?? 17, h) + textSections({ color: '#232F3E', size: 12, valign: 'top' });
-      } else if (n.type === 'image' && n.label) extra = userSection({ awsabTitle: n.label });
+      } else if (n.type === 'image') {
+        extra = (n.opacity ? cell('Transparency', 1 - n.opacity) : '') + (n.label ? userSection({ awsabTitle: n.label }) : '');
+      }
       if (!(await foreign(id, n.type === 'icon' ? 'AWSAB Icon' : 'AWSAB Picture', at, href, n.type === 'icon', extra, n.type === 'icon' ? n.label : ''))) {
         shape(id, 'Rectangle', at, lookCells({ fill: '#FFF5F5', stroke: '#D13212', dash: '6 4' }) + textSections({ color: '#D13212', size: 10 }) + geometry(rectOutline(w, h), w, h, false), n.label);
       }
