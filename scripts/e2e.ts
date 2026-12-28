@@ -15,6 +15,8 @@ import { readZip } from '../src/icon-library/core/zip.ts';
 import { makeZip } from '../tests/helpers.ts';
 import { audit, rng } from '../tests/routing-stress-lib.ts';
 import { routeAll } from '../src/app/routing.ts';
+import { flatten } from '../src/app/outline.ts';
+import { shapeById } from '../src/app/shapes.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const OUT = join(ROOT, 'test-results');
@@ -1726,6 +1728,178 @@ async function main() {
     await p3.waitForSelector('.tile');
     assert(`${await tabNames()}` === `${dragged}`, `after reload: ${await tabNames()}`);
     return `${dragged.length} tabs`;
+  });
+
+  // ---------------------------------------------------------------- drawing shapes
+  const shapeTile = (id: string) => p3.locator(`#grid .tile[data-item="draw:${id}"]`);
+  const shapeNode = (id: string) => p3.locator(`#canvas .node[data-id="${id}"] path.shape`);
+  const boxes = async () => (await model()).nodes as any[];
+  const place = (id: string, x: number, y: number) => p3.evaluate(([id, x, y]: any[]) => {
+    const a = (window as any).__awsab;
+    Object.assign(a.diagram.nodes.find((n: any) => n.id === id), { x, y });
+    a.commit();
+  }, [id, x, y]);
+  /** Distance of a point from the drawn outline of a shape. */
+  const offOutline = (n: any, [px, py]: number[]) => {
+    let best = Infinity;
+    for (const sub of flatten(shapeById(n.box.shape)!.path(n.w, n.h))) {
+      for (let k = 1; k < sub.length; k++) {
+        const [ax, ay] = [sub[k - 1][0] + n.x, sub[k - 1][1] + n.y];
+        const [dx, dy] = [sub[k][0] + n.x - ax, sub[k][1] + n.y - ay];
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+        best = Math.min(best, Math.hypot(px - ax - t * dx, py - ay - t * dy));
+      }
+    }
+    return best;
+  };
+  const lineEnds = async () => {
+    const list = (await p3.locator('#canvas g.edge polyline').last().getAttribute('points'))!.split(' ').map((p: string) => p.split(',').map(Number));
+    return [list[0], list[list.length - 1]];
+  };
+  let diamond = '';
+  let cylinder = '';
+
+  await step('shapes tab: add by click and by drag, search by Visio name', async () => {
+    await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      a.newTab();
+      a.editor.view = { x: 0, y: 0, zoom: 1 };
+      a.editor.render();
+    });
+    await p3.click('[data-tab="shapes"]');
+    await p3.fill('#search', '');
+    await p3.waitForTimeout(150);
+    const all = await p3.locator('#grid .tile').count();
+    assert(all > 50 && await p3.locator('#grid h4').count() === 3, `${all} shapes`);
+    assert(await p3.locator('#category').isHidden(), 'icon categories shown for shapes');
+    await p3.fill('#search', 'start/end');
+    await p3.waitForTimeout(150);
+    assert(await p3.locator('#grid .tile').count() === 1 && (await shapeTile('terminator').getAttribute('title'))!.includes('Visio: Start/End'), 'not found by its Visio name');
+    await p3.fill('#search', '');
+    await p3.waitForTimeout(150);
+    const added: string[] = [];
+    for (const [i, id] of ['diamond', 'cylinder', 'arrow-right'].entries()) {
+      await shapeTile(id).click();
+      const n = (await boxes()).at(-1);
+      assert(n.type === 'box' && n.box.shape === id && n.box.fill === '#FFFFFF' && n.box.stroke === '#545B64', `${id}: ${JSON.stringify(n)}`);
+      assert(await shapeNode(n.id).count() === 1, `${id} has no path on the canvas`);
+      await place(n.id, [100, 420, 100][i], [100, 300, 420][i]);
+      added.push(n.id);
+    }
+    [diamond, cylinder] = added;
+    await shapeTile('cloud').dragTo(p3.locator('#canvas'), { targetPosition: { x: 600, y: 120 } });
+    const cloud = (await boxes()).at(-1);
+    assert(cloud.box.shape === 'cloud' && Math.abs(cloud.x + cloud.w / 2 - 600) < 3 && Math.abs(cloud.y + cloud.h / 2 - 120) < 3, `dropped: ${JSON.stringify(cloud)}`);
+    assert(await p3.locator('#canvas .node.box path.shape').count() === 4, 'four paths expected');
+    return `${all} shapes listed`;
+  });
+
+  await step('shapes: resize, label by double-click, connect to the outline', async () => {
+    await p3.evaluate((id: string) => {
+      const a = (window as any).__awsab;
+      a.selection = new Set([id]);
+      a.selectionChanged();
+    }, diamond);
+    const before = await shapeNode(diamond).getAttribute('d');
+    const h = (await p3.locator('#canvas .handle.h-se').boundingBox())!;
+    await p3.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+    await p3.mouse.down();
+    await p3.mouse.move(h.x + 60, h.y + 40, { steps: 5 });
+    await p3.mouse.up();
+    const n = (await boxes()).find((x) => x.id === diamond);
+    assert(n.w > 100 && n.h > 100 && (await shapeNode(diamond).getAttribute('d')) !== before, `not resized: ${n.w}x${n.h}`);
+    await shapeNode(diamond).dblclick();
+    await p3.keyboard.type('Approved?');
+    await p3.keyboard.press('Enter');
+    assert((await boxes()).find((x) => x.id === diamond).label === 'Approved?', 'label not kept');
+    await shapeNode(diamond).click({ position: { x: n.w / 2, y: 20 } });
+    const dot = (await p3.locator('#canvas .connector[data-side="right"]').boundingBox())!;
+    const target = (await shapeNode(cylinder).boundingBox())!;
+    await p3.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
+    await p3.mouse.down();
+    await p3.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 8 });
+    await p3.mouse.up();
+    let m = await model();
+    assert(m.edges.length === 1 && m.edges[0].from === diamond && m.edges[0].to === cylinder, `edges: ${JSON.stringify(m.edges)}`);
+    // A straight, unpinned line runs at a slant: it has to stop on the sloping side, not on the box.
+    await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      delete a.diagram.edges[0].fromSide;
+      a.diagram.edges[0].route = 'straight';
+      a.commit();
+    });
+    m = await model();
+    const [a, b] = ['from', 'to'].map((k) => m.nodes.find((x: any) => x.id === m.edges[0][k]));
+    const [p, q] = await lineEnds();
+    const off = [offOutline(a, p), offOutline(b, q)];
+    assert(off.every((d) => d < 1.5), `ends ${off.map((d) => d.toFixed(2))} from the outlines`);
+    const fromBox = Math.min(p[0] - a.x, a.x + a.w - p[0], p[1] - a.y, a.y + a.h - p[1]);
+    assert(fromBox > 5, `the line still ends on the bounding box (${fromBox.toFixed(1)} px inside)`);
+    return `ends ${off.map((d) => d.toFixed(2)).join(' and ')} px from the outlines`;
+  });
+
+  await step('shapes: change shape and style in the panel, duplicate, save, reopen, export', async () => {
+    await p3.evaluate((id: string) => {
+      const a = (window as any).__awsab;
+      a.selection = new Set([id]);
+      a.selectionChanged();
+    }, diamond);
+    assert(await p3.locator('#p-bshape optgroup').count() === 3, 'shape list is not grouped');
+    const before = await shapeNode(diamond).getAttribute('d');
+    await p3.selectOption('#p-bshape', 'hexagon');
+    assert((await shapeNode(diamond).getAttribute('d')) !== before, 'path unchanged');
+    await p3.fill('#p-bfill', '#ffcc00');
+    await p3.selectOption('#p-bdash', '6 4');
+    await p3.selectOption('#p-bwidth', '3');
+    await p3.check('#p-bbold');
+    const path = shapeNode(diamond);
+    assert(await path.getAttribute('fill') === '#ffcc00' && await path.getAttribute('stroke-width') === '3' && await path.getAttribute('stroke-dasharray') === '6 4', 'style not drawn');
+    const hexagon = (await boxes()).find((x) => x.id === diamond);
+    const [p] = await lineEnds();
+    assert(offOutline(hexagon, p) < 1.5, 'the line did not follow the new outline');
+    const count = (await boxes()).length;
+    await p3.click('#p-dup');
+    assert((await boxes()).length === count + 1 && (await boxes()).at(-1).box.shape === 'hexagon', 'not duplicated');
+    await p3.keyboard.press('Control+z');
+    assert((await boxes()).length === count, 'duplicate not undone');
+    await p3.keyboard.press('Control+y');
+    assert((await boxes()).length === count + 1, 'not redone');
+    const saved = await model();
+    const [download] = await Promise.all([p3.waitForEvent('download'), p3.click('[data-act="save"]')]);
+    const file = join(OUT, 'e2e-shapes.awsarch.json');
+    await download.saveAs(file);
+    await p3.click('[data-act="new"]');
+    await p3.setInputFiles('#open-file', file);
+    await p3.waitForFunction((n: number) => (window as any).__awsab.diagram.nodes.length === n, saved.nodes.length);
+    const opened = await model();
+    // Opening writes every property out: compare them whatever their order.
+    const plain = (m: any) => JSON.stringify([m.nodes.map((n: any) => ({ ...n, locked: !!n.locked })), m.edges], (_k, v) =>
+      v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v);
+    assert(plain(opened) === plain(saved), `reopened diagram differs: ${plain(opened)} not ${plain(saved)}`);
+    await p3.click('[data-act="export-menu"]');
+    const [svg] = await Promise.all([p3.waitForEvent('download'), p3.click('[data-act="export-svg"]')]);
+    const svgFile = join(OUT, 'e2e-shapes.svg');
+    await svg.saveAs(svgFile);
+    const paths = readFileSync(svgFile, 'utf8').match(/<path class="shape"/g)?.length ?? 0;
+    assert(paths === saved.nodes.length, `${paths} shape paths in the SVG for ${saved.nodes.length} shapes`);
+    return `${saved.nodes.length} shapes and ${saved.edges.length} line round-tripped`;
+  });
+
+  await step('a locked diagram does not accept a shape from the tab', async () => {
+    await p3.click('[data-act="password"]');
+    await p3.fill('#pw-new', 'Tra-2026!');
+    await p3.fill('#pw-again', 'Tra-2026!');
+    await p3.click('#password-dialog [type="submit"]');
+    await p3.waitForFunction(() => !!(window as any).__awsab.diagram.protection);
+    await p3.click('[data-act="password"]');
+    await p3.click('#password-dialog [data-lock]');
+    await p3.waitForFunction(() => (window as any).__awsab.readOnly === true);
+    const before = JSON.stringify(await boxes());
+    await shapeTile('diamond').dispatchEvent('click');
+    await p3.evaluate(() => (window as any).__awsab.addItem('draw:star', 100, 100));
+    assert(JSON.stringify(await boxes()) === before, 'a locked diagram changed');
+    await p3.click('[data-tab="all"]');
+    assert(await p3.locator('#category').isVisible(), 'icon categories did not come back');
   });
 
   await p3ctx.close();

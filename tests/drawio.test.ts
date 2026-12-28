@@ -169,7 +169,8 @@ describe('draw.io import (uncompressed .drawio)', () => {
     const onPrem = byLabel(d, 'On-prem');
     expect([onPrem.x, onPrem.y, onPrem.box?.shape]).toEqual([-160, 420, 'ellipse']);
     expect(byLabel(d, 'Cloud').x).toBe(-80);
-    expect(r.skipped.some((s) => s.includes('"mxgraph.cloud"') || s.includes('cloud'))).toBe(true);
+    expect(byLabel(d, 'Cloud').box?.shape).toBe('cloud');
+    expect(r.skipped.some((s) => s.includes('cloud'))).toBe(false);
     const pic = d.nodes.find((n) => n.type === 'image')!;
     expect(d.embeddedIcons?.[pic.iconRef!]?.mime).toBe('image/png');
     expect(r.images).toBe(1);
@@ -207,6 +208,47 @@ describe('draw.io import (uncompressed .drawio)', () => {
     const { diagram } = await importBytes(enc.encode(FIXTURE), 1);
     expect(diagram.name).toBe('Disaster recovery');
     expect(diagram.nodes.map((n) => n.iconRef)).toEqual(['aws/service/amazon-simple-storage-service']);
+  });
+});
+
+describe('draw.io import: drawing shapes', () => {
+  const cases: Array<[string, string]> = [
+    ['rhombus;', 'diamond'],
+    ['shape=hexagon;', 'hexagon'],
+    ['shape=cylinder3;', 'cylinder'],
+    ['ellipse;shape=cloud;', 'cloud'],
+    ['shape=parallelogram;', 'parallelogram'],
+    ['shape=trapezoid;', 'trapezoid'],
+    ['shape=document;', 'document'],
+    ['shape=process;', 'predefined-process'],
+    ['shape=callout;', 'callout'],
+    ['shape=note;', 'note'],
+    ['shape=cube;', 'cube'],
+    ['shape=step;', 'chevron'],
+    ['triangle;direction=north;', 'triangle'],
+    ['triangle;direction=south;', 'merge'],
+    ['shape=mxgraph.flowchart.decision;', 'decision'],
+    ['shape=mxgraph.flowchart.on-page_reference;', 'connector'],
+    ['shape=mxgraph.flowchart.summing_function;', 'summing-junction'],
+  ];
+
+  async function convert(cells: string) {
+    const xml = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells}</root></mxGraphModel>`;
+    return convertPage((await readDrawioPages(enc.encode(xml)))!.pages[0], ctx, { file: 'x', source: 'drawio', pages: [] });
+  }
+  const cell = (id: string, style: string, x = 0, size = 80) => `<mxCell id="${id}" value="${id}" style="${style}" vertex="1" parent="1"><mxGeometry x="${x}" y="0" width="${size}" height="${size}" as="geometry"/></mxCell>`;
+
+  it('maps common shapes onto the drawing shapes, without reporting them', async () => {
+    const { diagram, report } = await convert(cases.map(([style], i) => cell(`c${i}`, style, i * 100)).join(''));
+    expect(diagram.nodes.map((n) => n.box?.shape)).toEqual(cases.map(([, shape]) => shape));
+    expect(report.skipped).toEqual([]);
+    expect(validateDiagram(diagram).nodes.map((n) => n.box?.shape)).toEqual(cases.map(([, shape]) => shape));
+  });
+
+  it('keeps a diamond drawn around another shape, and still reports what it cannot draw', async () => {
+    const { diagram, report } = await convert(cell('big', 'rhombus;', 0, 300) + cell('small', 'rounded=0;', 100, 40) + cell('east', 'triangle;', 600));
+    expect(diagram.nodes.map((n) => [n.type, n.box?.shape])).toEqual([['box', 'diamond'], ['box', 'rect'], ['box', 'rect']]);
+    expect(report.skipped).toEqual([]);
   });
 });
 

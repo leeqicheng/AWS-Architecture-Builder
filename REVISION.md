@@ -3,6 +3,17 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 28 — general drawing shapes (version 1.28.0)
+
+Package 4 of `docs/IMPROVEMENT-PLAN.md`, asked for by the owner for colleagues who use Visio. The plan now also holds packages 5-8 (Visio export, Visio import with shapes read from the user's own file, picture reading, `TAD.aspx` with an `asset/TAD/` library folder); read it before starting any of them.
+
+- **No Microsoft artwork.** The owner asked whether Microsoft's free stencils could be bundled with credit. Their download pages carry no licence and Microsoft's site terms forbid redistribution, so every shape here is this project's own geometry. Do not add Microsoft stencil files to the repository.
+- `src/app/shapes.ts`: catalogue of 55 shapes (`SHAPES`, groups Basic / Arrows / Flowchart), each with `path(w, h)`, optional `textInset` and optional `visio` names (used by search and by the coming Visio packages; they are from memory, not checked against Visio).
+- Saved format: `box.shape` is the catalogue id (unknown becomes `rect`), plus optional `box.strokeWidth`. Old boxes render byte for byte as before (`tests/fixtures/legacy-boxes.json`).
+- `src/app/outline.ts`: after routing, the end segment of a line is run on to the shape's flattened outline. Routing itself is unchanged; rectangles and open shapes are not clipped. `tests/routing-stress-lib.ts` takes such an end back to the box before auditing.
+- Library tab **Shapes** (`draw:<id>` items, `App.addShape`); properties panel gained dashed, thickness, bold and alignment.
+- `drawio.ts` maps common draw.io and `mxgraph.flowchart.*` shapes to the catalogue.
+
 ## Revision 27 — rename in place, tab rename and reorder (version 1.27.0)
 
 Third package of `docs/IMPROVEMENT-PLAN.md`. Packages 4-6 (general shapes, Visio export, Visio import) were added to the plan at the owner's request and are next.
@@ -129,7 +140,7 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 27)
+## Current state (revision 28)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -145,9 +156,9 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 285 unit tests, including the routing stress tests
+  - `npm test`: 305 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 53 end-to-end checks
+  - `npm run test:e2e`: 57 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 

@@ -42,6 +42,8 @@ input, select { font: inherit; border: 1px solid var(--line); border-radius: 4px
 .count { padding: 0 8px 6px; color: var(--muted); font-size: 12px; }
 .grid { flex: 1; overflow-y: auto; padding: 0 8px 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-content: start; }
 .grid .empty { grid-column: 1 / -1; color: var(--muted); }
+.grid h4 { grid-column: 1 / -1; margin: 6px 0 0; font-size: 11.5px; color: var(--muted); }
+.library .row[hidden] { display: none; }
 .tile { position: relative; border: 1px solid transparent; border-radius: 6px; padding: 6px 4px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: grab; background: #fafafa; min-height: 96px; }
 .tile:hover, .tile:focus { border-color: var(--accent); background: #f2f8fd; outline: none; }
 .tile img { width: 40px; height: 40px; object-fit: contain; }

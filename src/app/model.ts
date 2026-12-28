@@ -1,10 +1,12 @@
 /** Diagram document model and pure editing operations. */
 import { sanitizeProtection, type Protection } from './protect.ts';
+import { shapeById } from './shapes.ts';
 import type { BoundaryStyle } from '../icon-library/groups.ts';
 
 /** Appearance of a free-form shape or text (mostly from imported draw.io diagrams). */
 export interface BoxStyle {
-  shape: 'rect' | 'rounded' | 'ellipse' | 'text';
+  /** Id of a shape in the catalogue (shapes.ts): 'rect', 'rounded', 'ellipse', 'text', 'diamond'… */
+  shape: string;
   fill: string;
   stroke: string;
   dash: string;
@@ -13,6 +15,8 @@ export interface BoxStyle {
   bold?: boolean;
   align?: 'left' | 'center' | 'right';
   valign?: 'top' | 'middle' | 'bottom';
+  /** Outline thickness, 1 to 6 (unset: 1). */
+  strokeWidth?: number;
 }
 
 export type NodeType = 'icon' | 'group' | 'box' | 'image' | 'step' | 'legend';
@@ -401,7 +405,7 @@ export function sanitizeBox(b: any): BoxStyle {
   const pick = <T extends string>(v: unknown, opts: readonly T[], dflt: T): T => (opts.includes(v as T) ? (v as T) : dflt);
   b = b && typeof b === 'object' ? b : {};
   return {
-    shape: pick(b.shape, ['rect', 'rounded', 'ellipse', 'text'] as const, 'rect'),
+    shape: typeof b.shape === 'string' && shapeById(b.shape) ? b.shape : 'rect',
     fill: c(b.fill, 'none'),
     stroke: c(b.stroke, 'none'),
     dash: typeof b.dash === 'string' && /^[\d.\s]*$/.test(b.dash) ? b.dash : '',
@@ -410,6 +414,7 @@ export function sanitizeBox(b: any): BoxStyle {
     ...(b.bold ? { bold: true } : {}),
     align: pick(b.align, ['left', 'center', 'right'] as const, 'center'),
     valign: pick(b.valign, ['top', 'middle', 'bottom'] as const, 'middle'),
+    ...(typeof b.strokeWidth === 'number' && b.strokeWidth > 1 && b.strokeWidth <= 6 ? { strokeWidth: b.strokeWidth } : {}),
   };
 }
 export function sanitizeStep(st: any): StepInfo {

@@ -11,6 +11,7 @@
  */
 import type { Diagram, DiagramEdge, DiagramNode, Side } from './model.ts';
 import { iconLabelBox } from './labels.ts';
+import { clipEnds } from './outline.ts';
 
 export type Pt = [number, number];
 export interface Rect {
@@ -517,7 +518,7 @@ function snapshot(d: Diagram): Snapshot {
     const label = n.type === 'group' ? `${n.label.length}:${n.iconRef ? 1 : 0}` : n.type === 'icon' ? n.label : '';
     const rects =
       n.type === 'icon' || n.type === 'box' || n.type === 'legend' ? [footprint(n)] : n.type === 'group' && n.label ? [groupLabelBand(n)] : [];
-    nodes.set(n.id, { sig: `${n.type}|${n.x}|${n.y}|${n.w}|${n.h}|${label}`, rects });
+    nodes.set(n.id, { sig: `${n.type}|${n.x}|${n.y}|${n.w}|${n.h}|${label}|${n.box?.shape ?? ''}`, rects });
   }
   const edges = new Map<string, string>();
   for (const e of d.edges) edges.set(e.id, JSON.stringify([d.avoidShapes, e.from, e.to, e.route, e.fromSide, e.toSide, e.fromPoint, e.toPoint, e.points]));
@@ -563,7 +564,7 @@ function routeChanged(d: Diagram, prev: { routes: Map<string, Pt[]>; snap: Snaps
   for (const e of todo) {
     const pts = edgePath(d, e, ctx, nodes);
     if (!pts) continue;
-    out.set(e.id, pts);
+    out.set(e.id, clipEnds(pts, nodes.get(e.from), nodes.get(e.to), e.points));
     ctx.used.add(pts);
   }
   // Keep the diagram's order, which the canvas draws in.
@@ -573,7 +574,7 @@ function routeChanged(d: Diagram, prev: { routes: Map<string, Pt[]>; snap: Snaps
 /** Everything routing depends on, and nothing else (colours, styles and the labels of lines do not matter). */
 function layoutKey(d: Diagram): string {
   const parts: Array<string | number> = [];
-  for (const n of d.nodes) parts.push(n.id, n.type, n.x, n.y, n.w, n.h, n.type === 'group' ? `${n.label.length}:${n.iconRef ? 1 : 0}` : n.type === 'icon' ? n.label : '');
+  for (const n of d.nodes) parts.push(n.id, n.type, n.x, n.y, n.w, n.h, n.type === 'group' ? `${n.label.length}:${n.iconRef ? 1 : 0}` : n.type === 'icon' ? n.label : (n.box?.shape ?? ''));
   parts.push('|', d.avoidShapes ? 1 : 0);
   for (const e of d.edges) parts.push(e.id, e.from, e.to, e.route ?? '', e.fromSide ?? '', e.toSide ?? '', JSON.stringify([e.fromPoint, e.toPoint, e.points]));
   return JSON.stringify(parts);
@@ -586,7 +587,8 @@ function routeAllUncached(d: Diagram): Map<string, Pt[]> {
   for (const e of d.edges) {
     const pts = edgePath(d, e, ctx, nodes);
     if (!pts) continue;
-    out.set(e.id, pts);
+    // Lanes are kept from the routes as planned; only what is drawn ends on the shapes' outlines.
+    out.set(e.id, clipEnds(pts, nodes.get(e.from), nodes.get(e.to), e.points));
     ctx.used.add(pts);
   }
   return out;

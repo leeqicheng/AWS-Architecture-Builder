@@ -126,6 +126,8 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
   - **Arrange:** align and evenly space selected shapes, bring to front or send to back, and press **?** for
     the list of shortcuts.
   - **Rename in place:** double-click a shape, a line or a tab to type its name there.
+  - **Drawing shapes:** a *Shapes* tab with 55 basic, arrow and flowchart shapes, drawn by this project and
+    named as Visio users know them.
   - **Tabs:** open several diagrams in one window. *New* or **+** starts a new diagram in its own tab, and
     *Open / Import* opens files in new tabs. Each tab keeps its own undo history; all tabs come back next time.
   - Autosaves in the browser.

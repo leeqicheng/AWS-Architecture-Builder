@@ -19,6 +19,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.28.0',
+    date: '2026-12-28',
+    title: 'Drawing shapes, as in Visio',
+    added: [
+      'A Shapes tab with 55 general shapes: basic shapes (diamond, triangle, hexagon, cylinder, cloud, callout and more), block arrows and the standard flowchart set (process, decision, document, data, start/end and more). Search also finds them by the names Visio uses.',
+      'Shapes take a dashed outline, an outline thickness, bold text and text alignment, and can be changed to another shape in the properties panel.',
+      'draw.io files keep their diamonds, cylinders, clouds, documents and flowchart shapes instead of turning into rectangles.',
+    ],
+    improved: ['Lines stop on the outline of a diamond, ellipse, triangle or similar shape, not on its invisible box.'],
+  },
+  {
     version: '1.27.0',
     date: '2026-12-28',
     title: 'Rename in place, and tabs you can rearrange',
