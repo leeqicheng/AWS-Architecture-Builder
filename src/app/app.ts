@@ -14,6 +14,8 @@ import { insertFragment, selectedFragment } from './clipboard.ts';
 import { saveFileName, stripExtension } from './filenames.ts';
 import { Artwork, restoreSnapshot, snapshot } from './history.ts';
 import { claimAutosave } from './window-lock.ts';
+import { align, arrangeable, bringToFront, distribute, sendToBack, type Alignment } from './arrange.ts';
+import { showShortcuts } from './shortcuts.ts';
 
 /** One open diagram (a tab): its content, history, selection and view. */
 interface Doc {
@@ -158,10 +160,10 @@ export class App {
   <div class="tb-group">
     <button data-act="undo" title="Undo (Ctrl+Z)">↶</button>
     <button data-act="redo" title="Redo (Ctrl+Y)">↷</button>
-    <button data-act="zoom-out" title="Zoom out">−</button>
+    <button data-act="zoom-out" title="Zoom out (Ctrl+-)">−</button>
     <span id="zoom" class="zoom">100%</span>
-    <button data-act="zoom-in" title="Zoom in">+</button>
-    <button data-act="fit" title="Fit diagram">Fit</button>
+    <button data-act="zoom-in" title="Zoom in (Ctrl++)">+</button>
+    <button data-act="fit" title="Fit diagram (Ctrl+0)">Fit</button>
   </div>
   <div class="tb-group">
     <button data-act="add-step" title="Add a numbered step pointing at the selected component (for walkthroughs such as a TRA)">+ Step</button>
@@ -171,6 +173,7 @@ export class App {
     <button data-act="unlock" class="unlock" title="This diagram has an edit password. Anyone can view it; enter the password to edit." hidden>🔒 Unlock to edit</button>
     <button data-act="password" title="Set, change or remove the edit password, or lock the diagram">Password…</button>
     <button data-act="admin" title="Manage the offline AWS icon library">Icon Library</button>
+    <button data-act="shortcuts" title="Keyboard and mouse shortcuts" aria-label="Keyboard and mouse shortcuts">?</button>
   </div>
   <input type="file" id="open-file" accept="${OPEN_ACCEPT}" multiple hidden>
   <input type="file" id="custom-file" accept=".svg,.png,image/svg+xml,image/png" multiple hidden>
@@ -716,13 +719,16 @@ export class App {
           this.redo();
           break;
         case 'zoom-in':
-          this.editor.zoomBy(1.2);
+          this.zoom('in');
           break;
         case 'zoom-out':
-          this.editor.zoomBy(1 / 1.2);
+          this.zoom('out');
           break;
         case 'fit':
-          this.editor.fit();
+          this.zoom('fit');
+          break;
+        case 'shortcuts':
+          showShortcuts();
           break;
         case 'admin':
           openAdmin(this);
@@ -755,6 +761,23 @@ export class App {
       file.value = '';
       await this.importFiles(files);
     });
+  }
+
+  private zoom(to: 'in' | 'out' | 'fit'): void {
+    if (to === 'fit') this.editor.fit();
+    else this.editor.zoomBy(to === 'in' ? 1.2 : 1 / 1.2);
+  }
+
+  /** Aligns, distributes or restacks the selected shapes: one command, one undo step. */
+  arrange(how: Arrangement): void {
+    if (this.readOnly) return;
+    const d = this.diagram;
+    const changed =
+      how === 'front' ? bringToFront(d, this.selection)
+      : how === 'back' ? sendToBack(d, this.selection)
+      : how === 'horizontal' || how === 'vertical' ? distribute(d, this.selection, how)
+      : align(d, this.selection, how);
+    if (changed) this.commit();
   }
 
   /** Saves the showing tab as a file, under the name it was opened from or last saved as. */
@@ -962,6 +985,10 @@ export class App {
     p.querySelector('[data-unlock]')!.addEventListener('click', () => void this.askUnlock());
   }
 
+  private bindArrange(): void {
+    this.el.props.querySelectorAll<HTMLElement>('[data-arrange]').forEach((b) => b.addEventListener('click', () => this.arrange(b.dataset.arrange as Arrangement)));
+  }
+
   private renderPropsPanel(): void {
     const p = this.el.props;
     const sel = [...this.selection];
@@ -1064,11 +1091,14 @@ export class App {
     }
     const nodes = sel.map((id) => byId(d, id)).filter((n): n is DiagramNode => !!n);
     if (nodes.length !== 1) {
+      const shapes = arrangeable(d, this.selection);
       p.innerHTML = `<h3>${nodes.length} selected</h3>
+        ${nodes.length ? arrangeHtml(shapes.length, shapes.filter((n) => !n.locked).length) + ORDER_HTML : ''}
         <div class="btns"><button id="p-lockall">Lock all</button><button id="p-unlockall">Unlock all</button><button id="p-delete" class="danger">Delete</button></div>`;
       p.querySelector('#p-lockall')!.addEventListener('click', () => (nodes.forEach((n) => (n.locked = true)), this.commit()));
       p.querySelector('#p-unlockall')!.addEventListener('click', () => (nodes.forEach((n) => (n.locked = false)), this.commit()));
       p.querySelector('#p-delete')!.addEventListener('click', () => this.deleteSelection());
+      this.bindArrange();
       return;
     }
     const n = nodes[0];
@@ -1092,8 +1122,8 @@ export class App {
       ${n.type === 'box' ? boxStyleHtml(n) : ''}
       ${n.type === 'image' ? '<p class="hint">Pictures are drawn behind everything. Lock it while you trace over it; unlock it to move, resize or delete it.</p>' : ''}
       <p class="muted">Parent: ${parent ? esc(parent.label) : 'canvas'}</p>
+      ${ORDER_HTML}
       <div class="btns">
-        <button id="p-front">To front</button><button id="p-back">To back</button>
         <button id="p-dup">Duplicate</button><button id="p-delete" class="danger" ${n.locked ? 'disabled' : ''}>Delete</button>
       </div>`;
     const on = (id: string, ev: string, fn: (el: HTMLInputElement) => void) => p.querySelector(`#${id}`)?.addEventListener(ev, (e) => fn(e.target as HTMLInputElement));
@@ -1152,8 +1182,7 @@ export class App {
         this.commit();
       });
     }
-    on('p-front', 'click', () => this.reorder(n, 'front'));
-    on('p-back', 'click', () => this.reorder(n, 'back'));
+    this.bindArrange();
     on('p-dup', 'click', () => this.duplicate());
     on('p-delete', 'click', () => this.deleteSelection());
   }
@@ -1177,6 +1206,7 @@ export class App {
         <label class="chk"><input type="checkbox" id="p-steptext" ${st.hideText ? '' : 'checked'}> Show the description beside the number</label>
         <label class="chk"><input type="checkbox" id="p-lock" ${n.locked ? 'checked' : ''}> Locked</label>
         <p class="hint">Drag the step to place it; it moves with the component it points at. To point at another component, drag the dot under the badge onto it.</p>
+        ${ORDER_HTML}
         <div class="btns"><button id="p-nextstep">+ Next step</button><button id="p-renumber">Renumber all</button>${hasLegend ? '' : '<button id="p-addlegend">Add steps legend</button>'}<button id="p-delete" class="danger" ${n.locked ? 'disabled' : ''}>Delete</button></div>`;
       const q = (id: string) => p.querySelector(`#${id}`) as HTMLInputElement;
       q('p-stepn').addEventListener('change', (e) => {
@@ -1204,6 +1234,7 @@ export class App {
         <label>Width<input id="p-legendw" type="number" min="120" value="${Math.round(n.w)}"></label>
         <label class="chk"><input type="checkbox" id="p-lock" ${n.locked ? 'checked' : ''}> Locked</label>
         <p class="hint">Lists every step in number order with its description, and updates itself as you add, edit or renumber steps.</p>
+        ${ORDER_HTML}
         <div class="btns"><button id="p-renumber">Renumber steps</button><button id="p-delete" class="danger" ${n.locked ? 'disabled' : ''}>Delete</button></div>`;
       p.querySelector('#p-legendw')!.addEventListener('change', (e) => {
         const v = Number((e.target as HTMLInputElement).value);
@@ -1218,12 +1249,7 @@ export class App {
     p.querySelector('#p-renumber')?.addEventListener('click', () => (renumberSteps(d), this.commit()));
     p.querySelector('#p-addlegend')?.addEventListener('click', () => this.addLegend());
     p.querySelector('#p-delete')!.addEventListener('click', () => this.deleteSelection());
-  }
-
-  private reorder(n: DiagramNode, where: 'front' | 'back'): void {
-    const arr = this.diagram.nodes.filter((x) => x !== n);
-    this.diagram.nodes = where === 'front' ? [...arr, n] : [n, ...arr];
-    this.commit();
+    this.bindArrange();
   }
 
   deleteSelection(): void {
@@ -1286,7 +1312,20 @@ export class App {
         if (!e.repeat && !t.closest('dialog') && !document.querySelector('dialog[open]')) this.save();
         return;
       }
+      const zoom = mod && !e.altKey ? ({ '+': 'in', '=': 'in', '-': 'out', _: 'out', '0': 'fit' } as const)[e.key] : undefined;
+      if (zoom) {
+        // The canvas zooms, not the browser page. Works while typing and in view-only mode, not over a dialog.
+        if (t.closest('dialog') || document.querySelector('dialog[open]')) return;
+        e.preventDefault();
+        this.zoom(zoom);
+        return;
+      }
       if (t.closest('input, textarea, select, dialog')) return;
+      if (e.key === '?' && !mod && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        showShortcuts();
+        return;
+      }
       if (this.readOnly) {
         // View only: select all, clear the selection and copy (handled by the copy event) still work.
         if (mod && e.key.toLowerCase() === 'a') {
@@ -1306,6 +1345,10 @@ export class App {
       } else if (mod && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         this.redo();
+      } else if (mod && (e.key === ']' || e.key === '[')) {
+        // Also stops Cmd+[ from going back a page.
+        e.preventDefault();
+        this.arrange(e.key === ']' ? 'front' : 'back');
       } else if (mod && e.key.toLowerCase() === 'd') {
         e.preventDefault();
         this.duplicate();
@@ -1508,6 +1551,34 @@ function releaseHtml(r: (typeof CHANGELOG)[number], current: boolean): string {
     ${list('added', 'New', r.added)}${list('improved', 'Improved', r.improved)}${list('fixed', 'Fixed', r.fixed)}
   </section>`;
 }
+
+type Arrangement = Alignment | 'horizontal' | 'vertical' | 'front' | 'back';
+
+/** Button glyphs: a guide line and two bars (or three spaced bars), drawn here. */
+const ALIGN_BUTTONS: Array<[Alignment, string, string]> = [
+  ['left', 'Align left edges', 'M2 1v14M4 4h10M4 11h6'],
+  ['center', 'Align centres (left to right)', 'M8 1v14M3 4h10M5 11h6'],
+  ['right', 'Align right edges', 'M14 1v14M2 4h10M6 11h6'],
+  ['top', 'Align top edges', 'M1 2h14M4 4v10M11 4v6'],
+  ['middle', 'Align middles (top to bottom)', 'M1 8h14M4 3v10M11 5v6'],
+  ['bottom', 'Align bottom edges', 'M1 14h14M4 2v10M11 6v6'],
+];
+const DISTRIBUTE_BUTTONS: Array<['horizontal' | 'vertical', string, string]> = [
+  ['horizontal', 'Distribute horizontally (equal gaps)', 'M2 2v12M8 4v8M14 2v12'],
+  ['vertical', 'Distribute vertically (equal gaps)', 'M2 2h12M4 8h8M2 14h12'],
+];
+
+function glyphButton([how, title, path]: [string, string, string], enabled: boolean): string {
+  return `<button class="glyph" data-arrange="${how}" title="${title}" aria-label="${title}"${enabled ? '' : ' disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>`;
+}
+
+/** Align and distribute buttons for `shapes` shapes, `movable` of them unlocked. */
+function arrangeHtml(shapes: number, movable: number): string {
+  return `<div class="arrange"><span>Align</span><div class="btns">${ALIGN_BUTTONS.map((b) => glyphButton(b, shapes > 1)).join('')}</div>
+    <span>Distribute</span><div class="btns">${DISTRIBUTE_BUTTONS.map((b) => glyphButton(b, movable > 2)).join('')}</div></div>`;
+}
+
+const ORDER_HTML = `<div class="btns"><button data-arrange="front" title="Draw above the shapes it overlaps (Ctrl+])">Bring to front</button><button data-arrange="back" title="Draw below the shapes it overlaps (Ctrl+[)">Send to back</button></div>`;
 
 function sideSelect(id: string, label: string, value: Side | undefined): string {
   const opts: Array<[string, string]> = [['', 'Automatic'], ['top', 'Top'], ['right', 'Right'], ['bottom', 'Bottom'], ['left', 'Left']];

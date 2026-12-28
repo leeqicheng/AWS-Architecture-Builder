@@ -19,6 +19,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.26.0',
+    date: '2026-12-28',
+    title: 'Arrange faster',
+    added: [
+      'Align several selected shapes (left, centre, right, top, middle, bottom) and space them evenly, from the properties panel.',
+      'Bring to front and send to back for one or several shapes, also with Ctrl+] and Ctrl+[.',
+      'Zoom with Ctrl and +, - or 0 (fit).',
+      'A ? button (or the ? key) lists every keyboard and mouse shortcut.',
+    ],
+  },
+  {
     version: '1.25.0',
     date: '2026-12-28',
     title: "Don't lose work",

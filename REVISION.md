@@ -3,6 +3,15 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 26 — arrange faster (version 1.26.0)
+
+Second package of `docs/IMPROVEMENT-PLAN.md`.
+
+- `src/app/arrange.ts`: `align`, `distribute`, `bringToFront`, `sendToBack` (pure, unit-tested). A selected container carries its contents; locked shapes are not moved; `reparentAll` runs afterwards as after a drag. Front/back reorders `d.nodes` within the existing `drawOrder` layers, so a shape nested in a boundary still draws above a top-level shape.
+- `App.arrange(how)` commits once and does nothing when view-only. Buttons carry `data-arrange`; they replace the old `#p-front` / `#p-back`.
+- Ctrl/Cmd `+` `-` `0` zoom; Ctrl/Cmd `]` `[` order. `src/app/shortcuts.ts` holds the list shown by the `?` button and key: keep it in step with `bindKeys` and `editor.ts`.
+- Known: double-clicking a shape does not focus its label field (existing; package 3 replaces that gesture). Bracket shortcuts need a layout with direct bracket keys.
+
 ## Revision 25 — don't lose work (version 1.25.0)
 
 First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it for what is planned next).
@@ -109,7 +118,7 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 25)
+## Current state (revision 26)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -125,9 +134,9 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 259 unit tests, including the routing stress tests
+  - `npm test`: 277 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 43 end-to-end checks
+  - `npm run test:e2e`: 48 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 
