@@ -170,7 +170,7 @@ export class Editor {
     const edge = node ? undefined : d.edges.find((x) => x.id === id);
     const path = edge && routeAll(d).get(edge.id);
     const value = node ? node.label : (edge?.label ?? '');
-    const place = node ? nodeLabelBox(node) : path ? edgeLabelBox(value, midpoint(path)) : null;
+    const place = node ? nodeLabelBox(node) : path ? edgeLabelBox(value, midpoint(path, this.app.diagram.edges.find((e) => e.id === id)?.labelAt)) : null;
     if (!place) return;
     app.selection = new Set([id]);
     app.selectionChanged();

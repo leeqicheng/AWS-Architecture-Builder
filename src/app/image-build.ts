@@ -6,7 +6,8 @@ import { components, diff, eraseRect, hex, inkMask, pixel, textBlocks, INK_DIFF,
 import { findShapes, type FoundShape } from './image-shapes.ts';
 import { eraseItems, findLines, type FoundLine, type LineItem } from './image-lines.ts';
 import { emptyDiagram, newId, reparentAll, type Diagram, type DiagramEdge, type DiagramNode, type Side } from './model.ts';
-import { LINE_WIDTHS } from './line-style.ts';
+import { LINE_WIDTHS, setDash } from './line-style.ts';
+import { isFlatDrawing, findFlatRects, readFlat, type Flat, type FlatLine } from './image-flat.ts';
 
 export interface FoundIcon {
   /** The whole icon tile, in picture pixels. */
@@ -23,6 +24,8 @@ export interface Structure {
   /** Where lettering was seen, for keeping it away from icons' line ends and from the report. */
   captions: Array<Rect | undefined>;
   textSeen: number;
+  /** Set when the picture was read as a flat drawing (image-flat.ts); shapes and lines above are then empty. */
+  flat?: Flat;
 }
 
 const centreIn = (inner: Rect, outer: Rect) => {
@@ -49,6 +52,10 @@ function captionOf(icon: Rect, blocks: Rect[]): Rect | undefined {
 
 export function readStructure(r: Raster, bg: Rgb, found: FoundIcon[]): Structure {
   const ink = inkMask(r, bg);
+  if (!found.length) {
+    const rects = findFlatRects(r, bg, ink);
+    if (isFlatDrawing(rects, bg)) return { icons: [], shapes: [], lines: [], captions: [], textSeen: 0, flat: readFlat(r, bg, rects) };
+  }
   const all = findShapes(r, bg, ink);
   // A boundary's corner badge is not a resource.
   const icons = found.filter(
@@ -120,6 +127,18 @@ export function sampleLine(r: Raster, ink: Uint8Array, points: Array<[number, nu
   return { color: hex(channels.map(median)), thickness: median(widths) };
 }
 
+/** The soft edges of a thin dotted line make it measure wider than it is, and wash its colour out. */
+function flatLook(line: FlatLine, scale: number): Pick<DiagramEdge, 'color' | 'width'> {
+  const rgb = [1, 3, 5].map((i) => parseInt(line.color.slice(i, i + 2), 16));
+  const size = line.thickness / scale;
+  // Dots that touch or blur together measure thick, so only an unbroken line is given a weight.
+  const width = !line.dash && size >= 3.5 ? LINE_WIDTHS.reduce((best, w) => (Math.abs(w - size + 1) < Math.abs(best - size + 1) ? w : best)) : undefined;
+  return {
+    ...(Math.max(...rgb) - Math.min(...rgb) >= 36 ? { color: line.color.toUpperCase() } : {}),
+    ...(width ? { width } : {}),
+  };
+}
+
 /** Only a line that clearly differs from the plain one gets a style: grey and black thin lines do not. */
 function lineLook(line: FoundLine, scale: number): Pick<DiagramEdge, 'color' | 'width'> {
   const rgb = line.color ? [1, 3, 5].map((i) => parseInt(line.color!.slice(i, i + 2), 16)) : [0, 0, 0];
@@ -135,6 +154,8 @@ export interface Built {
   diagram: Diagram;
   /** The traced path of each connection, in diagram units, for placing its label. */
   paths: Map<string, Array<[number, number]>>;
+  /** For a flat drawing: the node of each rectangle, in the order the rectangles were found. */
+  nodes?: DiagramNode[];
 }
 
 type Pt = [number, number];
@@ -174,7 +195,67 @@ function shapeEdge(edge: DiagramEdge, path: Pt[], from: DiagramNode | undefined,
   }
 }
 
+/** A flat drawing keeps its fills and thin outlines, so it looks the same with the picture removed. */
+function buildFlat(flat: Flat, scale: number, name: string): Built {
+  const diagram = emptyDiagram(name);
+  const at = (v: number) => Math.round(v / scale);
+  const nodes: DiagramNode[] = flat.rects.map((f): DiagramNode => {
+    const base = { id: newId('n'), label: '', parentId: null, x: at(f.x), y: at(f.y), w: Math.max(8, at(f.w)), h: Math.max(8, at(f.h)) };
+    if (f.container) return { ...base, type: 'group', style: { stroke: f.stroke, fill: f.fill, dash: '', labelColor: '#232F3E', strokeWidth: 1 } };
+    return { ...base, type: 'box', box: { shape: 'rect', fill: f.fill, stroke: f.stroke, dash: '', fontColor: '#232F3E', fontSize: 12, align: 'center', valign: 'middle' } };
+  });
+  // The rectangles come largest first, which is the order they are drawn in.
+  diagram.nodes = [...nodes];
+  reparentAll(diagram);
+  const paths = new Map<string, Pt[]>();
+  for (const line of flat.lines) addEdge(diagram, paths, line, nodes, scale, line);
+  return { diagram, paths, nodes };
+}
+
+/** The connection for a traced line, between the nodes its ends stand on. */
+function addEdge(diagram: Diagram, paths: Map<string, Pt[]>, line: FoundLine | FlatLine, nodes: DiagramNode[], scale: number, flat?: FlatLine): void {
+  let path = line.points.map(([x, y]): Pt => [x / scale, y / scale]);
+  let from = line.from, to = line.to;
+  const both = line.arrowStart && line.arrowEnd;
+  if (line.arrowStart && !line.arrowEnd) {
+    path = path.reverse();
+    [from, to] = [to, from];
+  }
+  const a = from >= 0 ? nodes[from] : undefined;
+  const b = to >= 0 ? nodes[to] : undefined;
+  const point = ([x, y]: Pt) => ({ x: Math.round(x), y: Math.round(y) });
+  const edge: DiagramEdge = {
+    id: newId('e'),
+    from: a?.id ?? '',
+    to: b?.id ?? '',
+    ...(a ? {} : { fromPoint: point(path[0]) }),
+    ...(b ? {} : { toPoint: point(path[path.length - 1]) }),
+    ...(both ? { arrowheads: 'both' as const } : !line.arrowStart && !line.arrowEnd ? { arrowheads: 'none' as const } : {}),
+    ...(flat ? flatLook(flat, scale) : lineLook(line as FoundLine, scale)),
+  };
+  if (flat) {
+    setDash(edge, flat.dash);
+    // Through shapes, as drawn: going round them would not look like the picture.
+    edge.route = 'through';
+    // A straight line off the middle of a box is held there by a point on it.
+    const [p, q] = [path[0], path[path.length - 1]];
+    const off = (n: DiagramNode | undefined, [x, y]: Pt) => !!n && (Math.abs(p[0] - q[0]) < 2 ? Math.abs(n.x + n.w / 2 - x) : Math.abs(n.y + n.h / 2 - y)) > 3;
+    const held: Pt[] = path.length === 2 && (off(a, p) || off(b, q)) ? [p, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], q] : path;
+    shapeEdge(edge, held, a, b);
+    // Which side each end is on is known, so it is pinned even for a level or upright line.
+    if (a) edge.fromSide = sideTowards(held[0], held[1]);
+    if (b) edge.toSide = sideTowards(held[held.length - 1], held[held.length - 2]);
+    edge.route = 'through';
+  } else {
+    if ((line as FoundLine).dashed) edge.dashed = true;
+    shapeEdge(edge, path, a, b);
+  }
+  diagram.edges.push(edge);
+  paths.set(edge.id, path);
+}
+
 export function buildDiagram(s: Structure, scale: number, name: string): Built {
+  if (s.flat) return buildFlat(s.flat, scale, name);
   const diagram = emptyDiagram(name);
   const at = (v: number) => Math.round(v / scale);
   const rect = (r: Rect) => ({ x: at(r.x), y: at(r.y), w: Math.max(8, at(r.w)), h: Math.max(8, at(r.h)) });
@@ -211,31 +292,7 @@ export function buildDiagram(s: Structure, scale: number, name: string): Built {
   reparentAll(diagram);
 
   const paths = new Map<string, Pt[]>();
-  for (const line of s.lines) {
-    let path = line.points.map(([x, y]): Pt => [x / scale, y / scale]);
-    let from = line.from, to = line.to;
-    const both = line.arrowStart && line.arrowEnd;
-    if (line.arrowStart && !line.arrowEnd) {
-      path = path.reverse();
-      [from, to] = [to, from];
-    }
-    const a = from >= 0 ? nodes[from] : undefined;
-    const b = to >= 0 ? nodes[to] : undefined;
-    const point = ([x, y]: Pt) => ({ x: Math.round(x), y: Math.round(y) });
-    const edge: DiagramEdge = {
-      id: newId('e'),
-      from: a?.id ?? '',
-      to: b?.id ?? '',
-      ...(a ? {} : { fromPoint: point(path[0]) }),
-      ...(b ? {} : { toPoint: point(path[path.length - 1]) }),
-      ...(both ? { arrowheads: 'both' as const } : !line.arrowStart && !line.arrowEnd ? { arrowheads: 'none' as const } : {}),
-      ...(line.dashed ? { dashed: true } : {}),
-      ...lineLook(line, scale),
-    };
-    shapeEdge(edge, path, a, b);
-    diagram.edges.push(edge);
-    paths.set(edge.id, path);
-  }
+  for (const line of s.lines) addEdge(diagram, paths, line, nodes, scale);
   return { diagram, paths };
 }
 

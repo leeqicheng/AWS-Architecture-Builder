@@ -7,9 +7,11 @@ import type { IconLibrary } from '../icon-library/library.ts';
 import { bytesToBase64, pngSize } from '../icon-library/core/svg.ts';
 import { AddonError } from './addons.ts';
 import { recogniseText } from './ocr.ts';
-import { backgroundColour, commonColour, flatten, glyphError, hex, isDark, tileGlyph, type Rect } from './image-raster.ts';
+import { backgroundColour, commonColour, flatten, glyphError, hex, isDark, tileGlyph, type Raster, type Rect } from './image-raster.ts';
+import type { Flat } from './image-flat.ts';
 import { buildDiagram, readStructure, type FoundIcon } from './image-build.ts';
 import { assignText, textBlocksFromOcr } from './image-text.ts';
+import { assignFlatText, findParagraphs, rowImage, textFromSheet, type SheetSlot } from './image-flat-text.ts';
 import { newId, randomKey, type Diagram } from './model.ts';
 
 interface IconTemplate {
@@ -192,7 +194,7 @@ export interface ConvertOptions {
   signal?: AbortSignal;
 }
 
-export const NO_ADDON_NOTE = 'Text was not read because the add-on folder assets/TAD is not available; the words stay visible in the background picture.';
+export const NO_ADDON_NOTE = 'Text was not read because the add-on folder assets/TAD is not available; the words stay visible in the background picture. It is kept at full strength so they stay readable.';
 
 /** Lets the page redraw (the progress line, a press of Cancel) between stages. */
 async function pause(signal?: AbortSignal): Promise<void> {
@@ -208,6 +210,42 @@ function draw(img: HTMLImageElement, scale: number): CanvasRenderingContext2D {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, 0, 0, ctx.canvas.width, ctx.canvas.height);
   return ctx;
+}
+
+/** How much the lines of a flat drawing are enlarged to be read. */
+const ROW_SCALE = 4;
+const MAX_SHEET = 12_000_000;
+
+/**
+ * Reads the lines of text of a flat drawing: each is cleaned, enlarged and set on one sheet, one under
+ * the other, which is read in one go.
+ */
+async function readRows(raster: Raster, flat: Flat, options: { signal?: AbortSignal; onProgress?: (message: string) => void }) {
+  const paras = findParagraphs(raster, flat.lettering, flat.rects);
+  const images = paras.flatMap((p) => p.rows).map((row) => rowImage(raster, flat.lettering, row));
+  const gap = 24;
+  const width = Math.min(3000, Math.max(100, ...images.map((i) => i.width * ROW_SCALE + 2 * gap)));
+  const height = images.reduce((sum, i) => sum + i.height * ROW_SCALE + gap, gap);
+  if (!images.length || width * height > MAX_SHEET) return [];
+  const sheet = canvas(width, height);
+  sheet.fillStyle = '#fff';
+  sheet.fillRect(0, 0, width, height);
+  sheet.imageSmoothingQuality = 'high';
+  const slots: SheetSlot[] = [];
+  let y = gap;
+  for (const image of images) {
+    const small = canvas(image.width, image.height);
+    small.putImageData(new ImageData(image.data as Uint8ClampedArray<ArrayBuffer>, image.width, image.height), 0, 0);
+    sheet.drawImage(small.canvas, gap, y, image.width * ROW_SCALE, image.height * ROW_SCALE);
+    slots.push({ y: y - gap / 2, h: image.height * ROW_SCALE + gap });
+    y += image.height * ROW_SCALE + gap;
+  }
+  const lines = await recogniseText(sheet.getImageData(0, 0, width, height), {
+    signal: options.signal,
+    pageMode: 6,
+    onProgress: (p) => options.onProgress?.(p.status === 'reading' ? `Reading text… ${Math.round(p.progress * 100)}%` : 'Reading text: starting…'),
+  });
+  return textFromSheet(paras, slots, lines);
 }
 
 export async function convertFlatImage(file: File, lib: IconLibrary, options: ConvertOptions = {}): Promise<{ diagram: Diagram; summary: ConvertSummary }> {
@@ -262,61 +300,67 @@ export async function convertFlatImage(file: File, lib: IconLibrary, options: Co
     await match(structure.shapes.filter((s) => s.fill && !s.boundary && s.w >= 16 && s.w <= 160 && Math.abs(s.w - s.h) <= 0.1 * s.w));
     if (found.length > before) structure = readStructure(raster, bg, found);
     const stem = file.name.replace(/\.[^.]+$/, '');
-    const { diagram, paths } = buildDiagram(structure, scale, stem);
+    const { diagram, paths, nodes } = buildDiagram(structure, scale, stem);
+    const { flat } = structure;
 
     await step('Reading text…');
     let texts = 0;
     let textNote = '';
     try {
-      // Small lettering reads better enlarged; very large pictures are brought down.
-      const longest = Math.max(img.naturalWidth, img.naturalHeight);
-      const textScale = Math.min(MAX_TEXT_SIDE / longest, longest < 1500 ? 2 : 1);
-      const words = draw(img, textScale);
-      // Icon artwork would be read as junk, and outlines close to lettering spoil the reading of it.
-      words.fillStyle = hex(bg);
-      for (const { rect } of structure.icons) words.fillRect((rect.x / scale) * textScale, (rect.y / scale) * textScale, (rect.w / scale) * textScale, (rect.h / scale) * textScale);
-      words.setTransform(textScale / scale, 0, 0, textScale / scale, 0, 0);
-      for (const s of structure.shapes) {
-        if (!s.stroke) continue;
-        words.strokeStyle = s.fill ?? hex(bg);
-        words.lineWidth = s.thickness + 3;
-        words.beginPath();
-        if (s.kind === 'ellipse') words.ellipse(s.x + s.w / 2, s.y + s.h / 2, s.w / 2, s.h / 2, 0, 0, 2 * Math.PI);
-        else if (s.kind === 'diamond') {
-          words.moveTo(s.x + s.w / 2, s.y);
-          words.lineTo(s.x + s.w, s.y + s.h / 2);
-          words.lineTo(s.x + s.w / 2, s.y + s.h);
-          words.lineTo(s.x, s.y + s.h / 2);
-          words.closePath();
-        } else words.roundRect(s.x, s.y, s.w, s.h, s.kind === 'rounded' ? Math.min(16, s.w / 4, s.h / 4) : 0);
-        words.stroke();
-      }
-      words.setTransform(1, 0, 0, 1, 0, 0);
-      const lines = await recogniseText(words.getImageData(0, 0, words.canvas.width, words.canvas.height), {
-        signal,
-        onProgress: (p) => onProgress?.(p.status === 'reading' ? `Reading text… ${Math.round(p.progress * 100)}%` : 'Reading text: starting…'),
-      });
-      const around = (b: Rect) => {
-        const offsets: number[] = [];
-        const x0 = Math.round(b.x * scale) - 3, x1 = Math.round((b.x + b.w) * scale) + 3;
-        const y0 = Math.round(b.y * scale) - 3, y1 = Math.round((b.y + b.h) * scale) + 3;
-        const put = (x: number, y: number) => {
-          if (x >= 0 && y >= 0 && x < raster.width && y < raster.height) offsets.push((y * raster.width + x) * 4);
+      if (flat) {
+        const paras = await readRows(raster, flat, { signal, onProgress });
+        texts = assignFlatText(diagram, nodes!, paths, paras, scale, hex(bg));
+      } else {
+        // Small lettering reads better enlarged; very large pictures are brought down.
+        const longest = Math.max(img.naturalWidth, img.naturalHeight);
+        const textScale = Math.min(MAX_TEXT_SIDE / longest, longest < 1500 ? 2 : 1);
+        const words = draw(img, textScale);
+        // Icon artwork would be read as junk, and outlines close to lettering spoil the reading of it.
+        words.fillStyle = hex(bg);
+        for (const { rect } of structure.icons) words.fillRect((rect.x / scale) * textScale, (rect.y / scale) * textScale, (rect.w / scale) * textScale, (rect.h / scale) * textScale);
+        words.setTransform(textScale / scale, 0, 0, textScale / scale, 0, 0);
+        for (const s of structure.shapes) {
+          if (!s.stroke) continue;
+          words.strokeStyle = s.fill ?? hex(bg);
+          words.lineWidth = s.thickness + 3;
+          words.beginPath();
+          if (s.kind === 'ellipse') words.ellipse(s.x + s.w / 2, s.y + s.h / 2, s.w / 2, s.h / 2, 0, 0, 2 * Math.PI);
+          else if (s.kind === 'diamond') {
+            words.moveTo(s.x + s.w / 2, s.y);
+            words.lineTo(s.x + s.w, s.y + s.h / 2);
+            words.lineTo(s.x + s.w / 2, s.y + s.h);
+            words.lineTo(s.x, s.y + s.h / 2);
+            words.closePath();
+          } else words.roundRect(s.x, s.y, s.w, s.h, s.kind === 'rounded' ? Math.min(16, s.w / 4, s.h / 4) : 0);
+          words.stroke();
+        }
+        words.setTransform(1, 0, 0, 1, 0, 0);
+        const lines = await recogniseText(words.getImageData(0, 0, words.canvas.width, words.canvas.height), {
+          signal,
+          onProgress: (p) => onProgress?.(p.status === 'reading' ? `Reading text… ${Math.round(p.progress * 100)}%` : 'Reading text: starting…'),
+        });
+        const around = (b: Rect) => {
+          const offsets: number[] = [];
+          const x0 = Math.round(b.x * scale) - 3, x1 = Math.round((b.x + b.w) * scale) + 3;
+          const y0 = Math.round(b.y * scale) - 3, y1 = Math.round((b.y + b.h) * scale) + 3;
+          const put = (x: number, y: number) => {
+            if (x >= 0 && y >= 0 && x < raster.width && y < raster.height) offsets.push((y * raster.width + x) * 4);
+          };
+          for (let x = x0; x <= x1; x++) put(x, y0), put(x, y1);
+          for (let y = y0; y <= y1; y++) put(x0, y), put(x1, y);
+          return hex(commonColour(raster.data, offsets).colour);
         };
-        for (let x = x0; x <= x1; x++) put(x, y0), put(x, y1);
-        for (let y = y0; y <= y1; y++) put(x0, y), put(x1, y);
-        return hex(commonColour(raster.data, offsets).colour);
-      };
-      texts = assignText(diagram, paths, textBlocksFromOcr(lines, textScale), around);
+        texts = assignText(diagram, paths, textBlocksFromOcr(lines, textScale), around);
+      }
     } catch (e) {
       if (signal?.aborted) throw e;
-      textNote = e instanceof AddonError && e.kind === 'missing' ? NO_ADDON_NOTE : `Text was not read (${(e as Error).message}); the words stay visible in the background picture.`;
+      textNote = e instanceof AddonError && e.kind === 'missing' ? NO_ADDON_NOTE : `Text was not read (${(e as Error).message}); the background picture is kept at full strength so the words stay readable.`;
     }
 
     const count = (type: string) => diagram.nodes.filter((n) => n.type === type).length;
     const summary: ConvertSummary = {
       icons: count('icon'),
-      shapes: structure.shapes.filter((s) => !s.boundary).length,
+      shapes: flat ? flat.rects.filter((s) => !s.container).length : structure.shapes.filter((s) => !s.boundary).length,
       boundaries: count('group'),
       lines: diagram.edges.length,
       texts,
@@ -328,7 +372,9 @@ export async function convertFlatImage(file: File, lib: IconLibrary, options: Co
     const bytes = new Uint8Array(await file.arrayBuffer());
     const ref = `import/${randomKey()}`;
     diagram.embeddedIcons = { [ref]: { name: file.name, mime: pngSize(bytes).width ? 'image/png' : 'image/jpeg', payload: bytesToBase64(bytes), provenance: 'Picture imported for tracing' } };
-    diagram.nodes.unshift({ id: newId('n'), type: 'image', x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight, label: file.name, iconRef: ref, locked: true, opacity: BACKGROUND_OPACITY, parentId: null });
+    diagram.nodes.unshift({ id: newId('n'), type: 'image', x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight, label: file.name, iconRef: ref, locked: true,
+      // Unread words are only in the picture, so then it is not faded. The opacity, even 1, marks it as the background.
+      opacity: textNote ? 1 : BACKGROUND_OPACITY, parentId: null });
     signal?.throwIfAborted();
     return { diagram, summary };
   } finally {

@@ -16,6 +16,9 @@ export interface BoundaryStyle {
   dash: string; // '' for solid
   labelColor: string;
   strokeWidth: number;
+  /** Where the title stands: at the left and the top unless set. */
+  labelAlign?: 'center';
+  labelValign?: 'middle';
 }
 
 export type BoundaryIconSource = 'official-group-icon' | 'official-service-icon' | 'none';

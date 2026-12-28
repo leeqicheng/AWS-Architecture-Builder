@@ -876,7 +876,8 @@ async function main() {
     await p3.getByRole('button', { name: 'Try converting image' }).click();
     await p3.getByRole('button', { name: 'Open editable diagram' }).click();
     await p3.waitForFunction(() => document.querySelectorAll('#canvas .node.icon image').length === 2);
-    assert(await p3.locator('#canvas .node.image image[opacity="0.35"]').count() === 1, 'the picture is not underneath, faded');
+    // No add-on folder here, so no text is read and the picture keeps its full strength.
+    assert(await p3.locator('#canvas .node.image image[opacity="1"]').count() === 1, 'the picture is not underneath at full strength');
     const [download] = await Promise.all([p3.waitForEvent('download'), p3.locator('[data-act="save"]').first().click()]);
     const saved = readFileSync(await download.path());
     const diagram = JSON.parse(saved.toString('utf8'));
@@ -993,7 +994,7 @@ async function main() {
     assert(r.inside.join() === 'amazon-ec2,amazon-rds', `inside ${r.inside}`);
     assert(r.boxes.join() === 'diamond,rect', `shapes ${r.boxes}`);
     assert(r.edges.join() === EDGES.join(), `edges ${r.edges}`);
-    assert(r.picture.length === 1 && r.picture[0].locked && r.picture[0].opacity === 0.35 && r.picture[0].first && r.picture[0].w > 1000, JSON.stringify(r.picture));
+    assert(r.picture.length === 1 && r.picture[0].locked && (r.picture[0].opacity ?? 1) === 1 && r.picture[0].first && r.picture[0].w > 1000, JSON.stringify(r.picture));
     await p3.screenshot({ path: join(OUT, 'e2e-picture-converted.png') });
 
     // Removing the picture is one step, from its properties, although it is locked.
@@ -2398,6 +2399,112 @@ async function main() {
       assert(open === 0 && await p3.locator('.linestyle select').count() === 3, 'a locked diagram offers line style controls');
     }
     assert(JSON.stringify(await edges()) === opened, 'a locked diagram changed');
+  });
+
+  await step('flat drawing: bold labels of several lines are read into their boxes; without the add-on the picture stays at full strength', async () => {
+    const PAGE = '/sites/x/TAD.aspx';
+    const FOLDER = '/sites/x/assets/TAD/';
+    const html = readFileSync(join(ROOT, 'dist', 'AWS-Architecture-Builder.html'));
+    let folder = true;
+    const server = createServer((req, res) => {
+      const name = req.url!.startsWith(FOLDER) ? req.url!.slice(FOLDER.length) : '';
+      if (req.url === PAGE) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=windows-1252' });
+        res.end(html);
+      } else if (folder && /^[\w-]+\.bin$/.test(name)) {
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+        res.end(readFileSync(join(ROOT, 'dist', 'assets', 'TAD', name)));
+      } else {
+        res.writeHead(404, { 'Content-Type': 'text/html' });
+        res.end('<!DOCTYPE html><html><body>The file could not be found.</body></html>');
+      }
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    const sp = await chromium.launch({ args: [`--host-resolver-rules=MAP sharepoint.test 127.0.0.1`, '--no-proxy-server'] });
+    const labels = [['Order intake', 'and checks'], ['Billing worker', '(nightly run)'], ['Report builder', 'for finance'], ['Archive store', 'seven years']];
+    const convert = async () => {
+      const pg = await (await sp.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+      const problems: string[] = [];
+      pg.on('pageerror', (e: Error) => problems.push(e.message));
+      await pg.goto(`http://sharepoint.test:${(server.address() as { port: number }).port}${PAGE}`);
+      await pg.waitForSelector('.tile');
+      const url: string = await pg.evaluate((labels: string[][]) => {
+        const c = document.createElement('canvas');
+        c.width = 900;
+        c.height = 420;
+        const g = c.getContext('2d')!;
+        const panel = (x: number, y: number, w: number, h: number, fill: string) => {
+          g.fillStyle = '#c4c8cc';
+          g.fillRect(x, y, w, h);
+          g.fillStyle = fill;
+          g.fillRect(x + 1, y + 1, w - 2, h - 2);
+        };
+        const text = (t: string, x: number, y: number) => {
+          g.fillStyle = '#111111';
+          g.font = 'bold 13px Arial, sans-serif';
+          g.textAlign = 'center';
+          g.fillText(t, x, y);
+        };
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, c.width, c.height);
+        panel(30, 20, 840, 370, '#fefee4');
+        text('Back office services', 450, 40);
+        labels.forEach((rows, i) => {
+          const x = 90 + (i % 2) * 480, y = 80 + Math.floor(i / 2) * 180;
+          panel(x, y, 240, 90, '#e2f3fd');
+          rows.forEach((row, k) => text(row, x + 120, y + 40 + k * 18));
+        });
+        // A dotted connector with a head, between the upper two.
+        g.fillStyle = '#2b5d75';
+        for (let x = 332; x < 556; x += 4) g.fillRect(x, 124, 2, 2);
+        g.beginPath();
+        g.moveTo(570, 125);
+        g.lineTo(558, 119);
+        g.lineTo(558, 131);
+        g.fill();
+        return c.toDataURL('image/png');
+      }, labels);
+      await pg.click('.tile');
+      await pg.setInputFiles('#open-file', { name: 'flat.png', mimeType: 'image/png', buffer: Buffer.from(url.split(',')[1], 'base64') });
+      await pg.click('#import-png [data-convert]');
+      await pg.getByRole('button', { name: 'Open editable diagram' }).waitFor({ timeout: 60000 });
+      const report: string = (await pg.textContent('#import-png .image-result')) ?? '';
+      await pg.getByRole('button', { name: 'Open editable diagram' }).click();
+      await pg.waitForFunction(() => (window as any).__awsab.diagram.nodes.some((n: any) => n.type === 'image'));
+      const d = await pg.evaluate(() => (window as any).__awsab.diagram);
+      assert(problems.length === 0, problems.join(' | '));
+      return { d, report };
+    };
+    /** Letters that would have to change to turn one label into the other. */
+    const apart = (a: string, b: string) => {
+      let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+      for (let i = 1; i <= a.length; i++) {
+        const next = [i];
+        for (let j = 1; j <= b.length; j++) next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
+        row = next;
+      }
+      return row[b.length];
+    };
+    try {
+      const { d } = await convert();
+      const found: string[] = d.nodes.filter((n: any) => n.type === 'box' && n.box.stroke !== 'none').map((n: any) => n.label);
+      assert(found.length === 4, `boxes: ${JSON.stringify(found)}`);
+      for (const rows of labels) assert(found.some((l) => apart(l, rows.join('\n')) <= 1), `"${rows.join(' / ')}" not read: ${JSON.stringify(found)}`);
+      const group = d.nodes.find((n: any) => n.type === 'group');
+      assert(group && apart(group.label, 'Back office services') <= 1, `title: ${group?.label}`);
+      assert(d.edges.length === 1 && d.edges[0].dash === 'dotted' && !!d.edges[0].from && !!d.edges[0].to, JSON.stringify(d.edges));
+      assert(d.nodes.find((n: any) => n.type === 'image').opacity < 1, 'the picture is not faded');
+
+      folder = false;
+      const unread = await convert();
+      assert(unread.report.includes('full strength') && !unread.report.includes('faded'), unread.report);
+      const image = unread.d.nodes.find((n: any) => n.type === 'image');
+      assert(image.opacity === 1, `opacity ${image.opacity}`);
+      assert(unread.d.edges.length === 1 && unread.d.nodes.length === 6, `nodes ${unread.d.nodes.length} edges ${unread.d.edges.length}`);
+    } finally {
+      await sp.close();
+      server.close();
+    }
   });
 
   await p3ctx.close();

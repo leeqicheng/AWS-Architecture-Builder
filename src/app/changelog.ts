@@ -19,6 +19,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.34.0',
+    date: '2026-12-28',
+    title: 'Layered drawings from Visio convert far better',
+    improved: [
+      'Pictures of layered box drawings, as Visio exports them, now convert almost completely: every box and container with its fill colour and nesting, bold titles and multi-line labels, and dotted lines with their corners, arrowheads and captions.',
+      'Text in such pictures is read line by line at four times the size, which reads small lettering much more reliably.',
+      'Container titles can sit centred at the top, and a line label can sit anywhere along its line and run over several lines.',
+      'When the words could not be read, the picture underneath stays at full strength so they remain readable.',
+    ],
+  },
+  {
     version: '1.33.1',
     date: '2026-12-28',
     title: 'Add-on folder is assets/TAD',
