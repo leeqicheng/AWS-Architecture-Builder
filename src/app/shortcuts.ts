@@ -8,6 +8,7 @@ const SECTIONS: Array<[string, Array<[string, string]>]> = [
     ['Ctrl+Z', 'Undo'],
     ['Ctrl+Y or Ctrl+Shift+Z', 'Redo'],
     ['Ctrl+C / Ctrl+V', 'Copy and paste, also between tabs'],
+    ['Ctrl+V', 'Paste copied items, or a picture copied from PowerPoint or another program'],
     ['Ctrl+D', 'Duplicate the selected shapes'],
     ['Ctrl+A', 'Select everything'],
     ['Delete or Backspace', 'Delete the selection'],

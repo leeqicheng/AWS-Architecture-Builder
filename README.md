@@ -38,7 +38,8 @@ To try an example, open [`examples/three-tier-web-app.drawio`](examples/three-ti
 ## Import what you already have
 
 Click **Open / Import**, or drop files onto the canvas. Several files can be opened at once; each opens in
-its own tab.
+its own tab. A picture copied in PowerPoint or another program can be pasted straight in with
+**Ctrl+V**.
 
 | You have | What you get |
 |---|---|
@@ -46,7 +47,7 @@ its own tab.
 | A PNG or SVG exported from draw.io (with draw.io's default *Include a copy of my diagram*) | An editable diagram, read from the copy hidden inside the image. |
 | A Visio drawing (`.vsdx`) | An editable diagram, one tab per page. Each shape is drawn from the outline stored in your file. |
 | A Visio stencil (`.vssx`) | Its shapes are added to the diagram you are working on, under **Shapes › From this file**. |
-| A PNG or JPG picture of a diagram (for example exported from Visio) | **Try converting image** turns it into shapes, boundaries, lines and text. **Use as background** keeps only the picture for tracing. |
+| A picture of a diagram: a PNG, JPG, BMP, GIF or WebP file, or one pasted with **Ctrl+V** | **Try converting image** turns it into shapes, boundaries, lines and text. **Use as background** keeps only the picture for tracing. |
 | Another picture (such as a plain SVG) | A locked background picture to trace over. |
 
 How well each of these works on real files is recorded in [docs/ACCEPTANCE-TEST.md](docs/ACCEPTANCE-TEST.md).

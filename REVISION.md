@@ -3,6 +3,15 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 37 — paste a picture (version 1.35.0)
+
+Asked for by the owner's users, whose pictures come from PowerPoint.
+
+- `src/app/paste-picture.ts`: the `paste` handler, after the unchanged diagram-JSON path, takes a picture from `clipboardData` (PNG preferred, then JPEG, WebP, GIF, BMP), names it `Pasted picture.<ext>` and sends it through `importFile`, so the dialog and results are those of an opened picture file. Only the paste event is used: `navigator.clipboard.read` does not exist on plain http. Nothing happens while a text field or a dialog has the focus.
+- BMP, GIF and WebP are converted to PNG in `importer.ts` (also for Open / Import); the 64 MB limit applies before and after.
+- `isBlank` no longer counts a password-protected diagram as blank, so `setDiagram` cannot reuse and replace an empty locked tab.
+- Not tested with real PowerPoint: tests dispatch a synthetic paste carrying a PNG beside text/html and text/plain. If a program offers only EMF or another vector format, paste does nothing.
+
 ## Revision 36 — release ships only assets/TAD (version 1.34.1)
 
 Since the rename to `assets/TAD`, `make-release.ts` copied all of `dist/assets`, which is also Vite's output folder, so `index-*.js` and `index-*.css` landed in `app/SharePoint/assets/`. It now copies `dist/assets/TAD` only, and `tests/release.test.ts` checks that nothing else is there.
@@ -218,7 +227,7 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 36)
+## Current state (revision 37)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -234,9 +243,9 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 396 unit tests, including the routing stress tests
+  - `npm test`: 400 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 66 end-to-end checks
+  - `npm run test:e2e`: 71 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 
