@@ -40,7 +40,7 @@ Click **Open / Import**, or drop a file onto the canvas.
 |---|---|
 | A `.drawio` or `.xml` file (compressed or not, one or many pages) | An editable diagram. For files with several pages, you choose which page. |
 | A PNG or SVG exported from draw.io (with draw.io's default *Include a copy of my diagram*) | An editable diagram, read from the copy hidden inside the image |
-| A PNG or JPG without embedded diagram data | **Try converting image** creates editable matches for recognizable AWS icons and straight arrows. **Use as background** keeps the picture for tracing. |
+| A PNG or JPG without embedded diagram data (for example exported from Visio) | **Try converting image** finds AWS icons, rectangles, ellipses, diamonds, boundaries and the lines between them, and reads the words when the add-on folder is available. The picture stays underneath, faded, until you remove it. **Use as background** keeps only the picture for tracing. |
 | Another supported picture (such as a plain SVG) | A locked background picture to trace over with real icons. |
 
 Image conversion runs offline and works best on sharp diagrams with coloured AWS icons. Review the proposed matches before replacing the current canvas. Add original labels, boundaries, and missed connections in the editor.

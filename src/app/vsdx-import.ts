@@ -11,7 +11,7 @@ import { parseXml, type XmlEl } from './drawio.ts';
 import { flatten } from './outline.ts';
 import { addFileShape, FILE_PREFIX, formatPath, sanitizeFileShape, type FilePath, type FileShape, type FileShapes, type Pt, type Segment } from './file-shapes.ts';
 import { sectionGeometry, type Row } from './vsdx-geometry.ts';
-import { byId, emptyDiagram, nearestSide, newId, reparentAll, STEP_COLOR, validateDiagram, type Arrowheads, type BoxStyle, type Diagram, type DiagramEdge, type DiagramNode, type Side } from './model.ts';
+import { byId, emptyDiagram, nearestSide, newId, randomKey, reparentAll, STEP_COLOR, validateDiagram, type Arrowheads, type BoxStyle, type Diagram, type DiagramEdge, type DiagramNode, type Side } from './model.ts';
 
 export const OLD_VISIO = 'This is the older Visio format. In Visio, use Save As > Visio Drawing (.vsdx), then open that file.';
 
@@ -611,7 +611,7 @@ async function embed(pkg: Package, page: Page, shape: Shape, name: string): Prom
       if (inspectSvg(clean).ok) payload = clean;
     } else payload = bytesToBase64(bytes);
     if (payload) {
-      ref = `import/${crypto.randomUUID()}`;
+      ref = `import/${randomKey()}`;
       (page.diagram.embeddedIcons ??= {})[ref] = { name: name || 'Picture from Visio', mime, payload, provenance: 'Picture imported from Visio' };
     }
   }

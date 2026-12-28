@@ -3,6 +3,18 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 31 — pictures become diagrams (version 1.31.0)
+
+Package 7 of `docs/IMPROVEMENT-PLAN.md`: Visio drawings usually arrive as an exported picture.
+
+- The original picture stays as a locked `image` node with the new `opacity` field (0.35); `App.removePicture`.
+- `image-shapes.ts`: rectangles from long thin strokes meeting at four corners (dashes joined); ellipses, diamonds and filled areas from one-colour patches. Grids, page frames, icon squares dropped. `image-build.ts` turns a rectangle holding items into a boundary.
+- `image-lines.ts`: traces from each item's border over crossings and dash gaps, turning at corners; arrowheads from the widening at an end; corners become bend points.
+- `image-text.ts`: OCR (add-on) with icons and outlines painted out; each block goes to an icon, line, box, boundary or a free text box. Without the add-on the report says the words stay in the background.
+- Icon matching re-compares close candidates at 48x48; scan limit 2000 px; 4000x3000 takes about 4 s the first time.
+- `randomKey()` in `model.ts` replaces `crypto.randomUUID`, which does not exist on plain-http pages.
+- Not recognised: shapes other than rectangle, rounded rectangle, ellipse, diamond; dashed ellipses and diamonds; curved or branching lines. Captions can show twice until the background is removed. Not tried on a PNG exported by real Visio.
+
 ## Revision 30 — TAD.aspx and the add-on folder (version 1.30.0)
 
 Package 8 of `docs/IMPROVEMENT-PLAN.md`. The owner hosts the app on SharePoint 2010 as `TAD.aspx` and allows a folder `asset/TAD/` beside it for libraries too big for the single file; later improvements may put more there.
@@ -165,7 +177,7 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 30)
+## Current state (revision 31)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -181,9 +193,9 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 342 unit tests, including the routing stress tests
+  - `npm test`: 371 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 61 end-to-end checks
+  - `npm run test:e2e`: 64 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 

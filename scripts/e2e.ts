@@ -871,7 +871,7 @@ async function main() {
     await p3.getByRole('button', { name: 'Try converting image' }).click();
     await p3.getByRole('button', { name: 'Open editable diagram' }).click();
     await p3.waitForFunction(() => document.querySelectorAll('#canvas .node.icon image').length === 2);
-    assert(await p3.locator('#canvas .node.image').count() === 0, 'conversion retained the background by default');
+    assert(await p3.locator('#canvas .node.image image[opacity="0.35"]').count() === 1, 'the picture is not underneath, faded');
     const [download] = await Promise.all([p3.waitForEvent('download'), p3.locator('[data-act="save"]').first().click()]);
     const saved = readFileSync(await download.path());
     const diagram = JSON.parse(saved.toString('utf8'));
@@ -893,9 +893,149 @@ async function main() {
     const emptyPng = Buffer.from(blank, 'base64');
     await p3.setInputFiles('#open-file', { name: 'empty.png', mimeType: 'image/png', buffer: emptyPng });
     await p3.getByRole('button', { name: 'Try converting image' }).click();
-    await p3.getByText('No AWS icons matched confidently.', { exact: false }).waitFor();
+    await p3.getByText('Nothing was recognised in this picture.', { exact: false }).waitFor();
     await p3.getByRole('button', { name: 'Cancel', exact: true }).click();
     assert(await p3.locator('#canvas .node.icon').count() === 2, 'failed conversion replaced the current diagram');
+  });
+
+  /** A diagram with known content, exported as a PNG: ground truth for reading pictures. */
+  let truthPng: Buffer;
+  const loadTruth = async (pg: any) => {
+    await pg.click('[data-act="new"]');
+    await pg.evaluate(() => {
+      const a = (window as any).__awsab;
+      const icon = (id: string, ref: string, x: number, y: number, label: string) => ({ id, type: 'icon', iconRef: ref, x, y, w: 64, h: 64, label });
+      const box = (id: string, shape: string, x: number, y: number, w: number, h: number, label: string) => ({ id, type: 'box', x, y, w, h, label, box: { shape, fill: 'none', stroke: '#232F3E', fontSize: 14 } });
+      a.setDiagram(a.__exports.validateDiagram({
+        format: 'aws-architecture-builder', version: 1, name: 'truth',
+        nodes: [
+          { id: 'g', type: 'group', x: 260, y: 60, w: 420, h: 200, label: 'Production VPC', style: { stroke: '#8C4FFF', fill: 'none', dash: '', labelColor: '#8C4FFF', strokeWidth: 2 } },
+          icon('u', 'aws/service/aws-lambda', 80, 120, 'Order handler'),
+          icon('e', 'aws/service/amazon-ec2', 320, 120, 'Web server'),
+          icon('r', 'aws/service/amazon-rds', 560, 120, 'Orders database'),
+          icon('s', 'aws/service/amazon-simple-storage-service', 80, 360, 'Archive bucket'),
+          box('b', 'rect', 300, 352, 160, 80, 'Approval step'),
+          box('d', 'diamond', 560, 332, 140, 120, 'Valid?'),
+        ],
+        edges: [
+          { id: 'e1', from: 'u', to: 'e', route: 'straight' },
+          { id: 'e2', from: 'e', to: 'r', route: 'straight', arrowheads: 'both' },
+          { id: 'e3', from: 's', to: 'b', route: 'straight', dashed: true },
+          { id: 'e4', from: 'b', to: 'd', route: 'straight' },
+          { id: 'e5', from: 'd', to: 'r', fromSide: 'right', toSide: 'right', points: [{ x: 750, y: 392 }, { x: 750, y: 152 }] },
+        ],
+      }));
+    });
+    const [download] = await Promise.all([pg.waitForEvent('download'), pg.evaluate(() => void (window as any).__awsab.exportPng())]);
+    truthPng = readFileSync(await download.path());
+  };
+  /** The picture again at another size or as a JPEG, encoded by the browser. */
+  const redraw = async (scale: number, type: string): Promise<Buffer> => {
+    const url: string = await p3.evaluate(async ([png, scale, type]: [string, number, string]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${png}`;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL(type, 0.7);
+    }, [truthPng.toString('base64'), scale, type]);
+    return Buffer.from(url.split(',')[1], 'base64');
+  };
+  /** Converts a picture and returns what the report said and what the diagram holds, in short names. */
+  const convert = async (pg: any, name: string, buffer: Buffer) => {
+    await pg.click('[data-act="new"]');
+    await pg.setInputFiles('#open-file', { name, mimeType: name.endsWith('.jpg') ? 'image/jpeg' : 'image/png', buffer });
+    await pg.click('#import-png [data-convert]');
+    await pg.getByRole('button', { name: 'Open editable diagram' }).waitFor({ timeout: 60000 }).catch(async () => {
+      throw new Error(`conversion did not finish: ${await pg.textContent('#import-png')}`);
+    });
+    const report: string = (await pg.textContent('#import-png .image-result')) ?? '';
+    await pg.getByRole('button', { name: 'Open editable diagram' }).click();
+    await pg.waitForFunction(() => (window as any).__awsab.diagram.nodes.some((n: any) => n.type === 'image'));
+    const got = await pg.evaluate(() => {
+      const d = (window as any).__awsab.diagram;
+      const short = (n: any) => (!n ? 'free' : n.type === 'icon' ? n.iconRef.split('/').pop() : n.type === 'box' ? n.box.shape : n.type);
+      const who = (id: string) => short(d.nodes.find((n: any) => n.id === id));
+      const group = d.nodes.find((n: any) => n.type === 'group');
+      return {
+        icons: d.nodes.filter((n: any) => n.type === 'icon').map(short).sort(),
+        boxes: d.nodes.filter((n: any) => n.type === 'box' && n.box.stroke !== 'none').map(short).sort(),
+        inside: d.nodes.filter((n: any) => group && n.parentId === group.id && n.type === 'icon').map(short).sort(),
+        edges: d.edges.map((e: any) => `${who(e.from)}>${who(e.to)} ${e.arrowheads ?? 'end'}${e.dashed ? ' dashed' : ''}${e.points ? ` ${e.points.length} bends` : ''}`).sort(),
+        picture: d.nodes.filter((n: any) => n.type === 'image').map((n: any) => ({ locked: n.locked, opacity: n.opacity, w: n.w, first: d.nodes[0] === n })),
+        labels: Object.fromEntries(d.nodes.filter((n: any) => n.type !== 'image').map((n: any) => [short(n), n.label])),
+      };
+    });
+    return { report, ...got };
+  };
+  const ICONS = ['amazon-ec2', 'amazon-rds', 'amazon-simple-storage-service', 'aws-lambda'];
+  const EDGES = [
+    'amazon-ec2>amazon-rds both',
+    'amazon-simple-storage-service>rect end dashed',
+    'aws-lambda>amazon-ec2 end',
+    'diamond>amazon-rds end 2 bends',
+    'rect>diamond end',
+  ];
+
+  await step('picture conversion: a diagram exported as PNG is read back, without the add-on folder', async () => {
+    await loadTruth(p3);
+    const r = await convert(p3, 'truth.png', truthPng);
+    assert(r.report.includes('Text was not read because the add-on folder asset/TAD is not available; the words stay visible in the background picture.'), r.report);
+    assert(/4 AWS icons/.test(r.report) && /2 shapes/.test(r.report) && /1 boundary/.test(r.report) && /5 lines/.test(r.report), r.report);
+    assert(r.icons.join() === ICONS.join(), `icons ${r.icons}`);
+    assert(r.inside.join() === 'amazon-ec2,amazon-rds', `inside ${r.inside}`);
+    assert(r.boxes.join() === 'diamond,rect', `shapes ${r.boxes}`);
+    assert(r.edges.join() === EDGES.join(), `edges ${r.edges}`);
+    assert(r.picture.length === 1 && r.picture[0].locked && r.picture[0].opacity === 0.35 && r.picture[0].first && r.picture[0].w > 1000, JSON.stringify(r.picture));
+    await p3.screenshot({ path: join(OUT, 'e2e-picture-converted.png') });
+
+    // Removing the picture is one step, from its properties, although it is locked.
+    const counts = () => p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      return { pictures: a.diagram.nodes.filter((n: any) => n.type === 'image').length, undo: a.undoStack.length };
+    });
+    await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      a.selection = new Set([a.diagram.nodes.find((n: any) => n.type === 'image').id]);
+      a.selectionChanged();
+    });
+    const before = await counts();
+    await p3.getByRole('button', { name: 'Remove background picture' }).click();
+    const after = await counts();
+    assert(after.pictures === 0 && after.undo === before.undo + 1, JSON.stringify({ before, after }));
+    await p3.click('[data-act="undo"]');
+    assert((await counts()).pictures === 1, 'undo did not bring the picture back');
+    return `${r.icons.length} icons, ${r.boxes.length} shapes, ${r.edges.length} lines`;
+  });
+
+  await step('picture conversion: the same picture at half size, double size and as a JPEG', async () => {
+    const done: string[] = [];
+    for (const [name, scale, type] of [['half.png', 0.5, 'image/png'], ['double.png', 2, 'image/png'], ['noisy.jpg', 1, 'image/jpeg'], ['smaller.jpg', 0.75, 'image/jpeg'], ['larger.png', 1.5, 'image/png']] as const) {
+      const start = Date.now();
+      const r = await convert(p3, name, await redraw(scale, type));
+      assert(r.icons.join() === ICONS.join(), `${name}: icons ${r.icons}`);
+      assert(r.edges.join() === EDGES.join(), `${name}: edges ${r.edges}`);
+      done.push(`${name} ${Date.now() - start} ms`);
+    }
+    return done.join(', ');
+  });
+
+  await step('picture conversion: cancelling leaves no new tab', async () => {
+    const state = () => p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      return JSON.stringify([a.docs.length, a.tabId]);
+    });
+    await p3.setInputFiles('#open-file', { name: 'truth.png', mimeType: 'image/png', buffer: truthPng });
+    const before = await state();
+    // Both clicks in one go: the conversion is certainly still running.
+    await p3.evaluate(() => {
+      (document.querySelector('#import-png [data-convert]') as HTMLButtonElement).click();
+      (document.querySelector('#import-png [data-cancel]') as HTMLButtonElement).click();
+    });
+    await p3.waitForTimeout(2500);
+    assert(!(await p3.locator('#import-png[open]').count()) && (await state()) === before, `${before} -> ${await state()}`);
   });
 
   await step('public clients can connect through the Internet to a generic web server', async () => {
@@ -2094,6 +2234,20 @@ async function main() {
       const violations = await pg.evaluate(() => (window as any).__csp);
       assert(violations.length === 0 && problems.length === 0, `CSP or errors: ${[...violations, ...problems].join(' | ')}`);
       const files = served.filter((u) => u.startsWith(FOLDER)).map((u) => u.slice(FOLDER.length));
+
+      // A converted picture: the text read in it lands on the items it belongs to.
+      const got = await convert(pg, 'truth.png', truthPng);
+      assert(got.report.includes('Text was read'), got.report);
+      const like = (a: string, b: string) => {
+        const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+        let i = 0;
+        while (i < x.length && x[i] === y[i]) i++;
+        return x === y || [x.slice(i + 1) === y.slice(i + 1), x.slice(i + 1) === y.slice(i), x.slice(i) === y.slice(i + 1)].some(Boolean);
+      };
+      for (const [item, label] of [['amazon-ec2', 'Web server'], ['aws-lambda', 'Order handler'], ['amazon-rds', 'Orders database'], ['rect', 'Approval step'], ['group', 'Production VPC']]) {
+        assert(like(got.labels[item] ?? '', label), `${item}: "${got.labels[item]}" instead of "${label}" (${JSON.stringify(got.labels)})`);
+      }
+      assert(problems.length === 0, problems.join(' | '));
 
       const refused: string[] = [];
       for (const [mode, expected, state] of [

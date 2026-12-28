@@ -4,7 +4,7 @@
  * are placed as a locked background to trace over. Shows what was imported.
  */
 import type { App } from './app.ts';
-import { convertFlatImage } from './image-convert.ts';
+import { convertFlatImage, type ConvertSummary } from './image-convert.ts';
 import { esc } from './render.ts';
 import { validateDiagram, type Diagram } from './model.ts';
 import { isOldVisio, OLD_VISIO, readVsdx, type VisioReport } from './vsdx-import.ts';
@@ -43,12 +43,9 @@ export async function openFile(app: App, file: File): Promise<ImportReport | nul
       const choice = await chooseImageImport(app, file);
       if (!choice) return null;
       if (choice !== 'background') {
-        if (choice.keepReference) {
-          const reference = pictureDiagram(name, bytes).diagram;
-          choice.diagram.nodes.unshift(...reference.nodes);
-          choice.diagram.embeddedIcons = reference.embeddedIcons;
-        }
         app.setDiagram(choice.diagram, name);
+        const picture = choice.diagram.nodes.find((n) => n.type === 'image');
+        if (choice.removePicture && picture) app.removePicture(picture.id);
         return null;
       }
     }
@@ -138,19 +135,30 @@ function dialog(id: string): HTMLDialogElement {
   return dlg;
 }
 
-type ImageChoice = 'background' | { diagram: Diagram; keepReference: boolean } | null;
+type ImageChoice = 'background' | { diagram: Diagram; removePicture: boolean } | null;
+
+/** What was read from a picture, in words. */
+function conversionReport(s: ConvertSummary): string {
+  const count = (n: number, one: string, many = `${one}s`) => `<span class="pill">${n} ${n === 1 ? one : many}</span>`;
+  const items = s.icons + s.shapes + s.boundaries + s.lines + s.texts;
+  return `<div class="summary">${count(s.icons, 'AWS icon')}${count(s.shapes, 'shape')}${count(s.boundaries, 'boundary', 'boundaries')}${count(s.lines, 'line')}${count(s.texts, 'text block')}</div>
+    <p class="hint">${s.textNote ? esc(s.textNote) : 'Text was read: check it, recognition makes mistakes.'} Everything that was not recognised stays in the faded background picture underneath.</p>
+    ${s.dark ? '<p class="warn">This picture has a dark background, which is not supported well: expect much to be missing.</p>' : ''}
+    ${items < 3 ? '<p class="warn">Very little was recognised. A Visio file (.vsdx) gives a far better result than a picture.</p>' : ''}`;
+}
 
 function chooseImageImport(app: App, file: File): Promise<ImageChoice> {
   const dlg = dialog('import-png');
   if (dlg.open) return Promise.resolve(null);
   dlg.innerHTML = `<div class="admin-head"><h2>No editable diagram found</h2></div>
-    <p><strong>${esc(file.name)}</strong> has no embedded draw.io diagram. The builder can look for AWS icons and straight arrows in the image.</p>
-    <p class="hint">Best results come from sharp images with coloured AWS icons. Add original labels, boundaries, and missed connections after import.</p>
+    <p><strong>${esc(file.name)}</strong> has no embedded draw.io diagram. The builder can look for AWS icons, shapes, boundaries, lines and text in the picture.</p>
+    <p class="hint">This is a best guess from the pixels. Sharp pictures with coloured AWS icons on a light page work best; a Visio file (.vsdx) is far better than a picture of one.</p>
     <div class="image-result" aria-live="polite"></div>
     <div class="btns"><button data-cancel autofocus>Cancel</button><button data-place>Use as background</button><button data-convert class="primary">Try converting image</button></div>`;
   return new Promise((resolve) => {
     let choice: ImageChoice = null;
-    let closed = false;
+    // Closing the dialog, by Cancel or Escape, stops the conversion.
+    const abort = new AbortController();
     const finish = (result: ImageChoice) => {
       choice = result;
       dlg.close();
@@ -159,7 +167,7 @@ function chooseImageImport(app: App, file: File): Promise<ImageChoice> {
     const background = dlg.querySelector<HTMLButtonElement>('[data-place]')!;
     background.addEventListener('click', () => finish('background'));
     dlg.addEventListener('close', () => {
-      closed = true;
+      abort.abort();
       resolve(choice);
     }, { once: true });
     const convert = dlg.querySelector<HTMLButtonElement>('[data-convert]')!;
@@ -167,30 +175,36 @@ function chooseImageImport(app: App, file: File): Promise<ImageChoice> {
     convert.addEventListener('click', async () => {
       convert.disabled = true;
       background.disabled = true;
-      result.textContent = 'Looking for AWS icons…';
       try {
-        const diagram = await convertFlatImage(file, app.lib);
-        if (closed || !dlg.open) return;
-        if (!diagram.nodes.length) {
-          result.textContent = 'No AWS icons matched confidently. You can use the image as a background to trace over.';
+        const { diagram, summary } = await convertFlatImage(file, app.lib, {
+          signal: abort.signal,
+          onProgress: (message) => (result.textContent = message),
+        });
+        if (abort.signal.aborted) return;
+        // Only the background picture: nothing to open that "Use as background" would not give.
+        if (diagram.nodes.length < 2 && !diagram.edges.length) {
+          result.textContent = `Nothing was recognised in this picture. You can use the image as a background to trace over. A Visio file (.vsdx) gives a far better result than a picture.${summary.dark ? ' Dark pictures are not supported well.' : ''}`;
           return;
         }
-        const count = (n: number, label: string) => `${n} ${label}${n === 1 ? '' : 's'}`;
-        const labels = [...new Set(diagram.nodes.map((n) => n.label))];
-        result.innerHTML = `<p><strong>Found ${count(diagram.nodes.length, 'editable icon')} and ${count(diagram.edges.length, 'connection')}.</strong> Review the matches after opening.</p>
-          <ul class="report-list">${labels.map((label) => `<li>${esc(label)}</li>`).join('')}</ul>
-          <label><input type="checkbox" data-keep> Keep the original image as a locked reference</label>`;
+        const labels = [...new Set(diagram.nodes.filter((n) => n.type === 'icon').map((n) => n.label))];
+        result.innerHTML = `${conversionReport(summary)}
+          ${labels.length ? `<ul class="report-list">${labels.map((label) => `<li>${esc(label)}</li>`).join('')}</ul>` : ''}`;
         const open = document.createElement('button');
         open.className = 'primary';
         open.textContent = 'Open editable diagram';
-        open.addEventListener('click', () => finish({ diagram, keepReference: dlg.querySelector<HTMLInputElement>('[data-keep]')!.checked }));
-        convert.replaceWith(open);
+        open.addEventListener('click', () => finish({ diagram, removePicture: false }));
+        const without = document.createElement('button');
+        without.textContent = 'Remove background picture';
+        without.title = 'Open without the picture underneath (Undo brings it back)';
+        without.addEventListener('click', () => finish({ diagram, removePicture: true }));
+        background.remove();
+        convert.replaceWith(without, open);
         open.focus();
       } catch {
-        if (closed || !dlg.open) return;
+        if (abort.signal.aborted) return;
         result.textContent = 'The image could not be analysed. Try a smaller PNG or JPG.';
       } finally {
-        if (!closed && dlg.open) background.disabled = false;
+        if (!abort.signal.aborted) background.disabled = false;
       }
     });
     dlg.showModal();
