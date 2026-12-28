@@ -19,6 +19,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.25.0',
+    date: '2026-12-28',
+    title: "Don't lose work",
+    added: [
+      'The browser asks before you close or reload the window while a tab has unsaved changes.',
+      'Ctrl+S (Cmd+S on a Mac) saves the diagram.',
+      'Open / Import and drag-and-drop take several files at once; each opens in its own tab.',
+    ],
+    improved: ['Undo uses far less memory with large pictures: each picture is kept once instead of once per undo step.'],
+    fixed: [
+      'Two windows of the app on the same site no longer overwrite each other\'s autosaved tabs. The first window autosaves; a second one says so in the status bar and takes over, keeping both windows\' tabs, when the first closes.',
+    ],
+  },
+  {
     version: '1.24.0',
     date: '2026-12-16',
     title: 'Lines go straight to their target by default',

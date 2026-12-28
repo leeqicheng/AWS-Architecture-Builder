@@ -48,7 +48,8 @@ export async function openFile(app: App, file: File): Promise<ImportReport | nul
     result = pictureDiagram(name, bytes);
   }
   app.setDiagram(result.diagram, name);
-  showReport(result.report);
+  // Waits for the report to be read, so that another file's questions do not cover it.
+  await showReport(result.report);
   return result.report;
 }
 
@@ -158,7 +159,7 @@ function choosePage(names: string[]): Promise<number> {
   });
 }
 
-export function showReport(r: ImportReport): void {
+export function showReport(r: ImportReport): Promise<void> {
   const dlg = dialog('import-report');
   const li = (items: string[]) => (items.length ? `<ul class="report-list">${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
   const body =
@@ -186,4 +187,5 @@ export function showReport(r: ImportReport): void {
     if ((e.target as Element).closest('[data-x]')) dlg.close();
   };
   dlg.showModal();
+  return new Promise((resolve) => dlg.addEventListener('close', () => resolve(), { once: true }));
 }

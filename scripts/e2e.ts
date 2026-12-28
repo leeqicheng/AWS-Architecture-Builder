@@ -1267,6 +1267,181 @@ async function main() {
     return `${first}, ${svg.suggestedFilename()}, ${again} after reload, ${fromDrawio}`;
   });
 
+  const nativeFile = (name: string, extra: object = {}) => ({
+    name: `${name}.awsarch.json`,
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ format: 'aws-architecture-builder', version: 1, name, nodes: [], edges: [], ...extra })),
+  });
+
+  await step('leaving the page asks only while a tab has unsaved changes', async () => {
+    const asks = () => p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      const e = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(e);
+      return { unsaved: a.hasUnsavedTabs(), asked: e.defaultPrevented };
+    });
+    // Close every tab, leaving one empty one, then save a small drawing so that nothing is unsaved.
+    const accept = (d: any) => d.accept();
+    p3.on('dialog', accept);
+    await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      for (const d of [...a.docs]) a.closeTab(d.id);
+    });
+    p3.off('dialog', accept);
+    await p3.locator('.tile').first().click();
+    assert((await asks()).asked, 'no warning before the first save');
+    await Promise.all([p3.waitForEvent('download'), p3.locator('[data-act="save"]').first().click()]);
+    const clean = await asks();
+    assert(!clean.unsaved && !clean.asked, `after saving: ${JSON.stringify(clean)}`);
+    await p3.locator('.tile').first().click();
+    const edited = await asks();
+    assert(edited.unsaved && edited.asked, `after an edit: ${JSON.stringify(edited)}`);
+  });
+
+  await step('Ctrl+S saves the showing tab, also while typing, and not over a dialog', async () => {
+    await p3.setInputFiles('#open-file', nativeFile('Keyboard save'));
+    await p3.locator('#doc-tabs .doc-tab.active', { hasText: 'Keyboard save' }).waitFor();
+    await p3.locator('.tile').first().click();
+    assert(await p3.locator('#doc-tabs .doc-tab.active .doc-dirty').count() === 1, 'not marked unsaved');
+    const press = async () => {
+      const [dl] = await Promise.all([p3.waitForEvent('download'), p3.keyboard.press('Control+s')]);
+      return { name: dl.suggestedFilename(), json: JSON.parse(readFileSync(await dl.path(), 'utf8')) };
+    };
+    const first = await press();
+    assert(first.name === 'Keyboard save.awsarch.json', `saved as ${first.name}`);
+    assert(await p3.locator('#doc-tabs .doc-tab.active .doc-dirty').count() === 0, 'still marked unsaved');
+    // A label still being typed is saved too.
+    await p3.fill('#p-label', 'Typed, not entered');
+    const second = await press();
+    assert(second.json.nodes[0].label === 'Typed, not entered', 'typed label not saved');
+    assert(await p3.locator('#doc-tabs .doc-tab.active .doc-dirty').count() === 0, 'dirty after saving while typing');
+    const prevented = await p3.evaluate(() => {
+      const dlg = document.createElement('dialog');
+      dlg.innerHTML = '<input>';
+      document.body.appendChild(dlg);
+      dlg.showModal();
+      const e = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true });
+      let saved = 0;
+      const a = (window as any).__awsab;
+      a.save = () => saved++;
+      dlg.querySelector('input')!.dispatchEvent(e);
+      delete a.save;
+      dlg.remove();
+      return { prevented: e.defaultPrevented, saved };
+    });
+    assert(prevented.prevented && prevented.saved === 0, `in a dialog: ${JSON.stringify(prevented)}`);
+  });
+
+  await step('several files chosen or dropped at once each open in their own tab', async () => {
+    const names = () => p3.locator('#doc-tabs .doc-name').allTextContents();
+    const before = (await names()).length;
+    await p3.setInputFiles('#open-file', [nativeFile('Batch one'), nativeFile('Batch two')]);
+    await p3.locator('#doc-tabs .doc-tab.active', { hasText: 'Batch two' }).waitFor();
+    const chosen = await names();
+    assert(chosen.length === before + 2 && chosen.includes('Batch one'), `tabs: ${JSON.stringify(chosen)}`);
+    // Drop: a draw.io file, whose report has to be read before the next file opens.
+    const files = [{ name: 'dropped.drawio', text: drawio.toString('utf8') }, { name: 'after.json', text: nativeFile('Dropped after').buffer.toString('utf8') }];
+    await p3.evaluate((list: Array<{ name: string; text: string }>) => {
+      const dt = new DataTransfer();
+      for (const f of list) dt.items.add(new File([f.text], f.name));
+      document.querySelector('#canvas')!.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, files);
+    await p3.click('#import-pages [data-page="0"]');
+    await p3.waitForSelector('#import-report[open]');
+    assert((await names()).length === chosen.length + 1, 'the second file did not wait for the report');
+    await p3.click('#import-report button.primary');
+    await p3.locator('#doc-tabs .doc-tab.active', { hasText: 'Dropped after' }).waitFor();
+    assert((await names()).length === chosen.length + 2, `tabs: ${JSON.stringify(await names())}`);
+  });
+
+  await step('a second window does not overwrite autosaved tabs, and takes over when the first closes', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, offline: true });
+    const open = async () => {
+      const pg = await ctx.newPage();
+      pg.on('pageerror', (e: Error) => errors.push(e.message));
+      await pg.goto(url);
+      await pg.waitForSelector('.tile');
+      return pg;
+    };
+    const stored = (pg: any): Promise<Array<{ name: string; nodes: number }>> => pg.evaluate(async () => {
+      const db: IDBDatabase = await new Promise((r) => (indexedDB.open('aws-architecture-builder').onsuccess = (e: any) => r(e.target.result)));
+      const get = (key: string): Promise<any> => new Promise((r) => (db.transaction('kv').objectStore('kv').get(key).onsuccess = (e: any) => r(e.target.result)));
+      const out = [];
+      for (const id of (await get('workspace')).tabs) {
+        const d = await get(`diagram:${id}`);
+        out.push({ name: d.name, nodes: d.nodes.length });
+      }
+      db.close();
+      return out;
+    });
+    const rename = async (pg: any, name: string) => {
+      await pg.fill('#diagram-name', name);
+      await pg.press('#diagram-name', 'Enter');
+    };
+    try {
+      const first = await open();
+      await first.waitForSelector('#status[data-owner="true"]');
+      await rename(first, 'Shared');
+      await first.waitForSelector('#status[data-autosave="ready"]');
+      const second = await open();
+      await second.waitForSelector('#status[data-owner="false"]');
+      assert((await second.locator('#status').textContent())!.includes('not autosaved'), 'no notice in the second window');
+      // Both go on working; only the first one's work is written.
+      await first.click('.tile');
+      await first.waitForSelector('#status[data-autosave="ready"]');
+      await second.click('.tile');
+      await second.click('.tile');
+      await second.click('[data-act="new"]');
+      await rename(second, 'Second window');
+      const kept = await stored(first);
+      assert(JSON.stringify(kept) === JSON.stringify([{ name: 'Shared', nodes: 1 }]), `second window wrote: ${JSON.stringify(kept)}`);
+      await first.close();
+      await second.waitForSelector('#status[data-owner="true"]');
+      await second.waitForSelector('#status[data-autosave="ready"]');
+      assert(!(await second.locator('#status').textContent())!.includes('not autosaved'), 'notice still shown');
+      // Neither window's work is lost: the tab changed in both is kept twice.
+      const merged = await stored(second);
+      const seen = merged.map((t) => `${t.name}:${t.nodes}`).sort();
+      assert(JSON.stringify(seen) === JSON.stringify(['Second window:0', 'Shared:1', 'Shared:2']), `after takeover: ${JSON.stringify(seen)}`);
+      await second.reload();
+      await second.waitForSelector('#status[data-owner="true"]');
+      assert(await second.locator('#doc-tabs .doc-tab').count() === 3, 'tabs not restored after takeover');
+      return seen.join(', ');
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  await step('undo steps do not copy embedded pictures, and undo/redo keep them', async () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100"/><!--${'x'.repeat(2 * 1024 * 1024)}--></svg>`;
+    await p3.setInputFiles('#open-file', { name: 'undo-trace.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
+    await p3.click('#import-report button.primary');
+    const pictures = () => p3.locator('#canvas .node.image image').count();
+    await p3.locator('.tile').first().click();
+    // Delete the picture itself (unlocked first), so that undo has to bring its artwork back.
+    await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      const picture = a.diagram.nodes.find((n: any) => n.type === 'image');
+      picture.locked = false;
+      a.selection = new Set([picture.id]);
+      a.deleteSelection();
+    });
+    assert(await pictures() === 0, 'picture not deleted');
+    const sizes: number[] = await p3.evaluate(() => (window as any).__awsab.undoStack.map((s: string) => s.length));
+    assert(sizes.length === 2 && Math.max(...sizes) < 100 * 1024, `undo snapshots: ${sizes}`);
+    await p3.click('[data-act="undo"]');
+    assert(await pictures() === 1, 'undo did not bring the picture back');
+    await p3.click('[data-act="redo"]');
+    assert(await pictures() === 0, 'redo');
+    await p3.click('[data-act="undo"]');
+    assert(await pictures() === 1, 'undo after redo');
+    await p3.waitForSelector('#status[data-autosave="ready"]');
+    await p3.reload();
+    await p3.waitForSelector('.tile');
+    assert(await pictures() === 1, 'picture not restored after a reload');
+    return `largest of ${sizes.length} snapshots: ${Math.max(...sizes)} characters`;
+  });
+
   await p3ctx.close();
 
   await step('SharePoint-style hosting: an .aspx page over plain http with a Windows-1252 header', async () => {
@@ -1307,8 +1482,26 @@ async function main() {
       await pg.waitForFunction(() => (window as any).__awsab.readOnly === false, null, { timeout: 15000 });
       const lock = await pg.locator('[data-act="unlock"]').textContent();
       assert(lock!.includes('\u{1f512}'), `lock symbol garbled: ${lock}`);
+      // No Web Locks over plain http: a note in localStorage decides which window autosaves.
+      assert(await pg.evaluate(() => !('locks' in navigator) || !isSecureContext), 'Web Locks are available here');
+      await pg.waitForSelector('#status[data-owner="true"]');
+      const second = await ctx.newPage();
+      second.on('pageerror', (e: Error) => spErrors.push(e.message));
+      second.on('console', (m: any) => m.type() === 'error' && spErrors.push(m.text()));
+      await second.goto(pg.url());
+      await second.waitForSelector('#status[data-owner="false"]');
+      assert((await second.locator('#status').textContent())!.includes('not autosaved'), 'no notice in the second window');
+      await second.waitForTimeout(7000);
+      assert(await second.locator('#status[data-owner="false"]').count() === 1 && await pg.locator('#status[data-owner="true"]').count() === 1, 'ownership moved while the first window was open');
+      const closed = Date.now();
+      await pg.close();
+      await second.waitForSelector('#status[data-owner="true"]', { timeout: 12000 });
+      const takeover = Date.now() - closed;
+      // A reload hands over to itself at once, without waiting for the note to go stale.
+      await second.reload();
+      await second.waitForSelector('#status[data-owner="true"]', { timeout: 3000 });
       assert(spErrors.length === 0, `errors: ${spErrors.join(' | ')}`);
-      return `started as ${env.charset} over http (secure context: ${env.secure}, Web Crypto: ${env.subtle}); text intact; password set, locked and unlocked`;
+      return `started as ${env.charset} over http (secure context: ${env.secure}, Web Crypto: ${env.subtle}); text intact; password set, locked and unlocked; second window waited, took over ${takeover} ms after the first closed`;
     } finally {
       await sp.close();
       server.close();

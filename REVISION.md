@@ -3,6 +3,16 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 25 — don't lose work (version 1.25.0)
+
+First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it for what is planned next).
+
+- `beforeunload` asks before leaving while any tab is unsaved (`App.hasUnsavedTabs`). Ctrl/Cmd+S calls the new `App.save()`. The file picker is `multiple` and `App.importFiles` opens files one after another (also for drops); `showReport` resolves when the report is closed.
+- **One window writes drafts** (`src/app/window-lock.ts`, `claimAutosave`): Web Locks where available, otherwise a localStorage heartbeat (`awsab.autosaveOwner`, 2 s beat, 6 s stale, a ping before taking over) for plain-http pages such as SharePoint 2010. Ownership is unknown for a few milliseconds at start and nothing is written until it is known. A secondary window shows a notice (`#status[data-owner="false"]`) and writes and deletes nothing. On takeover `App.takeOver`/`adopt` re-read storage and merge: tabs only the other window had are added, tabs changed in both are kept twice.
+- **Undo snapshots without artwork** (`src/app/history.ts`): `Doc.last`, `saved`, `loaded` and the undo/redo stacks hold `snapshot(d, artwork)`, where each embedded payload is replaced by a version number into the tab's `Artwork` store. Drafts and saved files are rebuilt in full with `restoreSnapshot`. `saveTab` takes the diagram object.
+- A tab opened from a file is not "blank" even when empty, so it is not reused for the next file.
+- Not verified on a real SharePoint server or under real background-tab timer throttling (unit tests use fake timers).
+
 ## Revision 24 — lines go through shapes by default (version 1.24.0)
 
 - Right-angled lines no longer avoid other shapes unless asked. Only the line's own two ends are walls, so it never runs back through them. The person bends lines where they want.
@@ -99,7 +109,7 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 24)
+## Current state (revision 25)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -115,9 +125,9 @@ Read it first. Add a new entry at the top of the revision log whenever you chang
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 243 unit tests, including the routing stress tests
+  - `npm test`: 259 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 38 end-to-end checks
+  - `npm run test:e2e`: 43 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 

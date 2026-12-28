@@ -230,11 +230,11 @@ export class Editor {
     });
     svg.addEventListener('drop', (e) => {
       const id = e.dataTransfer?.getData(DRAG_MIME);
-      const file = e.dataTransfer?.files?.[0];
-      if (!id && file) {
-        // A file dropped from the desktop: open / import it.
+      const files = [...(e.dataTransfer?.files ?? [])];
+      if (!id && files.length) {
+        // Files dropped from the desktop: open / import each.
         e.preventDefault();
-        void this.app.importFile(file);
+        void this.app.importFiles(files);
         return;
       }
       if (!id || this.app.readOnly) return;

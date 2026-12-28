@@ -122,8 +122,8 @@ export async function loadWorkspace(): Promise<{ tabs: Array<{ id: string; diagr
   return draft ? { tabs: [{ id: 'tab-1', diagram: draft }], active: 'tab-1' } : null;
 }
 
-export function saveTab(id: string, json: string): Promise<void> {
-  return db.set(tabKey(id), JSON.parse(json));
+export function saveTab(id: string, diagram: unknown): Promise<void> {
+  return db.set(tabKey(id), diagram);
 }
 
 export function deleteTab(id: string): Promise<void> {
