@@ -48,6 +48,18 @@ export function textBlocksFromOcr(lines: OcrLine[], scale: number): TextBlock[] 
     }
     flush();
   }
+  // Artwork read as lettering comes out as a few huge characters, and outlines caught in a label make it
+  // seem several times taller than it is. Both are judged against the usual lettering of the picture.
+  const heights = parts.map((p) => p.line).sort((a, b) => a - b);
+  if (heights.length >= 4) {
+    const usual = heights[Math.floor(heights.length / 2)];
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i];
+      const characters = p.text.replace(/\s/g, '').length;
+      if (p.line > 1.6 * usual && characters <= 3) parts.splice(i, 1);
+      else p.line = Math.min(p.line, 1.5 * usual);
+    }
+  }
   parts.sort((a, b) => a.y - b.y || a.x - b.x);
   const blocks: TextBlock[] = [];
   for (const p of parts) {

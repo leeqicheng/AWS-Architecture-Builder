@@ -1,6 +1,6 @@
 {
   "name": "aws-architecture-builder",
-  "version": "1.31.0",
+  "version": "1.32.0",
   "license": "MIT",
   "private": true,
   "description": "Offline, standalone AWS architecture diagram builder with the complete official AWS Architecture Icons library.",

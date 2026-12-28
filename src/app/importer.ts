@@ -92,7 +92,7 @@ function showVisioReport(r: VisioReport): Promise<void> {
   const count = (n: number, what: string) => `<span class="pill">${n} ${what}${n === 1 ? '' : 's'}</span>`;
   return showDialog(`<p>Opened <strong>${esc(r.file)}</strong>${r.pages.length > 1 ? `: each of its ${r.pages.length} pages is in its own tab` : ''}.</p>
     <div class="summary">${count(r.pages.length, 'page')}${count(r.shapes, 'shape')}${count(r.connectors, 'line')}${r.pictures ? count(r.pictures, 'picture') : ''}</div>
-    <p class="hint">Shapes are drawn from the outlines stored in your file; rotated shapes keep their angle in the outline. Lines are routed by this app, so their path may differ from Visio's. Themes, gradients and shadows are not reproduced.
+    <p class="hint">Shapes are drawn from the outlines stored in your file; rotated shapes keep their angle in the outline. Lines keep the corners stored in your file where it has them; otherwise this app routes them, so a path may differ from Visio's. Themes, gradients and shadows are not reproduced.
     More of a shape can be added from <em>Shapes › From this file</em>.</p>
     ${r.notes.length ? `<h3>Not imported or simplified</h3><ul class="report-list">${r.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`);
 }

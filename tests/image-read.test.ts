@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { buildDiagram, readStructure, type FoundIcon } from '../src/app/image-build.ts';
 import { assignText, textBlocksFromOcr } from '../src/app/image-text.ts';
-import { backgroundColour, flatten, isDark, type Raster, type Rect } from '../src/app/image-raster.ts';
+import { backgroundColour, flatten, glyphError, isDark, tileGlyph, type Raster, type Rect } from '../src/app/image-raster.ts';
 import { Picture } from './image-draw.ts';
 import type { OcrLine } from '../src/app/ocr.ts';
 import { renderNodes } from '../src/app/render.ts';
@@ -325,5 +325,39 @@ describe('text', () => {
     const merged: OcrLine = { ...line('Lambda', 100, 40), words: [...line('Lambda', 100, 40).words, ...line('Bucket', 400, 40).words] };
     const blocks = textBlocksFromOcr([merged], 2);
     expect(blocks.map((b) => [b.text, b.x, b.y])).toEqual([['Lambda', 50, 20], ['Bucket', 200, 20]]);
+  });
+});
+
+describe('faults found with real pictures', () => {
+  const word = (text: string, x: number, y: number, h = 14): OcrLine => {
+    const at = { text, x, y, w: text.length * 8, h, confidence: 90 };
+    return { ...at, block: 1, words: [at] };
+  };
+
+  test('artwork read as huge lettering is dropped, and no label towers over the rest', () => {
+    const blocks = textBlocksFromOcr([word('Lambda', 0, 0), word('Bucket', 0, 40), word('Queue', 0, 80), word('Topic', 0, 120), word('dh', 300, 0, 80), word('Balancer', 300, 100, 60)], 1);
+    expect(blocks.map((b) => b.text)).not.toContain('dh');
+    expect(blocks.find((b) => b.text === 'Balancer')!.line).toBe(21);
+  });
+
+  /** A tile of one colour with a white ring, or a white bar, on it. */
+  const tile = (colour: [number, number, number], mark: 'ring' | 'bar') => {
+    const data = new Uint8ClampedArray(48 * 48 * 4);
+    for (let y = 0; y < 48; y++) {
+      for (let x = 0; x < 48; x++) {
+        const r = Math.hypot(x - 24, y - 24);
+        const white = mark === 'ring' ? r > 9 && r < 15 : y > 20 && y < 28 && x > 8 && x < 40;
+        data.set([...(white ? [255, 255, 255] : colour), 255], (y * 48 + x) * 4);
+      }
+    }
+    return data;
+  };
+
+  test('a tile is told by its white drawing, whichever AWS colour it has', () => {
+    const current = tileGlyph(tile([237, 113, 0], 'ring'))!;
+    expect(glyphError(current, tileGlyph(tile([216, 102, 19], 'ring'))!)).toBeLessThan(0.01);
+    expect(glyphError(current, tileGlyph(tile([216, 102, 19], 'bar'))!)).toBeGreaterThan(0.15);
+    expect(tileGlyph(tile([255, 255, 255], 'ring'))).toBeNull();
+    expect(tileGlyph(new Uint8ClampedArray(48 * 48 * 4).fill(120))).toBeNull();
   });
 });

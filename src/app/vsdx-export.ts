@@ -7,7 +7,7 @@
  */
 import type { IconLibrary } from '../icon-library/library.ts';
 import { writeZip } from '../icon-library/core/zip.ts';
-import { drawOrder, STEP_COLOR, type Diagram, type DiagramNode } from './model.ts';
+import { drawOrder, layerOf, STEP_COLOR, type Diagram, type DiagramNode } from './model.ts';
 import { diagramBounds, esc, labelArea, legendLayout, resolveImage, stepPointer, stepTextLines, syncLegends } from './render.ts';
 import { midpoint, routeAll } from './routing.ts';
 import { iconLabelBox } from './labels.ts';
@@ -361,7 +361,7 @@ export async function exportVsdx(lib: IconLibrary, d: Diagram, rasterise: Raster
   };
 
   // As the canvas draws them: pictures and boundaries, then lines, then everything else.
-  const below = (n: DiagramNode) => n.type === 'group' || n.type === 'image';
+  const below = (n: DiagramNode) => layerOf(n) === 'group';
   for (const n of order.filter(below)) await node(n);
 
   const connects: string[] = [];

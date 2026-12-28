@@ -3,6 +3,16 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 32 — acceptance test on real samples (version 1.32.0)
+
+Package 9 of `docs/IMPROVEMENT-PLAN.md`. Read `docs/ACCEPTANCE-TEST.md` for the per-sample results and sources; no sample is in the repository.
+
+- Verdicts: `.vsdx` good (19 files, none failed, all round-trip their shape and line counts); stencils usable (outlines without colours); draw.io-saved PNGs very good; other pictures, including Visio exports, poor to usable with touch-up.
+- Fixed in `vsdx-import.ts` / `vsdx-export.ts`: `BoxStyle.behind` so lines are not hidden behind filled Visio shapes; connector corners from the file are kept; glue goes to the shape, not its caption; 3 pt text; captions pushed by blank lines.
+- Fixed in `image-*.ts`: icon holes filled white; giant or junk text; older-palette AWS icon tiles (colour-independent matching).
+- Left open: Visio theme colours (real files mostly store colour values; the theme mapping could not be verified), layers, gradients, shadows, shape data, stencil colours.
+- **No genuine desktop-Visio "export as picture" PNG with AWS stencils was found**, and nothing was opened in real Visio. Ask a colleague for both.
+
 ## Revision 31 — pictures become diagrams (version 1.31.0)
 
 Package 7 of `docs/IMPROVEMENT-PLAN.md`: Visio drawings usually arrive as an exported picture.
@@ -177,7 +187,7 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 31)
+## Current state (revision 32)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -193,7 +203,7 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 371 unit tests, including the routing stress tests
+  - `npm test`: 379 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
   - `npm run test:e2e`: 64 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable

@@ -110,6 +110,17 @@ Samples are used for testing only and are not committed unless their licence all
 short report in `docs/` listing, per sample, what came across and what did not, and every fault found
 gets a fix and a test built from a hand-made fixture.
 
+## Package 10 — line colour and thickness (after package 9)
+
+Asked for by the owner: style arrows as in PowerPoint.
+
+| # | Change | How it is checked |
+|---|---|---|
+| 10.1 | A line has a colour (swatches plus any colour) and a thickness (0.5 to 6), set in the line's properties; the arrowhead takes the same colour and grows with the thickness; the label keeps its own readable colour. | Unit: model sanitising; e2e: change both, save, reopen. |
+| 10.2 | Dash style: solid, dashed, dotted (today only solid or dashed). | e2e. |
+| 10.3 | Several selected lines can be styled at once, and a new line starts with the style of the last one styled (as PowerPoint's "set as default line"). | e2e. |
+| 10.4 | The style is kept in PNG / SVG / HTML export, in Visio export and import, in draw.io import (stroke colour and width), and when a picture is converted (the colour and thickness sampled from the picture). | Unit + e2e. |
+
 ## Later (not scheduled)
 
 - Split `src/app/app.ts` (about 1,460 lines) into modules: tabs/documents, properties panels, password

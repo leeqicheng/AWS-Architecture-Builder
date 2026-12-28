@@ -19,6 +19,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.32.0',
+    date: '2026-12-28',
+    title: 'Importing, tested on real files',
+    improved: [
+      'Tested on 19 real Visio drawings, 4 stencils and published AWS and Visio pictures; the results and what to expect are in docs/ACCEPTANCE-TEST.md.',
+      'Visio lines keep the corners stored in the file.',
+      'Older-style AWS icons are recognised in pictures.',
+    ],
+    fixed: [
+      'Visio: lines no longer hide behind filled shapes, connector ends no longer fly off, lines attach to the shape instead of its caption, very small text keeps its size, and captions are no longer drawn over their icon.',
+      'Pictures: holes in icons are no longer filled white, and giant or junk text is no longer created.',
+    ],
+  },
+  {
     version: '1.31.0',
     date: '2026-12-28',
     title: 'Pictures become diagrams',

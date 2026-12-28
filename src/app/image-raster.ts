@@ -175,3 +175,35 @@ export function textBlocks(mask: Uint8Array, width: number, height: number): Rec
     })
     .map(({ x, y, w, h }) => ({ x, y, w, h }));
 }
+
+/**
+ * The white drawing on a one-colour icon tile, as 0 (tile) to 1 (white), so that icons compare by their
+ * drawing whatever the colour: Visio's stencils and older diagrams use earlier AWS colours. Null when the
+ * sample is not such a tile.
+ */
+export function tileGlyph(data: Uint8ClampedArray): Float32Array | null {
+  const n = data.length / 4;
+  const low = new Uint8Array(n);
+  let coloured = 0;
+  for (let i = 0; i < n; i++) {
+    const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+    low[i] = Math.min(r, g, b);
+    if (Math.max(r, g, b) - low[i] >= 42) coloured++;
+  }
+  if (coloured < n * 0.55) return null;
+  const floor = Uint8Array.from(low).sort()[Math.floor(n * 0.15)];
+  const out = new Float32Array(n);
+  let white = 0;
+  for (let i = 0; i < n; i++) {
+    out[i] = Math.max(0, Math.min(1, (low[i] - floor) / Math.max(40, 235 - floor)));
+    if (out[i] > 0.5) white++;
+  }
+  return white >= n * 0.04 && white <= n * 0.5 ? out : null;
+}
+
+/** Mean difference of two tile drawings, 0 to 1. */
+export function glyphError(a: Float32Array, b: Float32Array): number {
+  let total = 0;
+  for (let i = 0; i < a.length; i++) total += Math.abs(a[i] - b[i]);
+  return total / a.length;
+}

@@ -19,6 +19,8 @@ export interface BoxStyle {
   valign?: 'top' | 'middle' | 'bottom';
   /** Outline thickness, 1 to 6 (unset: 1). */
   strokeWidth?: number;
+  /** A filled shape that lines pass over, as a boundary's fill is: imported from a Visio drawing. */
+  behind?: boolean;
 }
 
 export type NodeType = 'icon' | 'group' | 'box' | 'image' | 'step' | 'legend';
@@ -197,13 +199,14 @@ export function depth(d: Diagram, n: DiagramNode): number {
 
 /** Canvas layer of a node: pictures and boundaries below connections; icons, shapes and annotations above. */
 export function layerOf(n: DiagramNode): 'group' | 'icon' {
-  return n.type === 'group' || n.type === 'image' ? 'group' : 'icon';
+  return n.type === 'group' || n.type === 'image' || n.box?.behind ? 'group' : 'icon';
 }
 
-/** Draw order: images, then groups by nesting depth (outermost first), then icons and shapes. Stable otherwise. */
+/** Draw order: images, then groups (and filled shapes behind the lines) by nesting depth, outermost first,
+ *  then icons and shapes. Stable otherwise. */
 export function drawOrder(d: Diagram): DiagramNode[] {
   // Steps and legends go on top of everything so their pointers stay visible.
-  const base = (n: DiagramNode) => (n.type === 'image' ? -1000 : n.type === 'group' ? 0 : isAnnotation(n) ? 2000 : 1000);
+  const base = (n: DiagramNode) => (n.type === 'image' ? -1000 : n.type === 'group' || n.box?.behind ? 0 : isAnnotation(n) ? 2000 : 1000);
   return d.nodes
     .map((n, i) => ({ n, i, k: base(n) + depth(d, n) }))
     .sort((a, b) => a.k - b.k || a.i - b.i)
@@ -429,6 +432,7 @@ export function sanitizeBox(b: any, fileShapes?: FileShapes): BoxStyle {
     align: pick(b.align, ['left', 'center', 'right'] as const, 'center'),
     valign: pick(b.valign, ['top', 'middle', 'bottom'] as const, 'middle'),
     ...(typeof b.strokeWidth === 'number' && b.strokeWidth > 1 && b.strokeWidth <= 6 ? { strokeWidth: b.strokeWidth } : {}),
+    ...(b.behind === true ? { behind: true } : {}),
   };
 }
 export function sanitizeStep(st: any): StepInfo {
