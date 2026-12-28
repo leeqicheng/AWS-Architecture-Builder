@@ -3,10 +3,13 @@
  * self-contained file (application + complete icon library) that runs from
  * disk (file://) with no server and no network access. Inline scripts are
  * allowed by exact SHA-256 hashes in the Content-Security-Policy.
+ *
+ * Also writes dist/asset/TAD/, the optional add-on folder that goes beside the page on a web site.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { addonList, writeAddonFolder } from './addon-files.ts';
 
 const DIST = resolve(import.meta.dirname, '..', 'dist');
 let html = readFileSync(join(DIST, 'index.html'), 'utf8');
@@ -48,5 +51,7 @@ html = asciiHtml(html);
 const serverSyntax = [/<%/, /<!--\s*#\s*include/i, /runat\s*=/i];
 for (const re of serverSyntax) if (re.test(html)) throw new Error(`Standalone build: output contains ${re}, which ASP.NET would run as server code`);
 if (/[^\x00-\x7f]/.test(html)) throw new Error('Standalone build: output is not pure ASCII');
+if (!html.includes(addonList())) throw new Error('Standalone build: the add-on list is not in the page');
 writeFileSync(join(DIST, 'AWS-Architecture-Builder.html'), html);
+writeAddonFolder(join(DIST, 'asset', 'TAD'));
 console.log(`Standalone build: dist/AWS-Architecture-Builder.html (${(html.length / 1048576).toFixed(1)} MiB)`);

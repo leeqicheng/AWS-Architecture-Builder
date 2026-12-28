@@ -1988,6 +1988,142 @@ async function main() {
     assert((await counts()).fileShapes === 0, 'a locked diagram changed');
   });
 
+  await step('add-on folder: text in a picture is read over plain http, from asset/TAD/ only and only when asked', async () => {
+    const PAGE = '/sites/x/TAD.aspx';
+    const FOLDER = '/sites/x/asset/TAD/';
+    const html = readFileSync(join(ROOT, 'dist', 'AWS-Architecture-Builder.html'));
+    let folder: 'ok' | 'absent' | 'error-page' | 'tampered' = 'ok';
+    const served: string[] = [];
+    const server = createServer((req, res) => {
+      served.push(req.url!);
+      const name = req.url!.startsWith(FOLDER) ? req.url!.slice(FOLDER.length) : '';
+      if (req.url === PAGE) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=windows-1252' });
+        res.end(html);
+      } else if (/^[\w-]+\.bin$/.test(name) && (folder === 'ok' || folder === 'tampered')) {
+        const body = readFileSync(join(ROOT, 'dist', 'asset', 'TAD', name));
+        if (folder === 'tampered' && name === 'eng-data.bin') body[body.length >> 1] ^= 1;
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+        res.end(body);
+      } else {
+        // SharePoint's answer for a missing file is a web page, not always with an error status.
+        res.writeHead(folder === 'error-page' ? 200 : 404, { 'Content-Type': 'text/html' });
+        res.end('<!DOCTYPE html><html><body>The file could not be found.</body></html>');
+      }
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    const origin = `http://sharepoint.test:${(server.address() as { port: number }).port}`;
+    const sp = await chromium.launch({ args: [`--host-resolver-rules=MAP sharepoint.test 127.0.0.1`, '--no-proxy-server'] });
+    const open = async () => {
+      const pg = await (await sp.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+      const problems: string[] = [];
+      const requests: string[] = [];
+      pg.on('pageerror', (e: Error) => problems.push(e.message));
+      pg.on('console', (m: any) => m.type() === 'error' && problems.push(m.text()));
+      pg.on('request', (r: any) => requests.push(r.url()));
+      await pg.addInitScript(() => {
+        (window as any).__csp = [];
+        document.addEventListener('securitypolicyviolation', (e) => (window as any).__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
+      });
+      await pg.goto(`${origin}${PAGE}`);
+      await pg.waitForSelector('.tile');
+      return { pg, problems, requests };
+    };
+    /** A picture with known words; returns what was read, or the message it was refused with. */
+    const read = (pg: any, asBlob = false) =>
+      pg.evaluate(async (asBlob: boolean) => {
+        const c = document.createElement('canvas');
+        c.width = 800;
+        c.height = 300;
+        const g = c.getContext('2d')!;
+        // As a PNG, the background stays transparent, which counts as white.
+        if (!asBlob) {
+          g.fillStyle = '#fff';
+          g.fillRect(0, 0, c.width, c.height);
+        }
+        g.fillStyle = '#000';
+        g.font = '48px Arial, sans-serif';
+        g.fillText('Hello Visio 123', 60, 110);
+        g.font = '18px Arial, sans-serif';
+        g.fillText('Private subnet', 400, 230);
+        const picture = asBlob ? await new Promise<Blob>((r) => c.toBlob((b) => r(b!))) : g.getImageData(0, 0, c.width, c.height);
+        const stages: string[] = [];
+        const start = performance.now();
+        try {
+          const lines = await (window as any).__awsab.ocr(picture, { onProgress: (p: any) => stages.push(p.status) });
+          return { lines, stages: [...new Set(stages)], ms: Math.round(performance.now() - start), error: '' };
+        } catch (e) {
+          return { lines: [], stages, ms: 0, error: (e as Error).message };
+        }
+      }, asBlob);
+    const stateLine = async (pg: any) => {
+      await pg.click('[data-act="shortcuts"]');
+      const line = pg.locator('#shortcuts-dialog [data-addon-state]');
+      const text = (await line.isVisible()) ? await line.textContent() : '';
+      await pg.click('#shortcuts-dialog .btns [data-x]');
+      return text as string;
+    };
+    try {
+      const { pg, problems, requests } = await open();
+      await pg.click('.tile');
+      assert(await stateLine(pg) === '', 'the folder is mentioned before anything asked for it');
+      assert(served.join() === PAGE && requests.join() === `${origin}${PAGE}`, `requests before OCR: ${served.join()} ${requests.join()}`);
+      const first = await read(pg);
+      assert(!first.error, first.error);
+      const words = first.lines.flatMap((l: any) => l.words);
+      const at = (text: string, x: number, y: number) => {
+        const w = words.find((w: any) => w.text === text);
+        assert(w, `"${text}" not read: ${words.map((w: any) => w.text).join(' ')}`);
+        assert(Math.abs(w.x - x) < 12 && Math.abs(w.y + w.h - y) < 12 && w.confidence > 60, `"${text}" box ${w.x},${w.y} ${w.w}x${w.h} conf ${w.confidence}`);
+      };
+      at('Hello', 62, 110);
+      at('Private', 400, 230);
+      assert(first.lines.map((l: any) => l.text).join(' / ') === 'Hello Visio 123 / Private subnet', first.lines.map((l: any) => l.text).join(' / '));
+      assert(['loading', 'starting', 'reading'].every((s) => first.stages.includes(s)), `progress: ${first.stages}`);
+      assert(await stateLine(pg) === 'Add-on folder (asset/TAD): found.', 'folder state not shown');
+      const again = await read(pg, true);
+      assert(again.lines.map((l: any) => l.text).join(' / ') === 'Hello Visio 123 / Private subnet', `from a PNG: ${again.error || again.lines.map((l: any) => l.text)}`);
+      const cancelled = await pg.evaluate(async () => {
+        const abort = new AbortController();
+        const blank = new ImageData(1600, 1200);
+        return (window as any).__awsab.ocr(blank, { signal: abort.signal, onProgress: (p: any) => p.status === 'starting' && abort.abort() }).then(() => 'finished', (e: Error) => e.name);
+      });
+      assert(cancelled === 'AbortError', `cancel: ${cancelled}`);
+      const elsewhere = [...requests.filter((u) => !u.startsWith('blob:') && u !== `${origin}${PAGE}` && !u.startsWith(`${origin}${FOLDER}`)), ...served.filter((u) => u !== PAGE && !u.startsWith(FOLDER))];
+      assert(elsewhere.length === 0, `requests outside the folder: ${elsewhere.join(' ')}`);
+      const violations = await pg.evaluate(() => (window as any).__csp);
+      assert(violations.length === 0 && problems.length === 0, `CSP or errors: ${[...violations, ...problems].join(' | ')}`);
+      const files = served.filter((u) => u.startsWith(FOLDER)).map((u) => u.slice(FOLDER.length));
+
+      const refused: string[] = [];
+      for (const [mode, expected, state] of [
+        ['absent', 'The add-on folder (asset/TAD) was not found', 'not found'],
+        ['error-page', 'The add-on folder (asset/TAD) was not found', 'not found'],
+        ['tampered', 'The add-on folder holds different files than this version of the page expects. Upload the asset folder that came with this TAD.aspx.', 'do not match'],
+      ] as const) {
+        folder = mode;
+        const other = await open();
+        const got = await read(other.pg);
+        assert(got.error.startsWith(expected), `${mode}: ${got.error || 'was read'}`);
+        assert((await stateLine(other.pg)).includes(state), `${mode}: state line`);
+        await other.pg.click('.tile');
+        assert(await other.pg.evaluate(() => (window as any).__awsab.diagram.nodes.length) > 0, `${mode}: the app stopped working`);
+        assert(await other.pg.evaluate(() => (window as any).__csp.length) === 0, `${mode}: CSP violation`);
+        refused.push(mode);
+      }
+      return `read in ${first.ms} ms (second picture ${again.ms} ms) from ${files.join(', ')}; refused cleanly: ${refused.join(', ')}`;
+    } finally {
+      await sp.close();
+      server.close();
+    }
+  });
+
+  await step('add-on folder: a page opened from disk says it was not found', async () => {
+    const message = await page.evaluate(() => (window as any).__awsab.ocr(new ImageData(20, 20)).then(() => '', (e: Error) => e.message));
+    assert(message.startsWith('The add-on folder (asset/TAD) was not found'), message || 'no error');
+    return message;
+  });
+
   await p3ctx.close();
 
   await step('SharePoint-style hosting: an .aspx page over plain http with a Windows-1252 header', async () => {
@@ -2009,7 +2145,7 @@ async function main() {
       const spErrors: string[] = [];
       pg.on('pageerror', (e: Error) => spErrors.push(e.message));
       pg.on('console', (m: any) => m.type() === 'error' && spErrors.push(m.text()));
-      await pg.goto(`http://sharepoint.test:${port}/sites/team/Shared%20Documents/AWS-Architecture-Builder.aspx`);
+      await pg.goto(`http://sharepoint.test:${port}/sites/team/Shared%20Documents/TAD.aspx`);
       await pg.waitForSelector('.tile');
       const env = await pg.evaluate(() => ({ secure: isSecureContext, subtle: !!crypto.subtle, status: document.querySelector('#status')!.textContent, charset: document.characterSet }));
       assert(env.status!.includes(' \u00b7 '), `text garbled: ${env.status}`);
