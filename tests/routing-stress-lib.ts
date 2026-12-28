@@ -4,6 +4,7 @@
  */
 import { endpointRect, footprint, obstaclesOf, routeAll, segmentHitsRect, type Pt, type Rect } from '../src/app/routing.ts';
 import { iconLabelBox } from '../src/app/labels.ts';
+import { flatten, outlinedShape } from '../src/app/outline.ts';
 import { emptyDiagram, type Diagram, type DiagramEdge, type DiagramNode } from '../src/app/model.ts';
 
 /* ------------------------------------------------------------ helpers */
@@ -35,6 +36,28 @@ export const diagram = (nodes: DiagramNode[], edges: DiagramEdge[]): Diagram => 
 const rectOf = (n: DiagramNode): Rect => ({ x: n.x, y: n.y, w: n.w, h: n.h });
 /** The parts of a shape a line must not pass through: an icon and its label are separate. */
 const solidParts = (n: DiagramNode): Rect[] => (n.type === 'icon' ? [rectOf(n), ...[iconLabelBox(n)].filter((r): r is Rect => !!r)] : [rectOf(n)]);
+/** On the drawn outline of a diamond, ellipse and the like, which lies inside its box. */
+const onOutline = (n: DiagramNode, [x, y]: Pt) =>
+  !!outlinedShape(n) &&
+  flatten(outlinedShape(n)!.path(n.w, n.h)).some((sub) =>
+    sub.slice(1).some(([bx, by], k) => {
+      const [ax, ay] = sub[k];
+      const [dx, dy] = [bx - ax, by - ay];
+      const t = Math.max(0, Math.min(1, ((x - n.x - ax) * dx + (y - n.y - ay) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(x - n.x - ax - t * dx, y - n.y - ay - t * dy) <= 0.51;
+    }),
+  );
+/**
+ * A drawn line runs on into the box of a diamond, ellipse and the like to meet its outline. The rules
+ * are about boxes, so such an end is first taken back along its own segment to the box's border.
+ */
+function backToBox(n: DiagramNode, end: Pt, previous: Pt): Pt {
+  if (onBorder(rectOf(n), end, 1e-6) || !onOutline(n, end)) return end;
+  const [dx, dy] = [previous[0] - end[0], previous[1] - end[1]];
+  const exits = [dx && ((dx > 0 ? n.x + n.w : n.x) - end[0]) / dx, dy && ((dy > 0 ? n.y + n.h : n.y) - end[1]) / dy].filter((t) => t > 0);
+  const t = Math.min(1, ...exits);
+  return [end[0] + dx * t, end[1] + dy * t];
+}
 /** A line ends on the outline of the shape with its label, or on the side of the icon itself. */
 const endsOn = (n: DiagramNode, p: Pt) => onBorder(endpointRect(n), p) || (n.type === 'icon' && onBorder(rectOf(n), p));
 const contains = (o: Rect, i: Rect) => i.x >= o.x && i.y >= o.y && i.x + i.w <= o.x + o.w && i.y + i.h <= o.y + o.h;
@@ -67,6 +90,12 @@ export function problems(d: Diagram, e: DiagramEdge, pts: Pt[] | null | undefine
   if (!a || !b) return pts ? ['route for an edge with a missing end'] : [];
   if (!pts) return ['no route'];
   const out: string[] = [];
+  if (pts.length > 1) {
+    const last = pts.length - 1;
+    const [start, end] = [backToBox(a, pts[0], pts[1]), backToBox(b, pts[last], pts[last - 1])];
+    // A bend on the border, with the line run on past it, is then the end itself: count it once.
+    pts = [start, ...pts.slice(1, last), end].filter((p, k, all) => k === 0 || p[0] !== all[k - 1][0] || p[1] !== all[k - 1][1]);
+  }
   if (pts.length < 2) out.push(`only ${pts.length} point(s)`);
   if (!pts.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))) out.push('non-finite coordinate');
   for (let k = 1; k < pts.length; k++) if (pts[k][0] === pts[k - 1][0] && pts[k][1] === pts[k - 1][1]) out.push(`repeated point at ${k}`);

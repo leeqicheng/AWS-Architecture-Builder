@@ -1,7 +1,7 @@
 /** Typing a name in place: a label on the canvas, or a diagram's name in its tab. */
 import { iconLabelBox } from './labels.ts';
 import type { DiagramNode } from './model.ts';
-import { boxTextLayout, stepTextLines } from './render.ts';
+import { boxTextLayout, labelArea, stepTextLines } from './render.ts';
 
 /** Where a label is drawn, in diagram coordinates, and how its text looks. */
 export interface LabelBox {
@@ -38,8 +38,9 @@ export function nodeLabelBox(n: DiagramNode): LabelBox | null {
     case 'box': {
       const { lines, lineHeight, top, fontSize } = boxTextLayout(n);
       const align = n.box?.align ?? 'center';
-      const w = Math.max(60, n.w - 8);
-      const x = align === 'left' ? n.x + 4 : align === 'right' ? n.x + n.w - 4 - w : cx - w / 2;
+      const area = labelArea(n);
+      const w = Math.max(60, area.w - 8);
+      const x = align === 'left' ? area.x + 4 : align === 'right' ? area.x + area.w - 4 - w : area.x + area.w / 2 - w / 2;
       return box(x, top - LABEL_PAD, w, lines.length, fontSize, lineHeight, align, !!n.box?.bold);
     }
     case 'step': {

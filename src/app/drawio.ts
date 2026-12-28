@@ -597,7 +597,8 @@ export function convertPage(page: DrawioPage, ctx: ImportContext, meta: { file: 
         const isText = c.styleName === 'text' || s.text === '1' || (s.strokeColor === 'none' && (s.fillColor === 'none' || !s.fillColor) && !!text);
         const container = s.container === '1' || c.styleName === 'swimlane' || hasChildren.has(c.id);
         const enclosesOthers = !isText && vertices.some((o) => o !== c && o.geo.w > 0 && o.geo.w * o.geo.h < c.geo.w * c.geo.h && inside(rectOf(o), r));
-        const knownShape = !s.shape || ['rectangle', 'rect', 'swimlane', 'label'].includes(s.shape) || c.styleName === 'swimlane' || c.styleName === 'rounded';
+        // A diamond and the like keeps its shape even around other shapes: only rectangles become boundaries.
+        const knownShape = !drawingShape(c) && (!s.shape || ['rectangle', 'rect', 'swimlane', 'label'].includes(s.shape) || c.styleName === 'swimlane' || c.styleName === 'rounded');
         if (!isText && knownShape && (container || enclosesOthers)) {
           node = groupNode(c, null, {
             stroke: color(s.strokeColor, '#000000'),
@@ -683,10 +684,72 @@ export function convertPage(page: DrawioPage, ctx: ImportContext, meta: { file: 
   return { diagram, report };
 }
 
+/** draw.io shape names (the `shape` style, or the style name) that have a shape of our own. */
+const DRAWIO_SHAPES: Record<string, string> = {
+  rhombus: 'diamond',
+  hexagon: 'hexagon',
+  cylinder: 'cylinder',
+  cylinder3: 'cylinder',
+  cloud: 'cloud',
+  parallelogram: 'parallelogram',
+  trapezoid: 'trapezoid',
+  document: 'document',
+  // draw.io's "process" is the box with a bar down each side.
+  process: 'predefined-process',
+  callout: 'callout',
+  note: 'note',
+  cube: 'cube',
+  cross: 'cross',
+  step: 'chevron',
+  card: 'card',
+  tape: 'paper-tape',
+  datastore: 'database',
+  dataStorage: 'stored-data',
+  manualInput: 'manual-input',
+  internalStorage: 'internal-storage',
+  delay: 'delay',
+  display: 'display',
+  offPageConnector: 'off-page-connector',
+  'mxgraph.flowchart.process': 'process',
+  'mxgraph.flowchart.decision': 'decision',
+  'mxgraph.flowchart.terminator': 'terminator',
+  'mxgraph.flowchart.start_1': 'terminator',
+  'mxgraph.flowchart.start_2': 'circle',
+  'mxgraph.flowchart.data': 'data',
+  'mxgraph.flowchart.document': 'document',
+  'mxgraph.flowchart.multi-document': 'multi-document',
+  'mxgraph.flowchart.predefined_process': 'predefined-process',
+  'mxgraph.flowchart.manual_input': 'manual-input',
+  'mxgraph.flowchart.manual_operation': 'manual-operation',
+  'mxgraph.flowchart.preparation': 'preparation',
+  'mxgraph.flowchart.stored_data': 'stored-data',
+  'mxgraph.flowchart.database': 'database',
+  'mxgraph.flowchart.internal_storage': 'internal-storage',
+  'mxgraph.flowchart.display': 'display',
+  'mxgraph.flowchart.delay': 'delay',
+  'mxgraph.flowchart.on-page_reference': 'connector',
+  'mxgraph.flowchart.off-page_reference': 'off-page-connector',
+  'mxgraph.flowchart.merge_or_storage': 'merge',
+  'mxgraph.flowchart.extract_or_measurement': 'extract',
+  'mxgraph.flowchart.summing_function': 'summing-junction',
+  'mxgraph.flowchart.or': 'or',
+  'mxgraph.flowchart.card': 'card',
+  'mxgraph.flowchart.paper_tape': 'paper-tape',
+};
+
+/** Our shape for a draw.io one, if there is one. */
+function drawingShape(c: Cell): string | undefined {
+  const name = c.style.shape ?? c.styleName;
+  // draw.io's triangle points right unless turned; ours are the ones pointing up and down.
+  if (name === 'triangle') return c.style.direction === 'north' ? 'triangle' : c.style.direction === 'south' ? 'merge' : undefined;
+  return Object.hasOwn(DRAWIO_SHAPES, name) ? DRAWIO_SHAPES[name] : undefined;
+}
+
 function boxNode(c: Cell, r: { x: number; y: number; w: number; h: number }, text: string, isText: boolean, report: ImportReport): DiagramNode {
   const s = c.style;
-  const shape: BoxStyle['shape'] = isText ? 'text' : c.styleName === 'ellipse' || s.shape === 'ellipse' ? 'ellipse' : s.rounded === '1' ? 'rounded' : 'rect';
-  const known = isText || !s.shape || ['ellipse', 'rectangle', 'rect', 'label'].includes(s.shape) || ['ellipse', 'rounded'].includes(c.styleName);
+  const drawn = isText ? undefined : drawingShape(c);
+  const shape: BoxStyle['shape'] = isText ? 'text' : (drawn ?? (c.styleName === 'ellipse' || s.shape === 'ellipse' ? 'ellipse' : s.rounded === '1' ? 'rounded' : 'rect'));
+  const known = isText || drawn || !s.shape || ['ellipse', 'rectangle', 'rect', 'label'].includes(s.shape) || ['ellipse', 'rounded'].includes(c.styleName);
   if (!known) report.skipped.push(`Shape "${s.shape}"${text ? ` ("${text}")` : ''} drawn as a ${shape === 'rounded' ? 'rounded ' : ''}rectangle`);
   report.shapes++;
   const fs = Number(s.fontSize);

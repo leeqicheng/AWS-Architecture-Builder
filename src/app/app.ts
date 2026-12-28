@@ -18,6 +18,7 @@ import { align, arrangeable, bringToFront, distribute, sendToBack, type Alignmen
 import { showShortcuts } from './shortcuts.ts';
 import { inlineEdit, type InlineEdit } from './inline-edit.ts';
 import { dropIndex, followOrder, moveItem } from './tab-order.ts';
+import { SHAPE_GROUPS, SHAPES, searchShapes, shapeById, type ShapeDef } from './shapes.ts';
 
 /** One open diagram (a tab): its content, history, selection and view. */
 interface Doc {
@@ -52,6 +53,12 @@ function newDoc(d: Diagram, id = `tab-${Date.now().toString(36)}-${(docCounter++
 /** A tab as browser storage holds it. */
 type Draft = NonNullable<Awaited<ReturnType<typeof loadWorkspace>>>['tabs'][number];
 
+/** Marks a library item as a drawing shape, not an icon (the catalogue has its own `shape/…` ids). */
+const SHAPE_ITEM = 'draw:';
+
+/** The library's tabs: the icon catalogue's, and the drawing shapes after the other extras. */
+const LIBRARY_TABS = TABS.flatMap((t): Array<{ id: TabId | 'shapes'; label: string }> => (t.id === 'custom' ? [{ id: 'shapes', label: 'Shapes' }, t] : [t]));
+
 const DEFAULT_SIZE: Record<string, number> = { service: 64, resource: 48, general: 48, category: 64, group: 40, shape: 64, enterprise: 56, custom: 64 };
 
 export class App {
@@ -79,7 +86,7 @@ export class App {
   private savingDraft = false;
   private draftFailed = false;
   private lastPaste?: { text: string; count: number };
-  tab: TabId = 'all';
+  tab: TabId | 'shapes' = 'all';
   query = '';
   category = '';
   showLegacy = false;
@@ -186,7 +193,7 @@ export class App {
 </header>
 <main class="layout">
   <aside class="library" aria-label="Icon library">
-    <div class="tabs" role="tablist">${TABS.map((t) => `<button role="tab" data-tab="${t.id}">${esc(t.label)}</button>`).join('')}</div>
+    <div class="tabs" role="tablist">${LIBRARY_TABS.map((t) => `<button role="tab" data-tab="${t.id}">${esc(t.label)}</button>`).join('')}</div>
     <div class="lib-controls">
       <input id="search" type="search" placeholder="Search icons (e.g. Lattice, TGW, VPCE, SG)…" aria-label="Search icons" autocomplete="off">
       <div class="row">
@@ -717,6 +724,7 @@ export class App {
   /** Adds a catalogue item to the canvas, centred at world (x, y). Returns the node id. */
   addItem(itemId: string, x: number, y: number): string | undefined {
     if (this.readOnly) return undefined;
+    if (itemId.startsWith(SHAPE_ITEM)) return this.addShape(itemId.slice(SHAPE_ITEM.length), x, y);
     const item = this.lib.resolve(itemId);
     if (!item) return undefined;
     let node: DiagramNode;
@@ -759,6 +767,30 @@ export class App {
     this.selection = new Set([node.id]);
     this.commit();
     if (this.tab === 'recent') this.renderLibrary();
+    return node.id;
+  }
+
+  /** Adds a drawing shape centred at world (x, y). Returns the node id. */
+  addShape(shapeId: string, x: number, y: number): string | undefined {
+    const shape = shapeById(shapeId);
+    if (this.readOnly || !shape) return undefined;
+    const { w, h } = shape.defaultSize;
+    const text = shape.id === 'text';
+    const node: DiagramNode = {
+      id: newId('n'),
+      type: 'box',
+      x: Math.round(x - w / 2),
+      y: Math.round(y - h / 2),
+      w,
+      h,
+      label: text ? 'Text' : '',
+      parentId: null,
+      box: { shape: shape.id, fill: text ? 'none' : '#FFFFFF', stroke: text ? 'none' : '#545B64', dash: '', fontColor: '#232F3E', fontSize: 12, align: 'center', valign: 'middle' },
+    };
+    this.diagram.nodes.push(node);
+    reparentAll(this.diagram);
+    this.selection = new Set([node.id]);
+    this.commit();
     return node.id;
   }
 
@@ -956,7 +988,7 @@ export class App {
 
   private bindLibrary(root: HTMLElement): void {
     root.querySelector('.tabs')!.addEventListener('click', (e) => {
-      const tab = (e.target as Element).closest('[data-tab]')?.getAttribute('data-tab') as TabId | null;
+      const tab = (e.target as Element).closest('[data-tab]')?.getAttribute('data-tab') as TabId | 'shapes' | null;
       if (!tab) return;
       this.tab = tab;
       if (tab === 'vpc-lattice' || (tab === 'server-clients' && this.category !== 'enterprise')) {
@@ -1038,6 +1070,14 @@ export class App {
   renderLibrary(): void {
     document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.getAttribute('data-tab') === this.tab)));
     (this.el['add-custom'] as HTMLButtonElement).hidden = this.tab !== 'custom';
+    // Categories and legacy icons mean nothing for drawing shapes.
+    const shapes = this.tab === 'shapes';
+    (this.el.category.parentElement as HTMLElement).hidden = shapes;
+    const search = this.el.search as HTMLInputElement;
+    search.placeholder = shapes ? 'Search shapes (e.g. diamond, decision, arrow)…' : 'Search icons (e.g. Lattice, TGW, VPCE, SG)…';
+    search.setAttribute('aria-label', shapes ? 'Search shapes' : 'Search icons');
+    this.el.grid.setAttribute('aria-label', shapes ? 'Shapes' : 'Icons');
+    if (this.tab === 'shapes') return this.renderShapeLibrary();
     const favs = prefs.favourites();
     const items = this.lib.query({ tab: this.tab, query: this.query, category: this.category, favourites: favs, recent: prefs.recent(), showLegacy: this.showLegacy });
     this.el.count.textContent = `${items.length} item${items.length === 1 ? '' : 's'}${this.tab === 'all' && !this.query && !this.category ? ` · official package ${this.lib.installed.manifest.package.version}` : ''}`;
@@ -1057,6 +1097,17 @@ export class App {
       { root: this.el.grid, rootMargin: '400px' },
     );
     this.el.grid.querySelectorAll('img[data-src]').forEach((img) => this.observer!.observe(img));
+  }
+
+  private renderShapeLibrary(): void {
+    const found = searchShapes(this.query);
+    this.observer?.disconnect();
+    this.el.count.textContent = `${found.length} shape${found.length === 1 ? '' : 's'}`;
+    this.el.grid.innerHTML =
+      SHAPE_GROUPS.map((group) => {
+        const list = found.filter((s) => s.group === group);
+        return list.length ? `<h4>${group}</h4>${list.map(shapeTileHtml).join('')}` : '';
+      }).join('') || '<p class="empty">No shapes match your search.</p>';
   }
 
   private emptyText(): string {
@@ -1313,6 +1364,26 @@ export class App {
       on('p-bstroke', 'change', (el) => ((b.stroke = el.value), this.commit()));
       on('p-bstrokeon', 'change', (el) => ((b.stroke = el.checked ? (p.querySelector('#p-bstroke') as HTMLInputElement).value : 'none'), this.commit()));
       on('p-bfont', 'change', (el) => ((b.fontColor = el.value), this.commit()));
+      on('p-bshape', 'change', (el) => {
+        b.shape = el.value;
+        // A text box has no outline of its own: give the new shape one so it can be seen.
+        if (b.shape !== 'text' && b.stroke === 'none' && b.fill === 'none') b.stroke = '#545B64';
+        this.commit();
+      });
+      on('p-bdash', 'change', (el) => ((b.dash = el.value), this.commit()));
+      on('p-bwidth', 'change', (el) => {
+        const v = Number(el.value);
+        if (v > 1) b.strokeWidth = v;
+        else delete b.strokeWidth;
+        this.commit();
+      });
+      on('p-bbold', 'change', (el) => {
+        if (el.checked) b.bold = true;
+        else delete b.bold;
+        this.commit();
+      });
+      on('p-balign', 'change', (el) => ((b.align = el.value as 'left' | 'center' | 'right'), this.commit()));
+      on('p-bvalign', 'change', (el) => ((b.valign = el.value as 'top' | 'middle' | 'bottom'), this.commit()));
       on('p-bsize', 'change', (el) => {
         const v = Number(el.value);
         if (v >= 4 && v <= 200) b.fontSize = v;
@@ -1722,14 +1793,15 @@ function sideSelect(id: string, label: string, value: Side | undefined): string 
   return `<label>${label}<select id="${id}">${opts.map(([v, t]) => `<option value="${v}" ${(value ?? '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
 }
 
+const DASHES: Array<[string, string]> = [['', 'Solid'], ['6 4', 'Dashed'], ['3 3', 'Dotted'], ['10 4 2 4', 'Dash-dot']];
+
 function groupStyleHtml(n: DiagramNode): string {
   const st = n.style!;
-  const dashes: Array<[string, string]> = [['', 'Solid'], ['6 4', 'Dashed'], ['3 3', 'Dotted'], ['10 4 2 4', 'Dash-dot']];
   const hex = (c: string, dflt: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : dflt);
   return `<fieldset><legend>Boundary style</legend>
     <label>Border<input type="color" id="p-stroke" value="${hex(st.stroke, '#7d8998')}"></label>
     <label class="chk"><input type="checkbox" id="p-fillon" ${st.fill !== 'none' ? 'checked' : ''}> Fill <input type="color" id="p-fill" value="${hex(st.fill, '#f2f3f3')}"></label>
-    <label>Line<select id="p-dash">${dashes.map(([v, l]) => `<option value="${v}" ${st.dash === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label>Line<select id="p-dash">${DASHES.map(([v, l]) => `<option value="${v}" ${st.dash === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     ${n.iconRef ? '<button id="p-noicon" class="small">Remove header icon</button>' : ''}
   </fieldset>`;
 }
@@ -1738,12 +1810,39 @@ function boxStyleHtml(n: DiagramNode): string {
   const b = n.box!;
   const hex = (c: string, dflt: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : dflt);
   const shapeOnly = b.shape !== 'text';
+  const options = (list: Array<[string, string]>, value: string) => list.map(([v, t]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  const shapes = SHAPE_GROUPS.map((g) => `<optgroup label="${g}">${options(SHAPES.filter((s) => s.group === g).map((s) => [s.id, s.name]), b.shape)}</optgroup>`).join('');
+  // An imported dash pattern stays selectable as it is.
+  const dashes = DASHES.some(([v]) => v === b.dash) ? DASHES : [...DASHES, [b.dash, 'Custom'] as [string, string]];
   return `<fieldset><legend>Style</legend>
+    <label>Shape<select id="p-bshape">${shapes}</select></label>
     ${shapeOnly ? `<label class="chk"><input type="checkbox" id="p-bfillon" ${b.fill !== 'none' ? 'checked' : ''}> Fill <input type="color" id="p-bfill" value="${hex(b.fill, '#ffffff')}"></label>
-    <label class="chk"><input type="checkbox" id="p-bstrokeon" ${b.stroke !== 'none' ? 'checked' : ''}> Border <input type="color" id="p-bstroke" value="${hex(b.stroke, '#545b64')}"></label>` : ''}
+    <label class="chk"><input type="checkbox" id="p-bstrokeon" ${b.stroke !== 'none' ? 'checked' : ''}> Border <input type="color" id="p-bstroke" value="${hex(b.stroke, '#545b64')}"></label>
+    <div class="grid4"><label>Line<select id="p-bdash">${options(dashes, b.dash)}</select></label>
+    <label>Thickness<select id="p-bwidth">${options([1, 2, 3, 4, 5, 6].map((v) => [String(v), String(v)]), String(b.strokeWidth ?? 1))}</select></label></div>` : ''}
     <label>Text colour<input type="color" id="p-bfont" value="${hex(b.fontColor, '#232f3e')}"></label>
     <label>Text size<input type="number" id="p-bsize" min="4" max="200" value="${b.fontSize}"></label>
+    <label class="chk"><input type="checkbox" id="p-bbold" ${b.bold ? 'checked' : ''}> Bold</label>
+    <div class="grid4"><label>Align<select id="p-balign">${options([['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], b.align ?? 'center')}</select></label>
+    <label>Position<select id="p-bvalign">${options([['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']], b.valign ?? 'middle')}</select></label></div>
   </fieldset>`;
+}
+
+/** A library tile with a small drawing of the shape, made by the same function as the canvas. */
+function shapeTileHtml(s: ShapeDef): string {
+  const { w, h } = s.defaultSize;
+  const k = Math.min(48 / w, 36 / h);
+  const [pw, ph] = [w * k, h * k];
+  const title = s.visio?.length ? `${s.name} (Visio: ${s.visio.join(', ')})` : s.name;
+  const preview =
+    s.id === 'text'
+      ? `<text x="${pw / 2}" y="${ph / 2 + 8}" font-size="22" font-family="serif" text-anchor="middle" fill="#232F3E">T</text>`
+      : `<path d="${s.path(pw, ph)}" fill="${s.open ? 'none' : '#FFFFFF'}" stroke="#545B64" stroke-width="1.4" stroke-linejoin="round"/>`;
+  return (
+    `<div class="tile" draggable="true" tabindex="0" role="option" data-item="${SHAPE_ITEM}${s.id}" title="${esc(title)}">` +
+    `<svg width="52" height="40" viewBox="${(pw - 52) / 2} ${(ph - 40) / 2} 52 40" aria-hidden="true">${preview}</svg>` +
+    `<span class="t-name">${esc(s.name)}</span></div>`
+  );
 }
 
 function tileHtml(i: CatalogItem, fav: boolean): string {

@@ -8,6 +8,8 @@ import { toDataUrl } from '../icon-library/library.ts';
 import { byId, drawOrder, isAnnotation, layerOf, stepsInOrder, STEP_COLOR, type Diagram, type DiagramNode } from './model.ts';
 import { midpoint, routeAll } from './routing.ts';
 import { iconLabelLines, wrapLabel } from './labels.ts';
+import { shapeById } from './shapes.ts';
+import { outlinedShape, outlineHit } from './outline.ts';
 
 export function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -71,32 +73,47 @@ function renderIcon(lib: IconLibrary, d: Diagram, n: DiagramNode): string {
   return s + '</g>';
 }
 
+/** The part of a box its label stays in: all of it, less the shape's inset. */
+export function labelArea(n: DiagramNode): { x: number; y: number; w: number; h: number } {
+  const i = shapeById(n.box?.shape ?? 'rect')?.textInset?.(n.w, n.h);
+  if (!i) return n;
+  return { x: n.x + i.l, y: n.y + i.t, w: Math.max(1, n.w - i.l - i.r), h: Math.max(1, n.h - i.t - i.b) };
+}
+
 /** How a box's text is laid out: its wrapped lines and where the first one starts. */
 export function boxTextLayout(n: DiagramNode): { lines: string[]; lineHeight: number; top: number; fontSize: number } {
   const fs = n.box?.fontSize ?? 12;
+  const area = labelArea(n);
   const lines = n.label
     .split('\n')
-    .flatMap((l) => (l.trim() ? wrapLabel(l, Math.max(4, Math.floor(n.w / (fs * 0.55)))) : ['']))
+    .flatMap((l) => (l.trim() ? wrapLabel(l, Math.max(4, Math.floor(area.w / (fs * 0.55)))) : ['']))
     .slice(0, 60);
   const lineHeight = fs * 1.25;
   const total = lines.length * lineHeight;
   const valign = n.box?.valign;
-  const top = valign === 'top' ? n.y + 4 : valign === 'bottom' ? n.y + n.h - total - 4 : n.y + (n.h - total) / 2;
+  const top = valign === 'top' ? area.y + 4 : valign === 'bottom' ? area.y + area.h - total - 4 : area.y + (area.h - total) / 2;
   return { lines, lineHeight, top, fontSize: fs };
 }
 
 function renderBox(n: DiagramNode): string {
   const b = n.box ?? { shape: 'rect', fill: 'none', stroke: '#545B64', dash: '', fontColor: '#232F3E', fontSize: 12 };
   let s = `<g class="node box" data-id="${esc(n.id)}">`;
-  const dash = b.dash ? ` stroke-dasharray="${esc(b.dash)}"` : '';
+  const dash = (b.strokeWidth ? ` stroke-width="${b.strokeWidth}"` : '') + (b.dash ? ` stroke-dasharray="${esc(b.dash)}"` : '');
   // Text boxes keep a transparent hit area so they can be selected.
   const fill = b.shape === 'text' ? 'transparent' : esc(b.fill === 'none' ? 'transparent' : b.fill);
   const stroke = b.shape === 'text' ? 'none' : esc(b.stroke);
+  const shape = shapeById(b.shape);
   if (b.shape === 'ellipse') s += `<ellipse cx="${n.x + n.w / 2}" cy="${n.y + n.h / 2}" rx="${n.w / 2}" ry="${n.h / 2}" fill="${fill}" stroke="${stroke}"${dash}/>`;
-  else s += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}"${b.shape === 'rounded' ? ' rx="8"' : ''} fill="${fill}" stroke="${stroke}"${dash}/>`;
+  else if (!shape || ['rect', 'rounded', 'text'].includes(shape.id)) s += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}"${b.shape === 'rounded' ? ' rx="8"' : ''} fill="${fill}" stroke="${stroke}"${dash}/>`;
+  else {
+    // A line drawing has no inside to click: the whole box selects it.
+    if (shape.open) s += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" fill="transparent" stroke="none"/>`;
+    s += `<path class="shape" transform="translate(${n.x},${n.y})" d="${shape.path(n.w, n.h)}" fill="${shape.open ? 'none' : fill}" stroke="${stroke}" stroke-linejoin="round"${dash}/>`;
+  }
   const { lines, lineHeight: lh, top, fontSize: fs } = boxTextLayout(n);
   const anchor = b.align === 'left' ? 'start' : b.align === 'right' ? 'end' : 'middle';
-  const tx = b.align === 'left' ? n.x + 4 : b.align === 'right' ? n.x + n.w - 4 : n.x + n.w / 2;
+  const area = labelArea(n);
+  const tx = b.align === 'left' ? area.x + 4 : b.align === 'right' ? area.x + area.w - 4 : area.x + area.w / 2;
   lines.forEach((line, i) => {
     if (line) s += `<text x="${tx}" y="${top + (i + 0.8) * lh}" ${FONT} font-size="${fs}"${b.bold ? ' font-weight="600"' : ''} fill="${esc(b.fontColor)}" text-anchor="${anchor}">${esc(line)}</text>`;
   });
@@ -119,8 +136,13 @@ export function stepPointer(d: Diagram, n: DiagramNode): { from: [number, number
   const cx = n.x + r;
   const cy = n.y + n.h / 2;
   // Nearest point of the component (an icon's picture, not its label).
-  const tx = Math.min(Math.max(cx, t.x), t.x + t.w);
-  const ty = Math.min(Math.max(cy, t.y), t.y + t.h);
+  let tx = Math.min(Math.max(cx, t.x), t.x + t.w);
+  let ty = Math.min(Math.max(cy, t.y), t.y + t.h);
+  // A diamond, star and the like: go on to the outline. (Ellipses stay as they were drawn before.)
+  if (outlinedShape(t) && t.box!.shape !== 'ellipse') {
+    const hit = outlineHit([cx, cy], [tx, ty], t) ?? outlineHit([cx, cy], [t.x + t.w / 2, t.y + t.h / 2], t);
+    if (hit) [tx, ty] = hit;
+  }
   const dist = Math.hypot(tx - cx, ty - cy);
   if (dist < r + 6) return null; // the badge sits on the component itself
   return { from: [cx + ((tx - cx) / dist) * r, cy + ((ty - cy) / dist) * r], to: [tx, ty] };

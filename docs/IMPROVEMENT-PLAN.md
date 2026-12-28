@@ -52,9 +52,49 @@ nothing is copied from Microsoft's stencils.
 
 ## Package 6 — open Visio files (version 1.30.0)
 
+The owner confirmed this design: shapes come from the user's own file, so nothing of Microsoft's is
+bundled with the app.
+
 | # | Change | How it is checked |
 |---|---|---|
-| 6.1 | **Open / Import** accepts `.vsdx`: shapes with size, position, text, fill and outline; connectors with their ends, arrowheads and labels; groups; embedded pictures; one tab per page. Master (stencil) shapes are matched to the shapes of package 4 by name where possible, otherwise drawn as a rectangle with the master's name and listed in the import report. | Unit tests on hand-built `.vsdx` fixtures; round trip with package 5. Old binary `.vsd` files are not supported (the report says to save as `.vsdx`). |
+| 6.1 | **Open / Import** accepts `.vsdx`: every shape is drawn from the geometry stored in the file (its own or its master's), with size, position, rotation, text, fill and outline; connectors keep their ends, arrowheads and labels; groups and embedded pictures come across; one tab per page. A shape whose geometry cannot be read becomes a labelled rectangle and is listed in the import report. | Unit tests on hand-built `.vsdx` fixtures (lines, arcs, elliptical arcs, ellipses, relative geometry, masters, groups); round trip with package 5. |
+| 6.2 | The shapes found in the file appear in the Shapes tab under **From this file**, so more of the same shape can be added. Their outlines are saved inside the diagram. | e2e: import, add another from the section, save, reopen. |
+| 6.3 | **Open / Import** also accepts a stencil file (`.vssx`) from the user's machine: its shapes are added to **From this file** for the showing diagram. | Unit + e2e with a hand-built fixture. |
+| 6.4 | Old binary `.vsd` / `.vss` files are refused with a message to save as `.vsdx` / `.vssx` in Visio. | e2e. |
+
+Expected limits, to be stated in the README: gradients, shadows, themes and data-driven behaviour are not
+reproduced; only shapes used in a drawing are in its file.
+
+## Package 7 — read pictures better (version 1.31.0)
+
+Requested because Visio drawings usually arrive as an exported picture. Today **Try converting image**
+(`src/app/image-convert.ts`) finds AWS icons and only straight, aligned arrows between them; everything
+else in the picture is dropped. A picture carries no structure, so this stays a best guess: a `.vsdx`
+(package 6) is always the better source, and the import report says so.
+
+| # | Problem found | Change | How it is checked |
+|---|---|---|---|
+| 7.1 | Whatever is not recognised disappears. | The picture is kept as a locked, faded background under the converted items, so nothing is lost and the rest can be traced. One click removes it. | e2e. |
+| 7.2 | Boxes and boundaries are ignored. | Outlined and filled rectangles (solid or dashed, square or rounded corners), ellipses and diamonds become editable shapes or boundaries with their colours; items inside a boundary are nested in it. | Unit tests on drawn test pictures; e2e. |
+| 7.3 | Only straight arrows between aligned icons are read. | Lines are followed through corners, between any two recognised items (icons, shapes, boundaries), with arrowheads at either or both ends and dashed lines. | Unit tests on drawn test pictures. |
+| 7.4 | Text is lost: reading it needs an OCR engine, which the single file cannot carry. | With the add-on folder of package 8 present, text is read and becomes editable labels on the shape it sits in or under. Without the folder (the portable single file), each block of text is kept as a small picture of itself, attached to its shape. The report says which happened. | Unit + e2e, both with and without the folder. |
+| 7.5 | Pictures from Visio are often large or scaled, and icon matching fails on them. | Matching works across sizes (the scan is repeated at several scales) and on JPEG artefacts; transparent and dark backgrounds are handled. | Unit tests at 50%, 100%, 200% and JPEG quality 70. |
+| 7.6 | No way to judge the result. | The import report lists what was recognised (counts of icons, shapes, lines, text blocks) and what was left in the background. | e2e. |
+
+## Package 8 — SharePoint page name and add-on folder (version 1.32.0, built before 7.4)
+
+The owner hosts the app on SharePoint as `TAD.aspx` and allows a folder `asset/TAD/` beside it for
+libraries that are too big for the single file.
+
+| # | Change | How it is checked |
+|---|---|---|
+| 8.1 | The release writes `app/SharePoint/TAD.aspx` (replacing `AWS-Architecture-Builder.aspx`) and `app/SharePoint/asset/TAD/`. Upload both, keeping the folder beside the page. | Release test: both exist; the page is still pure ASCII without ASP.NET syntax. |
+| 8.2 | The page looks for add-ons only in `asset/TAD/` on its own site, and only when a feature needs one. Its security policy allows scripts, WebAssembly and data from that folder and from nowhere else; no other address is ever contacted. | e2e over the http stand-in: requests go only to the page's own origin under `asset/TAD/`. |
+| 8.3 | Everything works without the folder, as today: the portable `app/` file opened from disk, or the page uploaded alone. Features that need an add-on say that the folder is missing. | e2e with and without the folder. |
+| 8.4 | First add-on: text recognition (Tesseract, Apache-2.0 licence, with English language data), used by 7.4. Licences of bundled libraries are listed in `THIRD-PARTY-NOTICES.md` and in the folder. | Unit + e2e: a test picture with known words is read. |
+
+The owner confirmed the folder is in the same place as the page (`.../TAD.aspx` and `.../asset/TAD/`),
+and that any later improvement may put the libraries it needs there.
 
 ## Later (not scheduled)
 
@@ -67,7 +107,10 @@ nothing is copied from Microsoft's stencils.
 
 ## Rules for every package
 
-- The app stays offline (`connect-src 'none'`), a single file, with no runtime dependencies.
+- The single file stays complete by itself, offline, with no runtime dependencies. From package 8 on, a
+  feature that needs a large library may load it from `asset/TAD/` beside the page (same site only, with a
+  licence that allows bundling, listed in `THIRD-PARTY-NOTICES.md`), and must say so plainly when the
+  folder is missing.
 - The standalone file stays pure ASCII and free of ASP.NET syntax (the build checks this), so the
   SharePoint `.aspx` copy keeps working.
 - View-only (password-locked) diagrams must not be changed by any new command.
