@@ -53,9 +53,9 @@ const SECTIONS: Array<[string, Array<[string, string]>]> = [
 ];
 
 const ADDON_STATES = {
-  found: 'Add-on folder (asset/TAD): found.',
-  missing: 'Add-on folder (asset/TAD): not found beside this page.',
-  mismatch: 'Add-on folder (asset/TAD): its files do not match this version of the page.',
+  found: 'Add-on folder (assets/TAD): found.',
+  missing: 'Add-on folder (assets/TAD): not found beside this page.',
+  mismatch: 'Add-on folder (assets/TAD): its files do not match this version of the page.',
 };
 
 /** Opens the list; Esc (built into the dialog) or Close dismisses it. */

@@ -192,7 +192,7 @@ export interface ConvertOptions {
   signal?: AbortSignal;
 }
 
-export const NO_ADDON_NOTE = 'Text was not read because the add-on folder asset/TAD is not available; the words stay visible in the background picture.';
+export const NO_ADDON_NOTE = 'Text was not read because the add-on folder assets/TAD is not available; the words stay visible in the background picture.';
 
 /** Lets the page redraw (the progress line, a press of Cancel) between stages. */
 async function pause(signal?: AbortSignal): Promise<void> {

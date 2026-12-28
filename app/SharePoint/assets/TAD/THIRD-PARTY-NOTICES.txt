@@ -2,9 +2,9 @@
 
 The app itself is one HTML file made of this project's own code (MIT licence, see LICENSE) and the
 AWS Architecture Icons. The libraries below are not inside it: they are in the optional add-on folder
-`asset/TAD/`, unchanged from the npm packages named here.
+`assets/TAD/`, unchanged from the npm packages named here.
 
-| Package | Version | Licence | Files in asset/TAD/ |
+| Package | Version | Licence | Files in assets/TAD/ |
 |---|---|---|---|
 | tesseract.js-core (Tesseract OCR compiled to WebAssembly) | 7.0.0 | Apache-2.0 | tesseract.bin, tesseract-wasm.bin, tesseract-simd.bin, tesseract-simd-wasm.bin |
 | @tesseract.js-data/eng (English model, 4.0.0_best_int) | 1.0.0 | Package: MIT. Model data from Tesseract's tessdata: Apache-2.0 | eng-data.bin |

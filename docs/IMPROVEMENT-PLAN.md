@@ -83,17 +83,17 @@ else in the picture is dropped. A picture carries no structure, so this stays a 
 
 ## Package 8 — SharePoint page name and add-on folder (version 1.32.0, built before 7.4)
 
-The owner hosts the app on SharePoint as `TAD.aspx` and allows a folder `asset/TAD/` beside it for
+The owner hosts the app on SharePoint as `TAD.aspx` and allows a folder `assets/TAD/` beside it for
 libraries that are too big for the single file.
 
 | # | Change | How it is checked |
 |---|---|---|
-| 8.1 | The release writes `app/SharePoint/TAD.aspx` (replacing `AWS-Architecture-Builder.aspx`) and `app/SharePoint/asset/TAD/`. Upload both, keeping the folder beside the page. | Release test: both exist; the page is still pure ASCII without ASP.NET syntax. |
-| 8.2 | The page looks for add-ons only in `asset/TAD/` on its own site, and only when a feature needs one. Its security policy allows scripts, WebAssembly and data from that folder and from nowhere else; no other address is ever contacted. | e2e over the http stand-in: requests go only to the page's own origin under `asset/TAD/`. |
+| 8.1 | The release writes `app/SharePoint/TAD.aspx` (replacing `AWS-Architecture-Builder.aspx`) and `app/SharePoint/assets/TAD/`. Upload both, keeping the folder beside the page. | Release test: both exist; the page is still pure ASCII without ASP.NET syntax. |
+| 8.2 | The page looks for add-ons only in `assets/TAD/` on its own site, and only when a feature needs one. Its security policy allows scripts, WebAssembly and data from that folder and from nowhere else; no other address is ever contacted. | e2e over the http stand-in: requests go only to the page's own origin under `assets/TAD/`. |
 | 8.3 | Everything works without the folder, as today: the portable `app/` file opened from disk, or the page uploaded alone. Features that need an add-on say that the folder is missing. | e2e with and without the folder. |
 | 8.4 | First add-on: text recognition (Tesseract, Apache-2.0 licence, with English language data), used by 7.4. Licences of bundled libraries are listed in `THIRD-PARTY-NOTICES.md` and in the folder. | Unit + e2e: a test picture with known words is read. |
 
-The owner confirmed the folder is in the same place as the page (`.../TAD.aspx` and `.../asset/TAD/`),
+The owner confirmed the folder is in the same place as the page (`.../TAD.aspx` and `.../assets/TAD/`),
 and that any later improvement may put the libraries it needs there.
 
 ## Package 9 — acceptance test with real samples (after packages 5-8)
@@ -103,7 +103,7 @@ Asked for by the owner: once everything is built, test importing on real materia
 | Sample | Source | What is checked |
 |---|---|---|
 | Visio drawings (`.vsdx`) and a stencil (`.vssx`) | Public test collections with open licences, and any file the owner's colleagues can share | Shapes, text, lines, groups, pages; compared with an independent render of the same file |
-| AWS architecture pictures (PNG) | Published AWS reference architecture diagrams | Icons recognised, boundaries, lines, text read with the `asset/TAD/` add-on |
+| AWS architecture pictures (PNG) | Published AWS reference architecture diagrams | Icons recognised, boundaries, lines, text read with the `assets/TAD/` add-on |
 | Pictures exported from Visio (PNG) | Renders of the sample drawings, and real Visio exports from the owner if available | Shapes, lines and text recovered; what stays in the background |
 
 Samples are used for testing only and are not committed unless their licence allows it. The result is a
@@ -133,7 +133,7 @@ Asked for by the owner: style arrows as in PowerPoint.
 ## Rules for every package
 
 - The single file stays complete by itself, offline, with no runtime dependencies. From package 8 on, a
-  feature that needs a large library may load it from `asset/TAD/` beside the page (same site only, with a
+  feature that needs a large library may load it from `assets/TAD/` beside the page (same site only, with a
   licence that allows bundling, listed in `THIRD-PARTY-NOTICES.md`), and must say so plainly when the
   folder is missing.
 - The standalone file stays pure ASCII and free of ASP.NET syntax (the build checks this), so the

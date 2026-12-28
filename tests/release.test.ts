@@ -8,7 +8,7 @@ import { parseAddonList } from '../src/app/addons.ts';
 import { ROOT } from './helpers.ts';
 
 const SHAREPOINT = join(ROOT, 'app', 'SharePoint');
-const FOLDER = join(SHAREPOINT, 'asset', 'TAD');
+const FOLDER = join(SHAREPOINT, 'assets', 'TAD');
 const page = readFileSync(join(SHAREPOINT, 'TAD.aspx'), 'latin1');
 const listed = parseAddonList(/AWSAB-ADDONS\|[^"'`]*?\|END/.exec(page)![0]);
 

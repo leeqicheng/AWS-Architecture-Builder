@@ -3,6 +3,12 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 34 — add-on folder renamed to assets/TAD (version 1.33.1)
+
+The owner's SharePoint folder is `assets/TAD`, not `asset/TAD`; with the wrong name the page found no add-on and read no text from pictures. Every path, message, test and document now says `assets/TAD`; the release writes `app/SharePoint/assets/TAD/`. Older entries below were updated to the new name too.
+
+Still open, on hold at the owner's request: SharePoint rejects `.bin` files, so the add-on files need another form (planned: plain-text `.js` files holding gzipped base64, verified after decoding).
+
 ## Revision 33 — line colour, thickness and dots (version 1.33.0)
 
 Package 10 of `docs/IMPROVEMENT-PLAN.md`, asked for by the owner ("like PowerPoint").
@@ -37,11 +43,11 @@ Package 7 of `docs/IMPROVEMENT-PLAN.md`: Visio drawings usually arrive as an exp
 
 ## Revision 30 — TAD.aspx and the add-on folder (version 1.30.0)
 
-Package 8 of `docs/IMPROVEMENT-PLAN.md`. The owner hosts the app on SharePoint 2010 as `TAD.aspx` and allows a folder `asset/TAD/` beside it for libraries too big for the single file; later improvements may put more there.
+Package 8 of `docs/IMPROVEMENT-PLAN.md`. The owner hosts the app on SharePoint 2010 as `TAD.aspx` and allows a folder `assets/TAD/` beside it for libraries too big for the single file; later improvements may put more there.
 
-- Release layout: `app/SharePoint/TAD.aspx` (same bytes as the portable HTML) and `app/SharePoint/asset/TAD/*.bin` (about 9 MB). `AWS-Architecture-Builder.aspx` is gone. `.gitattributes` marks the folder binary so line-ending conversion cannot break the hashes.
+- Release layout: `app/SharePoint/TAD.aspx` (same bytes as the portable HTML) and `app/SharePoint/assets/TAD/*.bin` (about 9 MB). `AWS-Architecture-Builder.aspx` is gone. `.gitattributes` marks the folder binary so line-ending conversion cannot break the hashes.
 - `scripts/addon-files.ts` lists the add-on files; the build bakes name, size and SHA-256 into the page. `src/app/addons.ts` fetches bytes relative to the page (`credentials: 'same-origin'`, `redirect: 'error'`), verifies them (Web Crypto, or the script SHA-256 on plain http) and never runs at start-up. Files are `.bin` and are read as raw bytes because SharePoint may serve any content type; a missing folder, a sign-in redirect or a wrong hash all read as "not available" with a plain message.
-- CSP changed in three places: `connect-src 'self'`, `worker-src blob:`, `script-src ... 'wasm-unsafe-eval'`. The limit to `asset/TAD/` is in code; a policy cannot name a path on an unknown host.
+- CSP changed in three places: `connect-src 'self'`, `worker-src blob:`, `script-src ... 'wasm-unsafe-eval'`. The limit to `assets/TAD/` is in code; a policy cannot name a path on an unknown host.
 - First add-on: `tesseract.js-core` 7.0.0 (plain and SIMD LSTM builds) and the English model from `@tesseract.js-data/eng` 1.0.0, driven directly from `src/app/ocr-worker.js` in a blob worker; `recogniseText` in `src/app/ocr.ts`, also `window.__awsab.ocr`. No UI yet: package 7 uses it.
 - `THIRD-PARTY-NOTICES.md` (copied into the folder). The libjpeg entry is a summary with the required acknowledgement, not the full IJG text.
 - From `file://` the folder cannot be read (checked in Chromium).
@@ -62,7 +68,7 @@ Packages 5 and 6 of `docs/IMPROVEMENT-PLAN.md`, built together because the impor
 
 ## Revision 28 — general drawing shapes (version 1.28.0)
 
-Package 4 of `docs/IMPROVEMENT-PLAN.md`, asked for by the owner for colleagues who use Visio. The plan now also holds packages 5-8 (Visio export, Visio import with shapes read from the user's own file, picture reading, `TAD.aspx` with an `asset/TAD/` library folder); read it before starting any of them.
+Package 4 of `docs/IMPROVEMENT-PLAN.md`, asked for by the owner for colleagues who use Visio. The plan now also holds packages 5-8 (Visio export, Visio import with shapes read from the user's own file, picture reading, `TAD.aspx` with an `assets/TAD/` library folder); read it before starting any of them.
 
 - **No Microsoft artwork.** The owner asked whether Microsoft's free stencils could be bundled with credit. Their download pages carry no licence and Microsoft's site terms forbid redistribution, so every shape here is this project's own geometry. Do not add Microsoft stencil files to the repository.
 - `src/app/shapes.ts`: catalogue of 55 shapes (`SHAPES`, groups Basic / Arrows / Flowchart), each with `path(w, h)`, optional `textInset` and optional `visio` names (used by search and by the coming Visio packages; they are from memory, not checked against Visio).
@@ -197,7 +203,7 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 33)
+## Current state (revision 34)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -373,7 +379,7 @@ Playwright installation if it isn't a project dependency; see `scripts/lib/playw
   `taxonomy.ts` only adds display names and search aliases.
 - Bundled official assets must stay byte-identical to the package files. The audit checks this.
 - Never draw AWS-looking artwork. Stand-in shapes must stay visibly marked with the `SHAPE` tag.
-- Keep the app offline: no online update checks, and no request to any address but the page's own site, and there only for the hash-checked add-on folder `asset/TAD/` (CSP `connect-src 'self'`, since revision 30).
+- Keep the app offline: no online update checks, and no request to any address but the page's own site, and there only for the hash-checked add-on folder `assets/TAD/` (CSP `connect-src 'self'`, since revision 30).
 - Diagram icon ids, such as `aws/resource/amazon-vpc.nat-gateway`, are stable references. Don't change the
   scheme for creating them without adding rename redirects.
 

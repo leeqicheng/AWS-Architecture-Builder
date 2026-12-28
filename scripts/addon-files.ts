@@ -1,5 +1,5 @@
 /**
- * The add-on folder asset/TAD/: libraries too big for the single file, placed beside TAD.aspx.
+ * The add-on folder assets/TAD/: libraries too big for the single file, placed beside TAD.aspx.
  *
  * The build records each file's name, size and SHA-256 in the page (vite.config.ts), and the page
  * loads nothing that does not match, so the folder and the page must come from the same build.

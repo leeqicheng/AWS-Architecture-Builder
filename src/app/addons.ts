@@ -1,5 +1,5 @@
 /**
- * Loads add-ons: libraries too big for the single file, kept in asset/TAD/ beside the page.
+ * Loads add-ons: libraries too big for the single file, kept in assets/TAD/ beside the page.
  *
  * Nothing is fetched until a feature asks, only from that folder on the page's own site, and nothing
  * is used unless its size and SHA-256 match the list the build put into the page.
@@ -16,12 +16,12 @@ export interface AddonFile {
 export type AddonState = 'found' | 'missing' | 'mismatch';
 
 export const MISMATCH_MESSAGE =
-  'The add-on folder holds different files than this version of the page expects. Upload the asset folder that came with this TAD.aspx.';
+  'The add-on folder holds different files than this version of the page expects. Upload the assets folder that came with this TAD.aspx.';
 export const MISSING_MESSAGE =
-  'The add-on folder (asset/TAD) was not found beside this page. Upload the asset folder that came with TAD.aspx to the same place as the page.';
+  'The add-on folder (assets/TAD) was not found beside this page. Upload the assets folder that came with TAD.aspx to the same place as the page.';
 /** Browsers do not let a page opened from disk read the files next to it. */
 export const DISK_MESSAGE =
-  'The add-on folder (asset/TAD) was not found: a page opened from disk cannot read it. Open TAD.aspx on a web site that has the asset folder beside it.';
+  'The add-on folder (assets/TAD) was not found: a page opened from disk cannot read it. Open TAD.aspx on a web site that has the assets folder beside it.';
 
 export class AddonError extends Error {
   readonly kind: 'missing' | 'mismatch';
@@ -82,7 +82,7 @@ export function createAddons(env: AddonEnv) {
     let bytes: Uint8Array<ArrayBuffer>;
     try {
       // Raw bytes whatever type the server names; a redirect (to a sign-in or error page) is not followed.
-      const res = await env.fetch(new URL(`asset/TAD/${file.name}`, page).href, { credentials: 'same-origin', cache: 'no-cache', redirect: 'error', signal });
+      const res = await env.fetch(new URL(`assets/TAD/${file.name}`, page).href, { credentials: 'same-origin', cache: 'no-cache', redirect: 'error', signal });
       if (!res.ok) throw missing();
       bytes = new Uint8Array(await res.arrayBuffer());
     } catch (e) {
