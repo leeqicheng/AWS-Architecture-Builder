@@ -168,9 +168,16 @@ password.
 
 ## Putting it on SharePoint
 
-`app/SharePoint/AWS-Architecture-Builder.aspx` is the same single-file app, named `.aspx`. SharePoint
-(2010 and later) shows `.aspx` pages in the browser, but downloads `.html` files instead of showing them.
-Upload it to a document library or *Site Assets* and click it.
+`app/SharePoint/TAD.aspx` is the same single-file app, named `.aspx`. SharePoint (2010 and later) shows
+`.aspx` pages in the browser, but downloads `.html` files instead of showing them. Upload it to a document
+library or *Site Assets* and click it.
+
+**Add-on folder.** Upload the `app/SharePoint/asset` folder to the same place, so that `asset/TAD/` sits
+beside `TAD.aspx`. It holds libraries that are too big for the single file; today that is text
+recognition (Tesseract, see `THIRD-PARTY-NOTICES.md`), about 9 MB. The page reads the folder only when a
+feature needs it, checks every file against a fingerprint built into the page, and works without the
+folder. A page opened from disk cannot read the folder (browsers forbid it), so the add-ons work only
+when the page is served from a site. The files are named `.bin` so SharePoint treats them as plain data.
 
 - It contains no server code. The build checks that nothing in it looks like ASP.NET code (`<%`,
   `#include`, `runat=`), so SharePoint's page parser passes it through unchanged.
@@ -184,8 +191,10 @@ Upload it to a document library or *Site Assets* and click it.
 
 ## Privacy and security
 
-- **No network access at all.** The page's Content-Security-Policy blocks network requests
-  (`connect-src 'none'`), and there are no update checks, analytics or fonts from the web.
+- **Nothing leaves your site.** The page's Content-Security-Policy allows requests only to the site the
+  page itself is on (`connect-src 'self'`), and the app uses that only to read its add-on folder
+  `asset/TAD/` when a feature needs it. There are no update checks, analytics or fonts from the web.
+  Opened from disk, it makes no requests at all.
 - **Your diagrams stay on your computer:** in your browser's storage and in files you save.
 - **Imported files are treated as untrusted.** SVGs are sanitised; icons are shown only as images, where
   scripts can't run; and every label is escaped. More detail is in [Security](#security) below.
@@ -249,7 +258,9 @@ disabled. They need Playwright, which they find either in the project or in the 
 ## Security
 
 - A strict Content-Security-Policy:
-  - `connect-src 'none'`: the app makes no network requests.
+  - `connect-src 'self'`: the only requests are for the add-on folder beside the page, and each file is
+    checked against a SHA-256 fingerprint built into the page before it is used.
+  - `worker-src blob:` and `'wasm-unsafe-eval'`: verified add-on code runs in a worker made from those bytes.
   - The standalone file allows its inline scripts only by SHA-256 hash.
 - Icons are displayed only through `<img>` and SVG `<image>` elements, where SVG cannot run scripts.
 - Imported packages and custom icons are inspected and sanitised as well. Scripts, event handlers,

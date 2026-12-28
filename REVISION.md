@@ -3,6 +3,19 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 30 — TAD.aspx and the add-on folder (version 1.30.0)
+
+Package 8 of `docs/IMPROVEMENT-PLAN.md`. The owner hosts the app on SharePoint 2010 as `TAD.aspx` and allows a folder `asset/TAD/` beside it for libraries too big for the single file; later improvements may put more there.
+
+- Release layout: `app/SharePoint/TAD.aspx` (same bytes as the portable HTML) and `app/SharePoint/asset/TAD/*.bin` (about 9 MB). `AWS-Architecture-Builder.aspx` is gone. `.gitattributes` marks the folder binary so line-ending conversion cannot break the hashes.
+- `scripts/addon-files.ts` lists the add-on files; the build bakes name, size and SHA-256 into the page. `src/app/addons.ts` fetches bytes relative to the page (`credentials: 'same-origin'`, `redirect: 'error'`), verifies them (Web Crypto, or the script SHA-256 on plain http) and never runs at start-up. Files are `.bin` and are read as raw bytes because SharePoint may serve any content type; a missing folder, a sign-in redirect or a wrong hash all read as "not available" with a plain message.
+- CSP changed in three places: `connect-src 'self'`, `worker-src blob:`, `script-src ... 'wasm-unsafe-eval'`. The limit to `asset/TAD/` is in code; a policy cannot name a path on an unknown host.
+- First add-on: `tesseract.js-core` 7.0.0 (plain and SIMD LSTM builds) and the English model from `@tesseract.js-data/eng` 1.0.0, driven directly from `src/app/ocr-worker.js` in a blob worker; `recogniseText` in `src/app/ocr.ts`, also `window.__awsab.ocr`. No UI yet: package 7 uses it.
+- `THIRD-PARTY-NOTICES.md` (copied into the folder). The libjpeg entry is a summary with the required acknowledgement, not the full IJG text.
+- From `file://` the folder cannot be read (checked in Chromium).
+- **Not checked on real SharePoint 2010:** that `.bin` uploads are accepted and served byte for byte, that the folders can be created there, and that downloads are not redirected.
+- One e2e step (`steps: numbered callouts`) failed once for the coding agent and passed on every later run; not investigated.
+
 ## Revision 29 — Visio export and import (version 1.29.0)
 
 Packages 5 and 6 of `docs/IMPROVEMENT-PLAN.md`, built together because the import tests read back what the export writes.
@@ -152,7 +165,7 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 29)
+## Current state (revision 30)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -168,9 +181,9 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 326 unit tests, including the routing stress tests
+  - `npm test`: 342 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 59 end-to-end checks
+  - `npm run test:e2e`: 61 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 
@@ -328,7 +341,7 @@ Playwright installation if it isn't a project dependency; see `scripts/lib/playw
   `taxonomy.ts` only adds display names and search aliases.
 - Bundled official assets must stay byte-identical to the package files. The audit checks this.
 - Never draw AWS-looking artwork. Stand-in shapes must stay visibly marked with the `SHAPE` tag.
-- Keep the app offline: CSP `connect-src 'none'` and no online update checks.
+- Keep the app offline: no online update checks, and no request to any address but the page's own site, and there only for the hash-checked add-on folder `asset/TAD/` (CSP `connect-src 'self'`, since revision 30).
 - Diagram icon ids, such as `aws/resource/amazon-vpc.nat-gateway`, are stable references. Don't change the
   scheme for creating them without adding rename redirects.
 

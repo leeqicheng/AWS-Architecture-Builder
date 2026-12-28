@@ -1,9 +1,10 @@
 /**
  * Copies the standalone build into app/, a folder you can transfer anywhere:
  * double-click "AWS Architecture Builder.html" and it opens in the browser,
- * fully offline. Run after `npm run build` (or use `npm run release`).
+ * fully offline. app/SharePoint/ is what goes on SharePoint: TAD.aspx and the add-on folder
+ * asset/TAD/ beside it. Run after `npm run build` (or use `npm run release`).
  */
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -11,8 +12,11 @@ const OUT = join(ROOT, 'app');
 mkdirSync(OUT, { recursive: true });
 copyFileSync(join(ROOT, 'dist', 'AWS-Architecture-Builder.html'), join(OUT, 'AWS Architecture Builder.html'));
 // The same file, named for SharePoint: upload it to a document library and open it in the browser.
+rmSync(join(OUT, 'SharePoint'), { recursive: true, force: true });
 mkdirSync(join(OUT, 'SharePoint'), { recursive: true });
-copyFileSync(join(ROOT, 'dist', 'AWS-Architecture-Builder.html'), join(OUT, 'SharePoint', 'AWS-Architecture-Builder.aspx'));
+copyFileSync(join(ROOT, 'dist', 'AWS-Architecture-Builder.html'), join(OUT, 'SharePoint', 'TAD.aspx'));
+// Libraries too big for the page, which it loads from beside itself when a feature asks.
+cpSync(join(ROOT, 'dist', 'asset'), join(OUT, 'SharePoint', 'asset'), { recursive: true });
 copyFileSync(join(ROOT, 'LICENSE'), join(OUT, 'LICENSE.txt'));
 const m = JSON.parse(readFileSync(join(ROOT, 'icon-library', 'aws-icons-manifest.json'), 'utf8'));
 writeFileSync(
@@ -69,12 +73,31 @@ NUMBERED STEPS (FOR WALKTHROUGHS SUCH AS A TRA)
   up to date. "Renumber" closes gaps after deleting a step.
 
 PUTTING IT ON SHAREPOINT (2010 OR LATER)
-  Upload SharePoint\AWS-Architecture-Builder.aspx to a document library
-  (or Site Assets) and click it to open it in the browser. It is the same
-  app as the .html file, renamed, because SharePoint downloads .html files
-  instead of showing them. It contains no server code, so SharePoint runs
-  nothing; diagrams stay in each person's browser and in files they save.
-  Open it in Microsoft Edge or Google Chrome, not Internet Explorer.
+  Upload SharePoint\\TAD.aspx AND the folder SharePoint\\asset to the same
+  place (a document library or Site Assets), keeping the folders as they
+  are:
+
+      <your library>/TAD.aspx
+      <your library>/asset/TAD/...
+
+  Click TAD.aspx to open it in the browser. It is the same app as the .html
+  file, renamed, because SharePoint downloads .html files instead of showing
+  them. It contains no server code, so SharePoint runs nothing; diagrams stay
+  in each person's browser and in files they save. Open it in Microsoft Edge
+  or Google Chrome, not Internet Explorer.
+
+THE ADD-ON FOLDER (asset/TAD)
+  It holds libraries too big for the single file: at present text
+  recognition (Tesseract) with English language data. Licences are listed in
+  asset/TAD/THIRD-PARTY-NOTICES.txt.
+  - The page works without it. Only features that need it say it is missing.
+  - The page reads it only when such a feature is used, only from its own
+    site, and only if every file matches this version. When you update
+    TAD.aspx, upload the asset folder that came with it too.
+  - The .html file opened by double-clicking cannot use it: browsers such as
+    Chrome and Edge do not let a page opened from disk read the files next to
+    it. To use it, open TAD.aspx from a web site (SharePoint or any other web
+    server) that has the folder beside it.
 
 BROWSERS
   Tested with Chromium-based browsers (Google Chrome, Microsoft Edge).

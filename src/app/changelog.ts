@@ -19,6 +19,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.30.0',
+    date: '2026-12-28',
+    title: 'TAD.aspx and an add-on folder for SharePoint',
+    added: [
+      'The SharePoint page is now called TAD.aspx. Upload the asset folder that comes with it to the same place: the page loads larger features from asset/TAD/ when they are needed, and checks every file before using it.',
+      'First add-on: text recognition, which the coming picture import uses to read the words in a picture.',
+    ],
+    improved: ['The page still works alone, without the folder, and never contacts any site but its own.'],
+  },
+  {
     version: '1.29.0',
     date: '2026-12-28',
     title: 'Open and save Visio drawings',

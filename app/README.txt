@@ -50,12 +50,31 @@ NUMBERED STEPS (FOR WALKTHROUGHS SUCH AS A TRA)
   up to date. "Renumber" closes gaps after deleting a step.
 
 PUTTING IT ON SHAREPOINT (2010 OR LATER)
-  Upload SharePointAWS-Architecture-Builder.aspx to a document library
-  (or Site Assets) and click it to open it in the browser. It is the same
-  app as the .html file, renamed, because SharePoint downloads .html files
-  instead of showing them. It contains no server code, so SharePoint runs
-  nothing; diagrams stay in each person's browser and in files they save.
-  Open it in Microsoft Edge or Google Chrome, not Internet Explorer.
+  Upload SharePoint\TAD.aspx AND the folder SharePoint\asset to the same
+  place (a document library or Site Assets), keeping the folders as they
+  are:
+
+      <your library>/TAD.aspx
+      <your library>/asset/TAD/...
+
+  Click TAD.aspx to open it in the browser. It is the same app as the .html
+  file, renamed, because SharePoint downloads .html files instead of showing
+  them. It contains no server code, so SharePoint runs nothing; diagrams stay
+  in each person's browser and in files they save. Open it in Microsoft Edge
+  or Google Chrome, not Internet Explorer.
+
+THE ADD-ON FOLDER (asset/TAD)
+  It holds libraries too big for the single file: at present text
+  recognition (Tesseract) with English language data. Licences are listed in
+  asset/TAD/THIRD-PARTY-NOTICES.txt.
+  - The page works without it. Only features that need it say it is missing.
+  - The page reads it only when such a feature is used, only from its own
+    site, and only if every file matches this version. When you update
+    TAD.aspx, upload the asset folder that came with it too.
+  - The .html file opened by double-clicking cannot use it: browsers such as
+    Chrome and Edge do not let a page opened from disk read the files next to
+    it. To use it, open TAD.aspx from a web site (SharePoint or any other web
+    server) that has the folder beside it.
 
 BROWSERS
   Tested with Chromium-based browsers (Google Chrome, Microsoft Edge).

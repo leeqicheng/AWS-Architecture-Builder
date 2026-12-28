@@ -1,4 +1,5 @@
 /** The list of mouse and keyboard shortcuts. Keep it in step with App.bindKeys and editor.ts. */
+import { addonState } from './addons.ts';
 import { esc } from './render.ts';
 
 const SECTIONS: Array<[string, Array<[string, string]>]> = [
@@ -51,6 +52,12 @@ const SECTIONS: Array<[string, Array<[string, string]>]> = [
   ]],
 ];
 
+const ADDON_STATES = {
+  found: 'Add-on folder (asset/TAD): found.',
+  missing: 'Add-on folder (asset/TAD): not found beside this page.',
+  mismatch: 'Add-on folder (asset/TAD): its files do not match this version of the page.',
+};
+
 /** Opens the list; Esc (built into the dialog) or Close dismisses it. */
 export function showShortcuts(): void {
   let dlg = document.getElementById('shortcuts-dialog') as HTMLDialogElement | null;
@@ -62,11 +69,17 @@ export function showShortcuts(): void {
       <p class="hint">On a Mac, use Cmd where this list says Ctrl. A view-only diagram can be looked at, selected, copied, saved and zoomed, but not changed.</p>
       <div class="shortcuts">${SECTIONS.map(([title, rows]) =>
         `<h3>${esc(title)}</h3><table>${rows.map(([keys, what]) => `<tr><th scope="row">${esc(keys)}</th><td>${esc(what)}</td></tr>`).join('')}</table>`).join('')}</div>
+      <p class="hint" data-addon-state hidden></p>
       <div class="btns"><button class="primary" data-x>Close</button></div>`;
     dlg.addEventListener('click', (e) => {
       if ((e.target as Element).closest('[data-x]') || e.target === dlg) dlg!.close();
     });
     document.body.appendChild(dlg);
   }
+  // Said only once a feature has looked for the folder: opening this list never does.
+  const state = addonState();
+  const line = dlg.querySelector<HTMLElement>('[data-addon-state]')!;
+  line.hidden = !state;
+  line.textContent = state ? ADDON_STATES[state] : '';
   if (!dlg.open) dlg.showModal();
 }

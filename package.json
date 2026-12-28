@@ -1,6 +1,6 @@
 {
   "name": "aws-architecture-builder",
-  "version": "1.29.0",
+  "version": "1.30.0",
   "license": "MIT",
   "private": true,
   "description": "Offline, standalone AWS architecture diagram builder with the complete official AWS Architecture Icons library.",
@@ -23,9 +23,11 @@
     "release": "npm run build && node scripts/make-release.ts"
   },
   "devDependencies": {
+    "@tesseract.js-data/eng": "1.0.0",
+    "@types/node": "^22.0.0",
+    "tesseract.js-core": "7.0.0",
     "typescript": "^5.9.0",
     "vite": "^8.0.0",
-    "vitest": "^5.1.0",
-    "@types/node": "^22.0.0"
+    "vitest": "^5.1.0"
   }
 }
