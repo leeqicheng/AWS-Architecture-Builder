@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { buildDiagram, readStructure, type FoundIcon } from '../src/app/image-build.ts';
 import { assignText, textBlocksFromOcr } from '../src/app/image-text.ts';
 import { backgroundColour, flatten, glyphError, isDark, tileGlyph, type Raster, type Rect } from '../src/app/image-raster.ts';
+import { assignFlatText, findParagraphs, textFromSheet } from '../src/app/image-flat-text.ts';
 import { Picture } from './image-draw.ts';
 import type { OcrLine } from '../src/app/ocr.ts';
 import { renderNodes } from '../src/app/render.ts';
@@ -359,5 +360,112 @@ describe('faults found with real pictures', () => {
     expect(glyphError(current, tileGlyph(tile([216, 102, 19], 'bar'))!)).toBeGreaterThan(0.15);
     expect(tileGlyph(tile([255, 255, 255], 'ring'))).toBeNull();
     expect(tileGlyph(new Uint8ClampedArray(48 * 48 * 4).fill(120))).toBeNull();
+  });
+});
+
+describe('flat layered drawings (thin outlines, pale fills, dotted connectors)', () => {
+  const GREEN = '#edf9e9', YELLOW = '#fefee4', BLUE = '#e2f3fd', LEAF = '#fbfdfd', TEAL = '#2b5d75';
+  const RECTS = {
+    top: { x: 60, y: 20, w: 820, h: 110 },
+    middle: { x: 60, y: 180, w: 820, h: 200 },
+    bottom: { x: 60, y: 430, w: 820, h: 120 },
+    inner: { x: 80, y: 210, w: 380, h: 150 },
+    one: { x: 90, y: 60, w: 200, h: 50 },
+    two: { x: 360, y: 60, w: 200, h: 50 },
+    three: { x: 100, y: 260, w: 160, h: 60 },
+    four: { x: 280, y: 260, w: 160, h: 60 },
+    same: { x: 620, y: 240, w: 200, h: 50 },
+    five: { x: 100, y: 470, w: 180, h: 50 },
+    six: { x: 620, y: 470, w: 180, h: 50 },
+  };
+  const FILLS: Record<keyof typeof RECTS, string> = {
+    top: GREEN, middle: YELLOW, bottom: BLUE, inner: YELLOW, one: LEAF, two: LEAF, three: LEAF, four: LEAF, same: YELLOW, five: LEAF, six: LEAF,
+  };
+  type Name = keyof typeof RECTS;
+
+  function drawing(): Picture {
+    const p = new Picture(940, 580);
+    for (const name of Object.keys(RECTS) as Name[]) p.panel(RECTS[name], FILLS[name]);
+    // Lettering: a boundary title, a two-line box label, a caption beside a line and one on its own.
+    p.words(426, 32, 10).words(155, 70, 8).words(155, 88, 8).words(200, 138, 6).words(200, 156, 6).words(500, 340, 7);
+    // Box one down to the inner boundary's edge.
+    p.dots([[190, 111], [190, 198]], TEAL).head([190, 198], [190, 210], TEAL, 12);
+    // Two heads, two corners.
+    p.dots([[720, 302], [720, 410], [190, 410], [190, 458]], TEAL).head([720, 302], [720, 290], TEAL, 12).head([190, 458], [190, 470], TEAL, 12);
+    // Crosses the one above.
+    p.dots([[670, 470], [670, 302]], TEAL).head([670, 302], [670, 290], TEAL, 12);
+    // Three ends down the left margin.
+    p.dots([[48, 75], [20, 75], [20, 505], [48, 505]], TEAL).dots([[20, 300], [48, 300]], TEAL);
+    p.head([48, 75], [60, 75], TEAL, 12).head([48, 505], [60, 505], TEAL, 12).head([48, 300], [60, 300], TEAL, 12);
+    return p;
+  }
+
+  const found = () => {
+    const result = read(drawing());
+    const node = (name: Name) => {
+      const want = RECTS[name];
+      const n = result.diagram.nodes.find((m) => Math.abs(m.x - want.x) <= 3 && Math.abs(m.y - want.y) <= 3 && Math.abs(m.w - want.w) <= 4 && Math.abs(m.h - want.h) <= 4);
+      expect(n, name).toBeDefined();
+      return n!;
+    };
+    const named = (id: string) => (Object.keys(RECTS) as Name[]).find((name) => node(name).id === id) ?? id;
+    return { ...result, node, named };
+  };
+
+  test('boxes, nesting and fills, with nothing extra', () => {
+    const { diagram, node } = found();
+    expect(diagram.nodes).toHaveLength(Object.keys(RECTS).length);
+    const containers: Name[] = ['top', 'middle', 'bottom', 'inner'];
+    for (const name of Object.keys(RECTS) as Name[]) {
+      const n = node(name);
+      expect(n.type, name).toBe(containers.includes(name) ? 'group' : 'box');
+      const fill = (n.type === 'group' ? n.style!.fill : n.box!.fill)!.toLowerCase();
+      expect([1, 3, 5].every((i) => Math.abs(parseInt(fill.slice(i, i + 2), 16) - parseInt(FILLS[name].slice(i, i + 2), 16)) <= 8), `${name} ${fill}`).toBe(true);
+    }
+    const parents: Partial<Record<Name, Name>> = { one: 'top', two: 'top', inner: 'middle', three: 'inner', four: 'inner', same: 'middle', five: 'bottom', six: 'bottom' };
+    for (const [child, parent] of Object.entries(parents)) expect(node(child as Name).parentId, child).toBe(node(parent!).id);
+  });
+
+  test('dotted connectors with their ends, arrowheads and colour', () => {
+    const { diagram, named } = found();
+    const got = diagram.edges.map((e) => (e.arrowheads === 'both' ? [named(e.from), named(e.to)].sort().join('=') : `${named(e.from)}>${named(e.to)}`));
+    // The three-ended line is two connectors, each with a head at both of its ends.
+    for (const want of ['one>inner', 'five=same', 'six>same', 'bottom=top']) expect(got).toContain(want);
+    const branch = got.filter((g) => g.includes('middle'));
+    expect(branch).toHaveLength(1);
+    expect(['middle=top', 'bottom=middle']).toContain(branch[0]);
+    expect(got).toHaveLength(5);
+    for (const e of diagram.edges) {
+      expect(e.dash, JSON.stringify(e)).toBe('dotted');
+      expect(e.width).toBeUndefined();
+      const colour = e.color!;
+      expect([1, 3, 5].every((i) => Math.abs(parseInt(colour.slice(i, i + 2), 16) - parseInt(TEAL.slice(i, i + 2), 16)) <= 40), colour).toBe(true);
+    }
+  });
+
+  test('lettering goes to the box, the boundary title and the line it belongs to', () => {
+    const picture = drawing();
+    const raster = flatten(picture);
+    const { structure, diagram, paths, nodes, node, named } = found();
+    const paras = findParagraphs(raster, structure.flat!.lettering, structure.flat!.rects);
+    const rows = paras.flatMap((p) => p.rows);
+    const text = (x: number, y: number) =>
+      y < 50 ? 'Alpha layer' : y > 330 && x > 400 ? 'Loose note' : y > 130 && y < 150 ? 'sends the' : y > 150 && y < 175 ? 'daily batch' : y < 80 ? 'Box one' : 'first line';
+    const slots = rows.map((_, i) => ({ y: i * 20, h: 20 }));
+    const lines = rows.map((row, i): OcrLine => {
+      const at = { text: text(row.x, row.y), x: 0, y: i * 20 + 4, w: 80, h: 12, confidence: 90 };
+      return { ...at, block: 1, words: [at] };
+    });
+    assignFlatText(diagram, nodes!, paths, textFromSheet(paras, slots, lines), 1, '#ffffff');
+    expect(node('one').label).toBe('Box one\nfirst line');
+    expect(node('top').label).toBe('Alpha layer');
+    expect(node('top').style!.labelAlign).toBe('center');
+    const captioned = diagram.edges.filter((e) => e.label);
+    expect(captioned.map((e) => [named(e.from), named(e.to), e.label])).toEqual([['one', 'inner', 'sends the\ndaily batch']]);
+    const loose = diagram.nodes.filter((n) => n.label === 'Loose note');
+    expect(loose).toHaveLength(1);
+    expect(loose[0].box!.stroke).toBe('none');
+    expect(loose[0].parentId).toBe(node('middle').id);
+    expect(validateDiagram(JSON.parse(JSON.stringify(diagram))).nodes).toHaveLength(diagram.nodes.length);
   });
 });

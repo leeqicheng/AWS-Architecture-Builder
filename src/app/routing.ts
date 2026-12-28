@@ -53,7 +53,12 @@ export function footprint(n: DiagramNode): Rect {
 /** Title area at the top-left of a boundary. */
 export function groupLabelBand(n: DiagramNode): Rect {
   const iconW = n.iconRef ? 36 : 10;
-  return { x: n.x, y: n.y, w: Math.min(n.w, iconW + n.label.length * 7.2 + 12), h: 26 };
+  const rows = n.label.split('\n');
+  const w = Math.min(n.w, iconW + Math.max(...rows.map((l) => l.length)) * 7.2 + 12);
+  const h = 26 + (rows.length - 1) * 16;
+  const x = n.style?.labelAlign === 'center' ? n.x + (n.w - w) / 2 : n.x;
+  const y = n.style?.labelValign === 'middle' ? n.y + Math.max(0, (n.h - h) / 2) : n.y;
+  return { x, y, w, h };
 }
 
 /**
@@ -712,11 +717,11 @@ function routeLeg(s: Rect, t: Rect, ctx: RouteContext, endpoints: string[], wall
   return null;
 }
 
-/** Point half-way along a polyline, for the label. */
-export function midpoint(pts: Pt[]): Pt {
+/** Point half-way along a polyline (or `at` of the way), for the label. */
+export function midpoint(pts: Pt[], at = 0.5): Pt {
   let total = 0;
   for (let k = 1; k < pts.length; k++) total += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
-  let left = total / 2;
+  let left = total * at;
   for (let k = 1; k < pts.length; k++) {
     const len = Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
     if (len >= left && len > 0) {

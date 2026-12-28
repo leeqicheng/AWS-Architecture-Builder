@@ -115,6 +115,8 @@ export interface DiagramEdge {
   /** Side of the end shape the line arrives at (default: whichever routes best). */
   toSide?: Side;
   label?: string;
+  /** How far along the line the label sits, 0 to 1 (unset: half way). */
+  labelAt?: number;
   /** Broken line. Also set for dotted lines, which older versions then show as dashed. */
   dashed?: boolean;
   /** Set for a dotted line (with `dashed`). */
@@ -364,7 +366,8 @@ export function validateDiagram(x: unknown): Diagram {
           : {}),
       ...(n.type === 'box' ? { box: sanitizeBox(n.box, fileShapes) } : {}),
       ...(n.type === 'step' ? { step: sanitizeStep(n.step) } : {}),
-      ...(n.type === 'image' && num(n.opacity) && n.opacity! < 1 ? { opacity: Math.max(0.05, n.opacity!) } : {}),
+      // 1 is kept too: it marks an imported background picture that is not faded.
+      ...(n.type === 'image' && num(n.opacity) && n.opacity! <= 1 ? { opacity: Math.max(0.05, n.opacity!) } : {}),
     });
   }
   for (const n of nodes) if (n.parentId && !ids.has(n.parentId)) n.parentId = null;
@@ -392,6 +395,7 @@ export function validateDiagram(x: unknown): Diagram {
       ...(fromPoint ? { fromPoint } : {}),
       ...(toPoint ? { toPoint } : {}),
       ...(e.label ? { label: String(e.label).slice(0, 200) } : {}),
+      ...(typeof e.labelAt === 'number' && e.labelAt >= 0 && e.labelAt <= 1 ? { labelAt: e.labelAt } : {}),
       ...(e.dashed || e.dash === 'dotted' || (e.dash as unknown) === 'dashed' ? { dashed: true } : {}),
       ...(e.dash === 'dotted' ? { dash: 'dotted' as const } : {}),
       ...(lineColor(e.color) ? { color: lineColor(e.color) } : {}),
@@ -464,5 +468,7 @@ function sanitizeStyle(s: any): BoundaryStyle {
     dash: typeof s.dash === 'string' && /^[\d.\s]*$/.test(s.dash) ? s.dash : '',
     labelColor: c(s.labelColor, '#232F3E'),
     strokeWidth: typeof s.strokeWidth === 'number' && s.strokeWidth > 0 && s.strokeWidth < 20 ? s.strokeWidth : 2,
+    ...(s.labelAlign === 'center' ? { labelAlign: 'center' as const } : {}),
+    ...(s.labelValign === 'middle' ? { labelValign: 'middle' as const } : {}),
   };
 }

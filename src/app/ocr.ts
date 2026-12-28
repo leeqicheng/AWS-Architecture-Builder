@@ -35,6 +35,8 @@ export interface OcrOptions {
   onProgress?: (p: OcrProgress) => void;
   /** Aborting stops the worker and rejects with an AbortError. */
   signal?: AbortSignal;
+  /** Tesseract's page segmentation mode; 11 (scattered words) unless set. */
+  pageMode?: number;
 }
 
 /** Turns Tesseract's tab-separated result into lines of words. */
@@ -112,7 +114,7 @@ export async function recogniseText(image: ImageData | Blob, options: OcrOptions
         else if (m.type === 'done') resolve(parseTsv(m.tsv));
         else fail(m.message);
       };
-      worker.postMessage({ wasm: files.get(`${build}-wasm.bin`), language: files.get('eng-data.bin'), width, height, rgba: data });
+      worker.postMessage({ wasm: files.get(`${build}-wasm.bin`), language: files.get('eng-data.bin'), width, height, rgba: data, pageMode: options.pageMode });
     });
   } finally {
     signal?.removeEventListener('abort', abort);

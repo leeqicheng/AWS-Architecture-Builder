@@ -142,7 +142,7 @@ function conversionReport(s: ConvertSummary): string {
   const count = (n: number, one: string, many = `${one}s`) => `<span class="pill">${n} ${n === 1 ? one : many}</span>`;
   const items = s.icons + s.shapes + s.boundaries + s.lines + s.texts;
   return `<div class="summary">${count(s.icons, 'AWS icon')}${count(s.shapes, 'shape')}${count(s.boundaries, 'boundary', 'boundaries')}${count(s.lines, 'line')}${count(s.texts, 'text block')}</div>
-    <p class="hint">${s.textNote ? esc(s.textNote) : 'Text was read: check it, recognition makes mistakes.'} Everything that was not recognised stays in the faded background picture underneath.</p>
+    <p class="hint">${s.textNote ? esc(s.textNote) : 'Text was read: check it, recognition makes mistakes.'} Everything that was not recognised stays in the ${s.textNote ? '' : 'faded '}background picture underneath.</p>
     ${s.dark ? '<p class="warn">This picture has a dark background, which is not supported well: expect much to be missing.</p>' : ''}
     ${items < 3 ? '<p class="warn">Very little was recognised. A Visio file (.vsdx) gives a far better result than a picture.</p>' : ''}`;
 }

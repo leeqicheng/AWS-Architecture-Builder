@@ -232,7 +232,7 @@ export async function exportVsdx(lib: IconLibrary, d: Diagram, rasterise: Raster
   };
 
   /** A one-dimensional shape along the points; the points are in diagram pixels. */
-  const line = (id: number, name: string, pts: Pt[], body: string, text = '') => {
+  const line = (id: number, name: string, pts: Pt[], body: string, text = '', at?: number) => {
     const X = (p: Pt) => toX(p[0]);
     const Y = (p: Pt) => toY(p[1]);
     const [a, z] = [pts[0], pts[pts.length - 1]];
@@ -241,7 +241,7 @@ export async function exportVsdx(lib: IconLibrary, d: Diagram, rasterise: Raster
     const rows = pts.map((p, i) => `<Row T="${i ? 'LineTo' : 'MoveTo'}" IX="${i + 1}">${cell('X', X(p) - bx)}${cell('Y', Y(p) - by)}</Row>`).join('');
     let textCells = '';
     if (text) {
-      const [mx, my] = midpoint(pts);
+      const [mx, my] = midpoint(pts, at);
       // Room to spare, without margins: Visio measures text its own way.
       const tw = (Math.max(...text.split('\n').map((l) => l.length)) * 7 + 12) / PX;
       textCells = cell('LeftMargin', 0) + cell('RightMargin', 0) + cell('TxtPinX', toX(mx) - bx) + cell('TxtPinY', toY(my) - by) + cell('TxtWidth', tw) + cell('TxtHeight', 18 / PX) + cell('TxtLocPinX', tw / 2) + cell('TxtLocPinY', 9 / PX) + cell('TextBkgnd', '#FFFFFF') + textSections({ color: '#232F3E', size: 11 });
@@ -288,7 +288,7 @@ export async function exportVsdx(lib: IconLibrary, d: Diagram, rasterise: Raster
         'AWSAB Boundary',
         at,
         lookCells({ fill: st.fill, stroke: st.stroke, dash: st.dash, width: st.strokeWidth }) + inches('LeftMargin', icon ? 34 : 6) +
-          textSections({ color: st.labelColor, size: 13, bold: true, align: 'left', valign: 'top' }) + geometry(rectOutline(w, h), w, h, !hex(st.fill)),
+          textSections({ color: st.labelColor, size: 13, bold: true, align: st.labelAlign ?? 'left', valign: st.labelValign ?? 'top' }) + geometry(rectOutline(w, h), w, h, !hex(st.fill)),
         n.label,
       );
       if (icon) await foreign(nextId++, 'AWSAB Boundary icon', { x: n.x, y: n.y, w: 28, h: 28 }, icon, true, userSection({ awsabOwner: id }));
@@ -381,6 +381,7 @@ export async function exportVsdx(lib: IconLibrary, d: Diagram, rasterise: Raster
         (e.width ? cell('BeginArrowSize', Math.min(5, Math.max(1, Math.ceil(e.width)))) + cell('EndArrowSize', Math.min(5, Math.max(1, Math.ceil(e.width)))) : '') +
         cell('BeginArrow', arrows === 'start' || arrows === 'both' ? 4 : 0) + cell('EndArrow', arrows === 'end' || arrows === 'both' ? 4 : 0),
       e.label ?? '',
+      e.labelAt,
     );
     for (const [end, part, target] of [['BeginX', 9, e.from], ['EndX', 12, e.to]] as const) {
       const to = target ? ids.get(target) : undefined;

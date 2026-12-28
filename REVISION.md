@@ -3,6 +3,17 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 35 — layered Visio pictures (version 1.34.0)
+
+The owner supplied a real Visio-exported picture as the benchmark for the kind they will convert (kept out of the repository at their request; never add it, its words, or screenshots of it). Their first conversion was "maybe 60%".
+
+- New "flat drawing" mode (`src/app/image-flat.ts`, `image-flat-text.ts`), used only when no AWS icon is found and the picture has at least 5 thin-outline rectangles of which 3 are pale-filled; other pictures take the previous path. Rectangles by local contrast with their fills; dotted connectors traced as level and upright pieces with corners, crossings, branches and arrowheads (a branch becomes one edge per arrowhead sharing the route).
+- Text: each line of lettering is located from the pixels, cleaned, enlarged four times and read in one recognition call, then assigned to a box (multi-line), a container title, a line caption or free text.
+- Model and renderer: centred container titles, multi-line titles and line labels, `labelAt` for a label's place along a line; carried into Visio export, the label editor and routing.
+- Without text reading the background picture stays at opacity 1.
+- Benchmark, counted by eye: boxes 23/32 -> 32/32, labels 12/32 -> 32/32, connectors with both ends right 4/21 -> 20/21, junk items about 14 -> 0, 2.8 s. Left: a connector hidden under its caption, one caption lost, a short dashed line read as dotted, a few one-character misreads.
+- Tried on that one real picture and on synthetic drawings only; thresholds assume about 1:1 export scale.
+
 ## Revision 34 — add-on folder renamed to assets/TAD (version 1.33.1)
 
 The owner's SharePoint folder is `assets/TAD`, not `asset/TAD`; with the wrong name the page found no add-on and read no text from pictures. Every path, message, test and document now says `assets/TAD`; the release writes `app/SharePoint/assets/TAD/`. Older entries below were updated to the new name too.
@@ -203,7 +214,7 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 34)
+## Current state (revision 35)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -219,9 +230,9 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 393 unit tests, including the routing stress tests
+  - `npm test`: 396 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 65 end-to-end checks
+  - `npm run test:e2e`: 66 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 

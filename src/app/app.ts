@@ -1306,7 +1306,7 @@ export class App {
     const edge = sel.length === 1 ? d.edges.find((e) => e.id === sel[0]) : undefined;
     if (edge) {
       p.innerHTML = `<h3>Connection</h3>
-        <label>Label<input id="p-elabel" value="${esc(edge.label ?? '')}" maxlength="200"></label>
+        <label>Label${edge.label?.includes('\n') ? `<textarea id="p-elabel" rows="4" maxlength="200">${esc(edge.label)}</textarea>` : `<input id="p-elabel" value="${esc(edge.label ?? '')}" maxlength="200">`}</label>
         <label>Line<select id="p-route">
           <option value="orthogonal">Right angles (${d.avoidShapes ? 'around' : 'through'} shapes, as the diagram)</option>
           <option value="around" ${edge.route === 'around' ? 'selected' : ''}>Right angles, around shapes</option>

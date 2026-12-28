@@ -52,8 +52,13 @@ function renderGroup(lib: IconLibrary, d: Diagram, n: DiagramNode): string {
   s += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" fill="${esc(st.fill)}" stroke="${esc(st.stroke)}" stroke-width="${st.strokeWidth}"${st.dash ? ` stroke-dasharray="${esc(st.dash)}"` : ''}/>`;
   if (hasIcon) s += `<image x="${n.x}" y="${n.y}" width="${iconSize}" height="${iconSize}" href="${img!.href}" preserveAspectRatio="xMidYMid meet"/>`;
   else if (img && img.via === 'missing') s += `<rect x="${n.x}" y="${n.y}" width="${iconSize}" height="${iconSize}" fill="#fff" stroke="#D13212" stroke-dasharray="3 2"/>`;
-  const lx = n.x + (img ? iconSize + 8 : 10);
-  s += `<text x="${lx}" y="${n.y + 18}" ${FONT} font-size="13" font-weight="600" fill="${esc(st.labelColor)}">${esc(n.label)}</text>`;
+  const centred = st.labelAlign === 'center';
+  const lx = centred ? n.x + n.w / 2 : n.x + (img ? iconSize + 8 : 10);
+  const rows = n.label.split('\n');
+  const ly = st.labelValign === 'middle' ? n.y + n.h / 2 + 5 - (rows.length - 1) * 8 : n.y + 18;
+  rows.forEach((row, i) => {
+    s += `<text x="${lx}" y="${ly + i * 16}" ${FONT} font-size="13" font-weight="600" fill="${esc(st.labelColor)}"${centred ? ' text-anchor="middle"' : ''}>${esc(row)}</text>`;
+  });
   if (n.locked) s += lockGlyph(n.x + n.w - 16, n.y + 4);
   return s + '</g>';
 }
@@ -262,9 +267,14 @@ export function renderEdges(d: Diagram, selected: Set<string> = new Set()): stri
       s += `<polyline points="${list}" fill="none" stroke="${sel ? '#0972D3' : '#545B64'}" stroke-width="${sel ? 2.5 : 1.6}" stroke-linejoin="round"${e.dashed ? ' stroke-dasharray="6 4"' : ''}${startMarker}${endMarker}/>`;
     }
     if (e.label) {
-      const [mx, my] = midpoint(pts);
-      const w = e.label.length * 6.4 + 10;
-      s += `<rect x="${round(mx - w / 2)}" y="${round(my - 9)}" width="${round(w)}" height="18" rx="3" fill="#fff" opacity="0.9"/><text x="${round(mx)}" y="${round(my + 4)}" ${FONT} font-size="11" fill="#232F3E" text-anchor="middle">${esc(e.label)}</text>`;
+      const [mx, my] = midpoint(pts, e.labelAt);
+      const rows = e.label.split('\n');
+      const w = Math.max(...rows.map((l) => l.length)) * 6.4 + 10;
+      const h = 18 + (rows.length - 1) * 13;
+      s += `<rect x="${round(mx - w / 2)}" y="${round(my - h / 2)}" width="${round(w)}" height="${h}" rx="3" fill="#fff" opacity="0.9"/>`;
+      rows.forEach((row, i) => {
+        s += `<text x="${round(mx)}" y="${round(my - h / 2 + 13 + i * 13)}" ${FONT} font-size="11" fill="#232F3E" text-anchor="middle">${esc(row)}</text>`;
+      });
     }
     s += '</g>';
   }

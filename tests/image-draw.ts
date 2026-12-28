@@ -76,6 +76,24 @@ export class Picture implements Raster {
     return this;
   }
 
+  /** A flat-filled rectangle with a one pixel outline, as drawing programs export them. */
+  panel(r: Rect, fill: string, stroke = '#c4c8cc'): this {
+    return this.fill(r, stroke).fill({ x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2 }, fill);
+  }
+
+  /** A dotted connector of level and upright legs: 2 px dots with 2 px gaps. */
+  dots(points: Pt[], colour = '#2b5d75'): this {
+    for (let i = 1; i < points.length; i++) {
+      const [ax, ay] = points[i - 1], [bx, by] = points[i];
+      const length = Math.abs(bx - ax) + Math.abs(by - ay);
+      for (let t = 0; t < length; t += 4) {
+        const x = ax + Math.sign(bx - ax) * t, y = ay + Math.sign(by - ay) * t;
+        this.fill({ x: x - 1, y: y - 1, w: 2, h: 2 }, colour);
+      }
+    }
+    return this;
+  }
+
   ellipse(r: Rect, o: { stroke?: string; fill?: string; width?: number } = {}): this {
     const { stroke = '#232f3e', width = 2 } = o;
     const value = (x: number, y: number, grow: number) => ((x - r.x - r.w / 2) / (r.w / 2 + grow)) ** 2 + ((y - r.y - r.h / 2) / (r.h / 2 + grow)) ** 2;

@@ -5,7 +5,7 @@
  */
 /* global TesseractCore */
 self.onmessage = async (e) => {
-  const { wasm, language, width, height, rgba } = e.data;
+  const { wasm, language, width, height, rgba, pageMode } = e.data;
   try {
     const stage = (status, progress) => self.postMessage({ type: 'progress', status, progress });
     stage('starting', 0);
@@ -21,8 +21,8 @@ self.onmessage = async (e) => {
     core.FS.writeFile('eng.traineddata', model);
     const api = new core.TessBaseAPI();
     if (api.Init(null, 'eng', 1) === -1) throw new Error('The text recognition data could not be loaded.');
-    // Sparse text: words are scattered over a diagram, not set out in columns.
-    api.SetVariable('tessedit_pageseg_mode', '11');
+    // Sparse text (11) unless asked: words are scattered over a diagram, not set out in columns.
+    api.SetVariable('tessedit_pageseg_mode', String(pageMode || 11));
     api.SetVariable('user_defined_dpi', '96');
     // A grey PGM picture: the simplest format the library reads. Transparent parts count as white.
     const header = new TextEncoder().encode(`P5\n${width} ${height}\n255\n`);
