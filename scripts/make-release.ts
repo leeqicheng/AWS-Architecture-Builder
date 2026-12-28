@@ -16,7 +16,8 @@ rmSync(join(OUT, 'SharePoint'), { recursive: true, force: true });
 mkdirSync(join(OUT, 'SharePoint'), { recursive: true });
 copyFileSync(join(ROOT, 'dist', 'AWS-Architecture-Builder.html'), join(OUT, 'SharePoint', 'TAD.aspx'));
 // Libraries too big for the page, which it loads from beside itself when a feature asks.
-cpSync(join(ROOT, 'dist', 'assets'), join(OUT, 'SharePoint', 'assets'), { recursive: true });
+// Only TAD/: dist/assets is also where the bundler leaves its own files, which the page does not use.
+cpSync(join(ROOT, 'dist', 'assets', 'TAD'), join(OUT, 'SharePoint', 'assets', 'TAD'), { recursive: true });
 copyFileSync(join(ROOT, 'LICENSE'), join(OUT, 'LICENSE.txt'));
 const m = JSON.parse(readFileSync(join(ROOT, 'icon-library', 'aws-icons-manifest.json'), 'utf8'));
 writeFileSync(

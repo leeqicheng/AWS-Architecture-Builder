@@ -46,4 +46,8 @@ describe('SharePoint release', () => {
     }
     expect(readFileSync(join(FOLDER, 'THIRD-PARTY-NOTICES.txt'), 'utf8').replace(/\r/g, '')).toBe(notices.replace(/\r/g, ''));
   });
+
+  it('ships nothing in assets but the TAD folder', () => {
+    expect(readdirSync(join(SHAREPOINT, 'assets'))).toEqual(['TAD']);
+  });
 });
