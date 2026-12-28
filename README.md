@@ -123,6 +123,8 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
   - **Your work is guarded:** Ctrl+S saves, the browser asks before you leave with unsaved changes, and if
     the app is open in two windows only the first autosaves (the second tells you) so they can't overwrite
     each other.
+  - **Arrange:** align and evenly space selected shapes, bring to front or send to back, and press **?** for
+    the list of shortcuts.
   - **Tabs:** open several diagrams in one window. *New* or **+** starts a new diagram in its own tab, and
     *Open / Import* opens files in new tabs. Each tab keeps its own undo history; all tabs come back next time.
   - Autosaves in the browser.

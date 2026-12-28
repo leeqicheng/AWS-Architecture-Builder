@@ -1442,6 +1442,113 @@ async function main() {
     return `largest of ${sizes.length} snapshots: ${Math.max(...sizes)} characters`;
   });
 
+  const icon = (id: string, x: number, y: number) => ({ id, type: 'icon', x, y, w: 64, h: 64, label: id, iconRef: 'aws/service/aws-lambda' });
+  const geometry = () => p3.evaluate(() => (window as any).__awsab.diagram.nodes.map((n: any) => ({ id: n.id, x: n.x, y: n.y, w: n.w })));
+  const openShapes = async (name: string, nodes: object[]) => {
+    await p3.setInputFiles('#open-file', nativeFile(name, { nodes }));
+    await p3.locator('#doc-tabs .doc-tab.active', { hasText: name }).waitFor();
+  };
+
+  await step('align and distribute: three icons line up with equal gaps, one undo step each', async () => {
+    await openShapes('Arrange', [icon('a', 0, 40), icon('b', 130, 210), icon('c', 500, 120)]);
+    await p3.locator('#canvas').focus();
+    await p3.keyboard.press('Control+a');
+    await p3.click('#props [data-arrange="top"]');
+    await p3.click('#props [data-arrange="horizontal"]');
+    const done = await geometry();
+    assert(done.every((n: any) => n.y === 40), `not aligned: ${JSON.stringify(done)}`);
+    const gaps = [done[1].x - done[0].x - done[0].w, done[2].x - done[1].x - done[1].w];
+    assert(gaps[0] === gaps[1] && done[0].x === 0 && done[2].x === 500, `gaps ${gaps}`);
+    await p3.keyboard.press('Control+z');
+    const once = await geometry();
+    assert(once.every((n: any) => n.y === 40) && once[1].x === 130, `one undo: ${JSON.stringify(once)}`);
+    await p3.keyboard.press('Control+z');
+    const twice = await geometry();
+    assert(twice[1].y === 210 && twice[2].y === 120, `two undos: ${JSON.stringify(twice)}`);
+    return `gaps of ${gaps[0]}`;
+  });
+
+  const drawn = () => p3.locator('#canvas .node').evaluateAll((els: Element[]) => els.map((e) => e.getAttribute('data-id')));
+  const select = (id: string) => p3.evaluate((id: string) => {
+    const a = (window as any).__awsab;
+    a.selection = new Set([id]);
+    a.selectionChanged();
+  }, id);
+
+  await step('bring to front / send to back: the canvas order changes and survives a reload', async () => {
+    await openShapes('Order', [icon('under', 0, 0), icon('over', 30, 30)]);
+    assert(`${await drawn()}` === 'under,over', `start ${await drawn()}`);
+    await select('under');
+    await p3.click('#props [data-arrange="front"]');
+    assert(`${await drawn()}` === 'over,under', `after front ${await drawn()}`);
+    await p3.keyboard.press('Control+BracketLeft');
+    assert(`${await drawn()}` === 'under,over', `after Ctrl+[ ${await drawn()}`);
+    await p3.keyboard.press('Control+BracketRight');
+    assert(`${await drawn()}` === 'over,under', `after Ctrl+] ${await drawn()}`);
+    await p3.waitForSelector('#status[data-autosave="ready"]');
+    await p3.reload();
+    await p3.waitForSelector('.tile');
+    assert(`${await drawn()}` === 'over,under', `after reload ${await drawn()}`);
+  });
+
+  await step('zoom keys: Ctrl+= and Ctrl+- zoom, Ctrl+0 fits', async () => {
+    const zoom = () => p3.evaluate(() => (window as any).__awsab.editor.view.zoom);
+    await p3.keyboard.press('Control+0');
+    const fitted = await zoom();
+    await p3.keyboard.press('Control+-');
+    const out = await zoom();
+    assert(out < fitted, `Ctrl+- ${fitted} -> ${out}`);
+    await p3.keyboard.press('Control+=');
+    await p3.keyboard.press('Control+=');
+    const inn = await zoom();
+    assert(inn > fitted, `Ctrl+= ${out} -> ${inn}`);
+    await p3.keyboard.press('Control+0');
+    assert(await zoom() === fitted, `Ctrl+0 gave ${await zoom()}, fit was ${fitted}`);
+    const prevented = await p3.evaluate(() => ['=', '-', '0'].map((key) => {
+      const e = new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true });
+      document.querySelector('#canvas')!.dispatchEvent(e);
+      return e.defaultPrevented;
+    }));
+    assert(prevented.every(Boolean), `browser zoom not prevented: ${prevented}`);
+    await p3.keyboard.press('Control+0');
+  });
+
+  await step('shortcuts list: opens from the ? button and the ? key, closes with Esc', async () => {
+    const dlg = p3.locator('#shortcuts-dialog');
+    await p3.click('[data-act="shortcuts"]');
+    await dlg.waitFor();
+    const text = (await dlg.textContent())!;
+    for (const k of ['Ctrl+S', 'Ctrl+]', 'Ctrl+[', 'Bring to front', 'Send to back', 'Cmd']) assert(text.includes(k), `"${k}" not listed`);
+    await p3.keyboard.press('Escape');
+    await dlg.waitFor({ state: 'hidden' });
+    await p3.locator('#canvas').focus();
+    await p3.keyboard.press('Shift+?');
+    await dlg.waitFor();
+    await dlg.locator('.btns [data-x]').click();
+    await dlg.waitFor({ state: 'hidden' });
+  });
+
+  await step('a locked diagram cannot be arranged or reordered', async () => {
+    await openShapes('Locked order', [icon('under', 0, 0), icon('over', 30, 30), icon('far', 300, 90)]);
+    await p3.click('[data-act="password"]');
+    await p3.fill('#pw-new', 'Tra-2026!');
+    await p3.fill('#pw-again', 'Tra-2026!');
+    await p3.click('#password-dialog [type="submit"]');
+    await p3.waitForFunction(() => !!(window as any).__awsab.diagram.protection);
+    await p3.click('[data-act="password"]');
+    await p3.click('#password-dialog [data-lock]');
+    await p3.waitForFunction(() => (window as any).__awsab.readOnly === true);
+    const before = JSON.stringify(await geometry());
+    await select('under');
+    assert(await p3.locator('#props [data-arrange]').count() === 2 && await p3.locator('#props [data-arrange]:enabled').count() === 0, 'order buttons usable');
+    await p3.keyboard.press('Control+BracketRight');
+    await p3.locator('#canvas').focus();
+    await p3.keyboard.press('Control+a');
+    assert(await p3.locator('#props [data-arrange]').count() === 10 && await p3.locator('#props [data-arrange]:enabled').count() === 0, 'arrange buttons usable');
+    await p3.evaluate(() => (window as any).__awsab.arrange('top'));
+    assert(JSON.stringify(await geometry()) === before && `${await drawn()}` === 'under,over,far', 'a locked diagram changed');
+  });
+
   await p3ctx.close();
 
   await step('SharePoint-style hosting: an .aspx page over plain http with a Windows-1252 header', async () => {
