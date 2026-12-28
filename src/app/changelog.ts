@@ -19,6 +19,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.34.1',
+    date: '2026-12-28',
+    title: 'Tidier SharePoint folder',
+    fixed: [
+      'The SharePoint assets folder held two build files the page never uses. It now holds only the TAD folder.',
+    ],
+  },
+  {
     version: '1.34.0',
     date: '2026-12-28',
     title: 'Layered drawings from Visio convert far better',

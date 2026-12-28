@@ -3,6 +3,10 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 36 — release ships only assets/TAD (version 1.34.1)
+
+Since the rename to `assets/TAD`, `make-release.ts` copied all of `dist/assets`, which is also Vite's output folder, so `index-*.js` and `index-*.css` landed in `app/SharePoint/assets/`. It now copies `dist/assets/TAD` only, and `tests/release.test.ts` checks that nothing else is there.
+
 ## Revision 35 — layered Visio pictures (version 1.34.0)
 
 The owner supplied a real Visio-exported picture as the benchmark for the kind they will convert (kept out of the repository at their request; never add it, its words, or screenshots of it). Their first conversion was "maybe 60%".
@@ -18,7 +22,7 @@ The owner supplied a real Visio-exported picture as the benchmark for the kind t
 
 The owner's SharePoint folder is `assets/TAD`, not `asset/TAD`; with the wrong name the page found no add-on and read no text from pictures. Every path, message, test and document now says `assets/TAD`; the release writes `app/SharePoint/assets/TAD/`. Older entries below were updated to the new name too.
 
-Still open, on hold at the owner's request: SharePoint rejects `.bin` files, so the add-on files need another form (planned: plain-text `.js` files holding gzipped base64, verified after decoding).
+The owner later confirmed that `.bin` files work on their SharePoint, and cancelled the planned repackaging as `.js` files. Do not build it unless asked again.
 
 ## Revision 33 — line colour, thickness and dots (version 1.33.0)
 
@@ -214,7 +218,7 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 35)
+## Current state (revision 36)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
