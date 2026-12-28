@@ -627,7 +627,7 @@ export class Editor {
       } else if (from && target) {
         const p = this.toWorld(e.clientX, e.clientY);
         const toSide = this.sideAtDrop(target, p.x, p.y);
-        app.diagram.edges.push({ id: newId('e'), from: from.id, to: target.id,
+        app.diagram.edges.push({ id: newId('e'), from: from.id, to: target.id, ...app.newLineStyle,
           ...(d.side ? { fromSide: d.side } : {}), ...(toSide ? { toSide } : {}) });
         app.commit();
       } else this.render();

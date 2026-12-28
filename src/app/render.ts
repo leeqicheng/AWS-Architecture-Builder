@@ -5,12 +5,13 @@
  */
 import type { IconLibrary } from '../icon-library/library.ts';
 import { toDataUrl } from '../icon-library/library.ts';
-import { byId, drawOrder, isAnnotation, layerOf, stepsInOrder, STEP_COLOR, type Diagram, type DiagramNode } from './model.ts';
+import { byId, drawOrder, isAnnotation, layerOf, stepsInOrder, STEP_COLOR, type Diagram, type DiagramEdge, type DiagramNode } from './model.ts';
 import { midpoint, routeAll } from './routing.ts';
 import { iconLabelLines, wrapLabel } from './labels.ts';
 import { shapeById } from './shapes.ts';
 import { outlinedShape, outlineHit } from './outline.ts';
 import { fileShapeOf, scalePath } from './file-shapes.ts';
+import { dashArray, dashOfLine, headSize, isStyled, LINE_COLOR, LINE_WIDTH } from './line-style.ts';
 
 export function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -255,8 +256,11 @@ export function renderEdges(d: Diagram, selected: Set<string> = new Set()): stri
     const endMarker = arrows === 'end' || arrows === 'both' ? ' marker-end="url(#arrow)"' : '';
     const list = pts.map((p) => `${round(p[0])},${round(p[1])}`).join(' ');
     s += `<g class="edge${sel ? ' selected' : ''}" data-edge="${esc(e.id)}">`;
-    s += `<polyline points="${list}" fill="none" stroke="transparent" stroke-width="12"/>`;
-    s += `<polyline points="${list}" fill="none" stroke="${sel ? '#0972D3' : '#545B64'}" stroke-width="${sel ? 2.5 : 1.6}" stroke-linejoin="round"${e.dashed ? ' stroke-dasharray="6 4"' : ''}${startMarker}${endMarker}/>`;
+    if (isStyled(e)) s += styledLine(e, pts, sel);
+    else {
+      s += `<polyline points="${list}" fill="none" stroke="transparent" stroke-width="12"/>`;
+      s += `<polyline points="${list}" fill="none" stroke="${sel ? '#0972D3' : '#545B64'}" stroke-width="${sel ? 2.5 : 1.6}" stroke-linejoin="round"${e.dashed ? ' stroke-dasharray="6 4"' : ''}${startMarker}${endMarker}/>`;
+    }
     if (e.label) {
       const [mx, my] = midpoint(pts);
       const w = e.label.length * 6.4 + 10;
@@ -268,6 +272,51 @@ export function renderEdges(d: Diagram, selected: Set<string> = new Set()): stri
 }
 
 const round = (v: number) => Math.round(v * 10) / 10;
+
+type Pt = [number, number];
+
+/**
+ * The arrowhead at the last point of `pts`, and that end drawn back to the head's base so a thick line
+ * does not show past the tip. The head is a path of its own: a shared SVG marker cannot take the
+ * colour of each line in every program that opens an export.
+ */
+function arrowhead(pts: Pt[], size: number, colour: string): string {
+  let i = pts.length - 2;
+  while (i >= 0 && pts[i][0] === pts[pts.length - 1][0] && pts[i][1] === pts[pts.length - 1][1]) i--;
+  if (i < 0) return '';
+  const [x, y] = pts[pts.length - 1];
+  const length = Math.hypot(x - pts[i][0], y - pts[i][1]);
+  const [ux, uy] = [(x - pts[i][0]) / length, (y - pts[i][1]) / length];
+  const [bx, by] = [x - ux * size, y - uy * size];
+  // One pixel inside the head, so no seam shows; never back past the last corner.
+  const back = Math.min(size - 1, length);
+  pts.splice(i + 1, pts.length, [x - ux * back, y - uy * back]);
+  const half = size / 2;
+  return `<path class="arrowhead" d="M${round(x)} ${round(y)}L${round(bx - uy * half)} ${round(by + ux * half)}L${round(bx + uy * half)} ${round(by - ux * half)}Z" fill="${esc(colour)}"/>`;
+}
+
+/** A line with its own colour, thickness or dots. */
+function styledLine(e: DiagramEdge, route: Pt[], selected: boolean): string {
+  const colour = e.color ?? LINE_COLOR;
+  const width = e.width ?? LINE_WIDTH;
+  const arrows = e.arrowheads ?? 'end';
+  const list = (p: Pt[]) => p.map((q) => `${round(q[0])},${round(q[1])}`).join(' ');
+  const full = list(route);
+  const pts = route.map(([x, y]): Pt => [x, y]);
+  let heads = '';
+  if (arrows === 'end' || arrows === 'both') heads += arrowhead(pts, headSize(width), colour);
+  if (arrows === 'start' || arrows === 'both') {
+    pts.reverse();
+    heads += arrowhead(pts, headSize(width), colour);
+    pts.reverse();
+  }
+  let s = `<polyline points="${full}" fill="none" stroke="transparent" stroke-width="${Math.max(12, width + 8)}"/>`;
+  // Selection shows around the line, so the colour being chosen stays visible.
+  if (selected) s += `<polyline class="halo" points="${full}" fill="none" stroke="#0972D3" stroke-opacity="0.35" stroke-width="${width + 6}" stroke-linejoin="round"/>`;
+  const dashes = dashArray(dashOfLine(e), width);
+  s += `<polyline points="${list(pts)}" fill="none" stroke="${esc(colour)}" stroke-width="${width}" stroke-linejoin="round"${dashes ? ` stroke-dasharray="${dashes}"` : ''}/>`;
+  return s + heads;
+}
 
 export function renderNodes(lib: IconLibrary, d: Diagram, kind: 'group' | 'icon'): string {
   return drawOrder(d)

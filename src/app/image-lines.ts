@@ -24,6 +24,9 @@ export interface FoundLine {
   arrowStart: boolean;
   arrowEnd: boolean;
   dashed: boolean;
+  /** Colour and thickness (picture pixels), where they were measured. */
+  color?: string;
+  thickness?: number;
 }
 
 type Pt = [number, number];

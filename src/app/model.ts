@@ -3,6 +3,7 @@ import { sanitizeProtection, type Protection } from './protect.ts';
 import { shapeById } from './shapes.ts';
 import { fileShapeOf, sanitizeFileShapes, type FileShapes } from './file-shapes.ts';
 import type { BoundaryStyle } from '../icon-library/groups.ts';
+import { lineColor, lineWidth } from './line-style.ts';
 
 /** Appearance of a free-form shape or text (mostly from imported draw.io diagrams). */
 export interface BoxStyle {
@@ -114,7 +115,14 @@ export interface DiagramEdge {
   /** Side of the end shape the line arrives at (default: whichever routes best). */
   toSide?: Side;
   label?: string;
+  /** Broken line. Also set for dotted lines, which older versions then show as dashed. */
   dashed?: boolean;
+  /** Set for a dotted line (with `dashed`). */
+  dash?: 'dotted';
+  /** Line and arrowhead colour, `#RRGGBB` (unset: grey). */
+  color?: string;
+  /** Thickness, 0.5 to 6 in steps of 0.5 (unset: 1.6). */
+  width?: number;
   arrowheads?: Arrowheads;
   /**
    * Unset: right angles, around other shapes only if the diagram's `avoidShapes` is on.
@@ -384,7 +392,10 @@ export function validateDiagram(x: unknown): Diagram {
       ...(fromPoint ? { fromPoint } : {}),
       ...(toPoint ? { toPoint } : {}),
       ...(e.label ? { label: String(e.label).slice(0, 200) } : {}),
-      ...(e.dashed ? { dashed: true } : {}),
+      ...(e.dashed || e.dash === 'dotted' || (e.dash as unknown) === 'dashed' ? { dashed: true } : {}),
+      ...(e.dash === 'dotted' ? { dash: 'dotted' as const } : {}),
+      ...(lineColor(e.color) ? { color: lineColor(e.color) } : {}),
+      ...(lineWidth(e.width) ? { width: lineWidth(e.width) } : {}),
       ...(e.arrowheads && e.arrowheads !== 'end' && ARROWHEADS.includes(e.arrowheads) ? { arrowheads: e.arrowheads } : {}),
       ...(e.route === 'straight' || e.route === 'around' || e.route === 'through' ? { route: e.route } : {}),
       ...(SIDES.includes(e.fromSide as Side) && !fromPoint ? { fromSide: e.fromSide } : {}),

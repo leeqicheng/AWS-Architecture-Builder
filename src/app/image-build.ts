@@ -2,10 +2,11 @@
  * Puts the readings of a picture together: which shapes are boundaries, where the lines run, and the
  * diagram that lays them exactly over their place in the picture. Pure module (no DOM).
  */
-import { components, diff, eraseRect, inkMask, pixel, textBlocks, INK_DIFF, type Raster, type Rect, type Rgb } from './image-raster.ts';
+import { components, diff, eraseRect, hex, inkMask, pixel, textBlocks, INK_DIFF, type Raster, type Rect, type Rgb } from './image-raster.ts';
 import { findShapes, type FoundShape } from './image-shapes.ts';
 import { eraseItems, findLines, type FoundLine, type LineItem } from './image-lines.ts';
 import { emptyDiagram, newId, reparentAll, type Diagram, type DiagramEdge, type DiagramNode, type Side } from './model.ts';
+import { LINE_WIDTHS } from './line-style.ts';
 
 export interface FoundIcon {
   /** The whole icon tile, in picture pixels. */
@@ -82,7 +83,52 @@ export function readStructure(r: Raster, bg: Rgb, found: FoundIcon[]): Structure
   const captions = icons.map((i, k) => (items[k].caption = captionOf(i.rect, blocks)));
   for (const b of blocks) eraseRect(mask, r.width, r.height, { x: b.x - 1, y: b.y - 1, w: b.w + 2, h: b.h + 2 });
   const lines = findLines(mask, drawn, r.width, r.height, items);
+  for (const line of lines) Object.assign(line, sampleLine(r, drawn, line.points));
   return { icons, shapes, lines, captions, textSeen: blocks.length };
+}
+
+const median = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
+
+/**
+ * The colour and thickness of a traced line: the medians of the pixels across it, taken every few pixels
+ * away from its ends (arrowheads) and corners.
+ */
+export function sampleLine(r: Raster, ink: Uint8Array, points: Array<[number, number]>): { color?: string; thickness?: number } {
+  const on = (x: number, y: number) => x >= 0 && y >= 0 && x < r.width && y < r.height && ink[Math.floor(y) * r.width + Math.floor(x)] === 1;
+  const widths: number[] = [];
+  const channels: number[][] = [[], [], []];
+  for (let i = 1; i < points.length; i++) {
+    const [ax, ay] = points[i - 1], [bx, by] = points[i];
+    const length = Math.hypot(bx - ax, by - ay);
+    const [ux, uy] = [(bx - ax) / (length || 1), (by - ay) / (length || 1)];
+    const from = i === 1 ? 30 : 8, to = length - (i === points.length - 1 ? 30 : 8);
+    for (let t = from; t <= to; t += 3) {
+      const x = ax + ux * t, y = ay + uy * t;
+      // The traced path may run a pixel or two off the middle of a thick line.
+      const off = [0, 1, -1, 2, -2, 3, -3].find((o) => on(x - uy * o, y + ux * o));
+      if (off === undefined) continue;
+      let lo = off, hi = off;
+      while (hi - off < 24 && on(x - uy * (hi + 1), y + ux * (hi + 1))) hi++;
+      while (off - lo < 24 && on(x - uy * (lo - 1), y + ux * (lo - 1))) lo--;
+      widths.push(hi - lo + 1);
+      const mid = (lo + hi) / 2;
+      const rgb = pixel(r, Math.floor(x - uy * mid), Math.floor(y + ux * mid));
+      rgb.forEach((v, c) => channels[c].push(v));
+    }
+  }
+  if (widths.length < 3) return {};
+  return { color: hex(channels.map(median)), thickness: median(widths) };
+}
+
+/** Only a line that clearly differs from the plain one gets a style: grey and black thin lines do not. */
+function lineLook(line: FoundLine, scale: number): Pick<DiagramEdge, 'color' | 'width'> {
+  const rgb = line.color ? [1, 3, 5].map((i) => parseInt(line.color!.slice(i, i + 2), 16)) : [0, 0, 0];
+  const size = (line.thickness ?? 0) / scale;
+  const width = size >= 2.6 ? LINE_WIDTHS.reduce((best, w) => (Math.abs(w - size) < Math.abs(best - size) ? w : best)) : undefined;
+  return {
+    ...(Math.max(...rgb) - Math.min(...rgb) >= 60 ? { color: line.color!.toUpperCase() } : {}),
+    ...(width ? { width } : {}),
+  };
 }
 
 export interface Built {
@@ -184,6 +230,7 @@ export function buildDiagram(s: Structure, scale: number, name: string): Built {
       ...(b ? {} : { toPoint: point(path[path.length - 1]) }),
       ...(both ? { arrowheads: 'both' as const } : !line.arrowStart && !line.arrowEnd ? { arrowheads: 'none' as const } : {}),
       ...(line.dashed ? { dashed: true } : {}),
+      ...lineLook(line, scale),
     };
     shapeEdge(edge, path, a, b);
     diagram.edges.push(edge);

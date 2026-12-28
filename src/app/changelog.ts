@@ -19,6 +19,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.33.0',
+    date: '2026-12-28',
+    title: 'Line colour, thickness and dots',
+    added: [
+      'Give a line a colour (ten swatches or any colour) and a thickness from 0.5 to 6. The arrowhead takes the colour and grows with the thickness.',
+      'Lines can be dotted as well as dashed.',
+      'Style several selected lines at once. A new line you draw starts with the style you last used; Reset in the diagram panel goes back to the plain line.',
+    ],
+    improved: ['Line styles are kept in every export, in Visio files both ways, in draw.io imports, and are picked up from converted pictures.'],
+  },
+  {
     version: '1.32.0',
     date: '2026-12-28',
     title: 'Importing, tested on real files',

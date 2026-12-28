@@ -12,6 +12,7 @@ import { flatten } from './outline.ts';
 import { addFileShape, FILE_PREFIX, formatPath, sanitizeFileShape, type FilePath, type FileShape, type FileShapes, type Pt, type Segment } from './file-shapes.ts';
 import { sectionGeometry, type Row } from './vsdx-geometry.ts';
 import { byId, emptyDiagram, nearestSide, newId, randomKey, reparentAll, STEP_COLOR, validateDiagram, type Arrowheads, type BoxStyle, type Diagram, type DiagramEdge, type DiagramNode, type Side } from './model.ts';
+import { clampWidth, LINE_WIDTH, lineColor, lineWidth } from './line-style.ts';
 
 export const OLD_VISIO = 'This is the older Visio format. In Visio, use Save As > Visio Drawing (.vsdx), then open that file.';
 
@@ -766,6 +767,27 @@ function turns(parts: Part[], begin: Pt, finish: Pt): Pt[] | null {
   return path;
 }
 
+/**
+ * A connector's colour, thickness and dashes. A drawing from elsewhere keeps the app's plain line unless
+ * the file says something of its own: black, hairline to 0.75 pt and theme colours are what Visio draws
+ * by default. A file this app wrote is read back as written.
+ */
+function lineLook(doc: Doc, s: Shape, own: boolean): Pick<DiagramEdge, 'color' | 'width' | 'dashed' | 'dash'> {
+  const pattern = Number(cellOf(doc, s, 'LineStyle', 'LinePattern') ?? 1);
+  const themed = !!styled(doc, s, 'LineStyle', (sheet) => sheet.cells.get('LineColor')?.f)?.includes('THEMEVAL');
+  const stroke = themed ? undefined : lineColor(color(doc, cellOf(doc, s, 'LineStyle', 'LineColor'), ''));
+  const plain = stroke === DEFAULT_LINE || (!own && stroke === '#000000');
+  const px = Number(cellOf(doc, s, 'LineStyle', 'LineWeight') ?? 0) * PX;
+  const usual = !(px > 0) || Math.abs(px - LINE_WIDTH) < 0.05 || (!own && px <= 1.1);
+  const width = usual ? undefined : lineWidth(clampWidth(px));
+  return {
+    ...(stroke && !plain ? { color: stroke } : {}),
+    ...(width ? { width } : {}),
+    ...(pattern > 1 ? { dashed: true } : {}),
+    ...(pattern === 3 ? { dash: 'dotted' as const } : {}),
+  };
+}
+
 function connect(doc: Doc, page: Page, s: Shape, connects: Map<string, { from?: Connect; to?: Connect }>): void {
   const d = page.diagram;
   const at = (x: string, y: string) => apply(s.parent, [num(s.sheet, x, 0), num(s.sheet, y, 0)]);
@@ -808,7 +830,7 @@ function connect(doc: Doc, page: Page, s: Shape, connects: Map<string, { from?: 
     ...(from.side ? { fromSide: from.side } : {}),
     ...(to.side ? { toSide: to.side } : {}),
     ...(label ? { label } : {}),
-    ...(Number(cellOf(doc, s, 'LineStyle', 'LinePattern') ?? 1) > 1 ? { dashed: true } : {}),
+    ...lineLook(doc, s, page.own),
     ...(arrowheads !== 'end' ? { arrowheads } : {}),
     ...(straight ? { route: 'straight' as const } : {}),
     ...(bends.length ? { points: bends.map(round) } : {}),
