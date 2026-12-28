@@ -2507,6 +2507,171 @@ async function main() {
     }
   });
 
+  /**
+   * Pastes into the focused element what Office puts on the clipboard: its pictures, plus HTML and plain
+   * text of the same selection. Returns whether the page took the paste.
+   */
+  const paste = (pictures: Array<{ type: string; base64?: string; size?: number }>, text = 'Slide 3'): Promise<boolean> =>
+    p3.evaluate(([pictures, text]: [Array<{ type: string; base64?: string; size?: number }>, string]) => {
+      const data = new DataTransfer();
+      data.setData('text/plain', text);
+      data.setData('text/html', '<html><body><!--StartFragment--><img src="file:///clip.png"><!--EndFragment--></body></html>');
+      for (const p of pictures) {
+        const bytes = p.base64 ? Uint8Array.from(atob(p.base64), (c) => c.charCodeAt(0)) : new Uint8Array(p.size ?? 0);
+        data.items.add(new File([bytes], 'image', { type: p.type }));
+      }
+      const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
+      (document.activeElement ?? document.body).dispatchEvent(event);
+      return event.defaultPrevented;
+    }, [pictures, text]);
+  /** A picture drawn on a canvas in the page, as base64. */
+  const clipPicture = (type: string, width: number, height: number): Promise<string> =>
+    p3.evaluate(([type, width, height]: [string, number, number]) => {
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, width, height);
+      g.strokeStyle = '#232f3e';
+      g.lineWidth = 3;
+      g.strokeRect(20, 20, width - 40, height - 40);
+      return c.toDataURL(type).split(',')[1];
+    }, [type, width, height]);
+  const tabs = () => p3.evaluate(() => {
+    const a = (window as any).__awsab;
+    return JSON.stringify([a.docs.length, a.tabId, a.diagram]);
+  });
+  const placePasted = async () => {
+    await p3.click('#import-png [data-place]');
+    await closeReport();
+    return p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      return { name: a.diagram.name, saveAs: a.saveName(), nodes: a.diagram.nodes.map((n: any) => [n.type, n.w, n.h, n.label]), mime: Object.values(a.diagram.embeddedIcons).map((i: any) => i.mime).join() };
+    });
+  };
+
+  await step('paste a picture: the same dialog and results as opening a picture file', async () => {
+    await p3.bringToFront();
+    await newTab();
+    await p3.locator('#canvas').focus();
+    const png = await clipPicture('image/png', 320, 180);
+    const before = await tabs();
+    assert(await paste([{ type: 'image/jpeg', base64: await clipPicture('image/jpeg', 50, 50) }, { type: 'image/png', base64: png }]), 'the paste was not taken');
+    await p3.locator('#import-png[open]').waitFor();
+    assert(((await p3.textContent('#import-png')) ?? '').includes('Pasted picture.png'), 'the dialog does not name the pasted picture');
+    // A second paste while the dialog is open is left alone.
+    assert(!(await paste([{ type: 'image/png', base64: png }])), 'a paste over a dialog was taken');
+    await p3.click('#import-png [data-cancel]');
+    assert(await tabs() === before, 'cancel changed something');
+    await paste([{ type: 'image/png', base64: png }]);
+    const r = await placePasted();
+    assert(r.name === 'Pasted picture' && r.saveAs === 'Pasted picture.awsarch.json' && JSON.stringify(r.nodes) === JSON.stringify([['image', 320, 180, 'Pasted picture.png']]), JSON.stringify(r));
+    return JSON.stringify(r.nodes);
+  });
+
+  await step('paste a picture: a drawn diagram converts as it does from a file', async () => {
+    await newTab();
+    await paste([{ type: 'image/png', base64: truthPng.toString('base64') }]);
+    await p3.click('#import-png [data-convert]');
+    await p3.getByRole('button', { name: 'Open editable diagram' }).click({ timeout: 60000 });
+    await p3.waitForFunction(() => (window as any).__awsab.diagram.nodes.some((n: any) => n.type === 'image'));
+    const r = await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      return { saveAs: a.saveName(), icons: a.diagram.nodes.filter((n: any) => n.type === 'icon').map((n: any) => n.iconRef.split('/').pop()).sort().join(), edges: a.diagram.edges.length };
+    });
+    assert(r.saveAs === 'Pasted picture.awsarch.json' && r.icons === ICONS.join() && r.edges === EDGES.length, JSON.stringify(r));
+    return `${r.edges} lines`;
+  });
+
+  await step('paste a picture: BMP, GIF and WebP are taken in as PNG; broken and huge ones fail as files do', async () => {
+    // Chromium's canvas writes no BMP or GIF, so these are written here: a white 2x2 bitmap and a 1x1 GIF.
+    const bmp = Buffer.alloc(70, 0xff);
+    bmp.fill(0, 0, 54);
+    bmp.write('BM');
+    bmp.writeUInt32LE(70, 2);
+    bmp.writeUInt32LE(54, 10);
+    bmp.writeUInt32LE(40, 14);
+    bmp.writeInt32LE(2, 18);
+    bmp.writeInt32LE(2, 22);
+    bmp.writeUInt16LE(1, 26);
+    bmp.writeUInt16LE(24, 28);
+    const gif = 'R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=';
+    for (const [type, base64] of [['image/bmp', bmp.toString('base64')], ['image/gif', gif], ['image/webp', await clipPicture('image/webp', 120, 90)]]) {
+      await newTab();
+      await paste([{ type, base64 }]);
+      const r = await placePasted();
+      assert(r.name === 'Pasted picture' && r.mime === 'image/png' && r.nodes.length === 1, `${type}: ${JSON.stringify(r)}`);
+    }
+    // The same bitmap chosen as a file.
+    await newTab();
+    await p3.setInputFiles('#open-file', { name: 'scan.bmp', mimeType: 'image/bmp', buffer: bmp });
+    await p3.click('#import-png [data-place]');
+    await closeReport();
+    for (const [picture, message] of [
+      [{ type: 'image/png', base64: Buffer.from('not a picture').toString('base64') }, 'Not a diagram file'],
+      [{ type: 'image/bmp', base64: Buffer.from('BM but broken').toString('base64') }, 'Not a diagram file'],
+      [{ type: 'image/png', size: 64 * 1024 * 1024 + 1 }, 'File too large (over 64 MB)'],
+    ] as const) {
+      const before = await tabs();
+      // Accepted as it appears: an open alert would hold up the call that pastes.
+      const alerted: Promise<string> = p3.waitForEvent('dialog').then(async (d: any) => {
+        const message = d.message();
+        await d.accept();
+        return message;
+      });
+      await paste([picture]);
+      const said = await alerted;
+      assert(said.startsWith('Could not open Pasted picture.') && said.includes(message), said);
+      assert(await tabs() === before, 'a failed paste changed something');
+    }
+  });
+
+  await step('paste: text fields, plain text and diagram JSON behave as before', async () => {
+    await newTab();
+    const png = await clipPicture('image/png', 60, 60);
+    const before = await tabs();
+    await p3.locator('#diagram-name').focus();
+    assert(!(await paste([{ type: 'image/png', base64: png }])), 'a paste in a text field was taken');
+    await p3.locator('#canvas').focus();
+    assert(!(await paste([], 'just some words')) && !(await paste([], '{"not": "a diagram"}')), 'plain text was taken');
+    assert(await tabs() === before && !(await p3.locator('#import-png[open]').count()), 'something changed');
+    // Diagram JSON wins over a picture offered beside it.
+    const json = JSON.stringify({ format: 'aws-architecture-builder', version: 1, name: 'copied', nodes: [{ id: 'x', type: 'icon', iconRef: 'aws/service/aws-lambda', x: 0, y: 0, w: 64, h: 64, label: 'Pasted item' }], edges: [] });
+    assert(await paste([{ type: 'image/png', base64: png }], json), 'items were not pasted');
+    const nodes = await p3.evaluate(() => (window as any).__awsab.diagram.nodes.map((n: any) => n.label));
+    assert(nodes.join() === 'Pasted item' && !(await p3.locator('#import-png[open]').count()), nodes.join());
+  });
+
+  await step('paste a picture over a view-only diagram: it opens in another tab and the locked one is unchanged', async () => {
+    // Also an empty locked diagram with no history, as after a reload: it must not be taken for a blank tab.
+    for (const empty of [false, true]) {
+      await newTab();
+      if (!empty) await p3.evaluate(() => (window as any).__awsab.addItem('aws/service/aws-lambda', 100, 100));
+      await p3.click('[data-act="password"]');
+      await p3.fill('#pw-new', 'Tra-2026!');
+      await p3.fill('#pw-again', 'Tra-2026!');
+      await p3.click('#password-dialog [type="submit"]');
+      await p3.waitForFunction(() => !!(window as any).__awsab.diagram.protection);
+      await p3.click('[data-act="password"]');
+      await p3.click('#password-dialog [data-lock]');
+      await p3.waitForFunction(() => (window as any).__awsab.readOnly === true);
+      const locked = await p3.evaluate((empty: boolean) => {
+        const a = (window as any).__awsab;
+        if (empty) a.undoStack.length = 0;
+        return { id: a.tabId, diagram: JSON.stringify(a.diagram), count: a.docs.length };
+      }, empty);
+      await p3.locator('#canvas').focus();
+      assert(await paste([{ type: 'image/png', base64: await clipPicture('image/png', 80, 60) }]), 'the paste was not taken');
+      await placePasted();
+      const after = await p3.evaluate((id: string) => {
+        const a = (window as any).__awsab;
+        return { id: a.tabId, diagram: JSON.stringify(a.docs.find((d: any) => d.id === id)?.diagram), count: a.docs.length };
+      }, locked.id);
+      assert(after.id !== locked.id && after.count === locked.count + 1 && after.diagram === locked.diagram, `empty ${empty}: the locked diagram changed or was replaced`);
+    }
+  });
+
   await p3ctx.close();
 
   await step('SharePoint-style hosting: an .aspx page over plain http with a Windows-1252 header', async () => {

@@ -19,6 +19,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.35.0',
+    date: '2026-12-28',
+    title: 'Paste a picture with Ctrl+V',
+    added: [
+      'Copy a picture, a slide or shapes in PowerPoint or another program and press Ctrl+V in the workspace: it opens like a picture file, to convert into a diagram or use as a background. No need to save the picture first.',
+      'BMP, GIF and WebP pictures can now be opened and pasted, as well as PNG and JPG.',
+    ],
+    fixed: [
+      'Opening a picture while an empty password-protected diagram was showing could replace that diagram. It now opens in a new tab.',
+    ],
+  },
+  {
     version: '1.34.1',
     date: '2026-12-28',
     title: 'Tidier SharePoint folder',

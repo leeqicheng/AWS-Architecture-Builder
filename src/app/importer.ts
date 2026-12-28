@@ -14,12 +14,12 @@ import { bytesToBase64, inspectSvg, pngSize, sanitizeSvg, svgSize } from '../ico
 import { AwsIconMatcher } from './drawio-match.ts';
 import { convertPage, imageDiagram, jpegSize, readDrawioPages, type ImportReport } from './drawio.ts';
 
-export const OPEN_ACCEPT = '.vsdx,.vsdm,.vssx,.vssm,.vstx,.vstm,.vsd,.vss,.vst,.json,.awsarch.json,.drawio,.xml,.dio,.png,.svg,.jpg,.jpeg,application/json,image/png,image/svg+xml,image/jpeg';
+export const OPEN_ACCEPT = '.vsdx,.vsdm,.vssx,.vssm,.vstx,.vstm,.vsd,.vss,.vst,.json,.awsarch.json,.drawio,.xml,.dio,.png,.svg,.jpg,.jpeg,.bmp,.gif,.webp,application/json,image/png,image/svg+xml,image/jpeg,image/bmp,image/gif,image/webp';
 const MAX_BYTES = 64 * 1024 * 1024;
 
 export async function openFile(app: App, file: File): Promise<ImportReport | null> {
   if (file.size > MAX_BYTES) throw new Error('File too large (over 64 MB)');
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bytes = new Uint8Array(await file.arrayBuffer());
   const name = file.name;
   if (/\.(vs[dst][xm]?)$/i.test(name) || isOldVisio(bytes) || isVisioPackage(bytes)) {
     await openVisio(app, name, bytes);
@@ -39,6 +39,14 @@ export async function openFile(app: App, file: File): Promise<ImportReport | nul
     const ctx = { matcher: new AwsIconMatcher(app.lib.icons.values()), presets: app.lib.items.flatMap((i) => (i.boundary ? [i.boundary] : [])) };
     result = convertPage(found.pages[index], ctx, { file: name, source: found.source, pages: names });
   } else {
+    if (isOtherPicture(bytes)) {
+      const png = await asPng(file);
+      if (png) {
+        if (png.size > MAX_BYTES) throw new Error('File too large (over 64 MB)');
+        file = png;
+        bytes = new Uint8Array(await png.arrayBuffer());
+      }
+    }
     if (pngSize(bytes).width || jpegSize(bytes).width) {
       const choice = await chooseImageImport(app, file);
       if (!choice) return null;
@@ -55,6 +63,28 @@ export async function openFile(app: App, file: File): Promise<ImportReport | nul
   // Waits for the report to be read, so that another file's questions do not cover it.
   await showReport(result.report);
   return result.report;
+}
+
+/** BMP, GIF or WebP: pictures a browser shows but a diagram does not hold as they are. */
+function isOtherPicture(b: Uint8Array): boolean {
+  const head = String.fromCharCode(...b.subarray(0, 12));
+  return head.startsWith('BM') || head.startsWith('GIF8') || (head.startsWith('RIFF') && head.endsWith('WEBP'));
+}
+
+/** The picture (the first frame of an animation) as PNG, under the same name; null if it cannot be read. */
+async function asPng(file: File): Promise<File | null> {
+  try {
+    const image = await createImageBitmap(file);
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    canvas.getContext('2d')!.drawImage(image, 0, 0);
+    image.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    return blob && new File([blob], file.name, { type: 'image/png' });
+  } catch {
+    return null;
+  }
 }
 
 /** A Visio package under another name. */
@@ -121,7 +151,7 @@ function pictureDiagram(name: string, bytes: Uint8Array): { diagram: Diagram; re
     const size = svgSize(clean);
     return imageDiagram(name, 'image/svg+xml', clean, { width: size.width || 800, height: size.height || 600 });
   }
-  throw new Error('Not a diagram file, draw.io file or picture (supported: .json, .drawio, .xml, .png, .svg, .jpg)');
+  throw new Error('Not a diagram file, draw.io file or picture (supported: .json, .drawio, .xml, .png, .svg, .jpg, .bmp, .gif, .webp)');
 }
 
 function dialog(id: string): HTMLDialogElement {

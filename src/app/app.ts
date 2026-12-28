@@ -7,6 +7,7 @@ import { diagramBounds, esc, exportHtml, exportJson, exportSvg } from './render.
 import { prefs, loadCustomIcons, saveCustomIcons, saveTab, deleteTab, saveWorkspace, loadWorkspace } from './store.ts';
 import { openAdmin } from './admin.ts';
 import { OPEN_ACCEPT, openFile } from './importer.ts';
+import { pastedPicture } from './paste-picture.ts';
 import { placeStep } from './steps.ts';
 import { APP_VERSION, CHANGELOG } from './changelog.ts';
 import { keyFits, protect, sign, unlock, type EditKey } from './protect.ts';
@@ -170,7 +171,7 @@ export class App {
   <input id="diagram-name" class="name" aria-label="Diagram name" maxlength="200">
   <div class="tb-group">
     <button data-act="new" title="New diagram in a new tab">New</button>
-    <button data-act="open" title="Open a diagram (.json), a Visio drawing or stencil (.vsdx, .vssx), a draw.io file (.drawio, .xml, or PNG/SVG exported from draw.io) or a picture to trace">Open / Import</button>
+    <button data-act="open" title="Open a diagram (.json), a Visio drawing or stencil (.vsdx, .vssx), a draw.io file (.drawio, .xml, or PNG/SVG exported from draw.io) or a picture to trace. A copied picture can be pasted with Ctrl+V">Open / Import</button>
     <button data-act="save" title="Save self-contained diagram (.json) (Ctrl+S)">Save</button>
     <div class="menu"><button data-act="export-menu" aria-haspopup="true">Export ▾</button>
       <div class="menu-list" hidden>
@@ -609,7 +610,8 @@ export class App {
 
   /** A tab nothing was done with. One opened from a file, even an empty one, is not. */
   private isBlank(doc: Doc): boolean {
-    return !doc.fileName && !doc.diagram.nodes.length && !doc.diagram.edges.length && !doc.undoStack.length && !doc.redoStack.length;
+    // A password makes even an empty diagram one to keep: an opened file or picture must not replace it.
+    return !doc.diagram.protection && !doc.fileName && !doc.diagram.nodes.length && !doc.diagram.edges.length && !doc.undoStack.length && !doc.redoStack.length;
   }
 
   private saveView(): void {
@@ -1601,16 +1603,19 @@ export class App {
       e.preventDefault();
     });
     document.addEventListener('paste', (e) => {
-      if (!e.clipboardData || textField(e) || this.readOnly) return;
+      if (!e.clipboardData || textField(e)) return;
       const text = e.clipboardData.getData('text/plain');
-      if (!text || text.length > 64 * 1024 * 1024 || !text.trimStart().startsWith('{')) return;
-      let fragment: Diagram;
-      try {
-        fragment = validateDiagram(JSON.parse(text));
-      } catch {
+      const fragment = pastedItems(text);
+      if (!fragment) {
+        // A picture opens in a tab of its own, like a picture file, so a view-only diagram allows it too.
+        // A click beside an open dialog can leave the focus outside it, hence the second check.
+        const picture = document.querySelector('dialog[open]') ? null : pastedPicture(e.clipboardData);
+        if (!picture) return;
+        e.preventDefault();
+        void this.importFile(picture);
         return;
       }
-      if (!fragment.nodes.length && !fragment.edges.length) return;
+      if (this.readOnly) return;
       e.preventDefault();
       const count = this.lastPaste?.text === text ? this.lastPaste.count + 1 : 0;
       this.lastPaste = { text, count };
@@ -1895,6 +1900,17 @@ const DISTRIBUTE_BUTTONS: Array<['horizontal' | 'vertical', string, string]> = [
 
 function glyphButton([how, title, path]: [string, string, string], enabled: boolean): string {
   return `<button class="glyph" data-arrange="${how}" title="${title}" aria-label="${title}"${enabled ? '' : ' disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>`;
+}
+
+/** The shapes and lines in copied text, if it is this app's diagram JSON. */
+function pastedItems(text: string): Diagram | null {
+  if (!text || text.length > 64 * 1024 * 1024 || !text.trimStart().startsWith('{')) return null;
+  try {
+    const d = validateDiagram(JSON.parse(text));
+    return d.nodes.length || d.edges.length ? d : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Align and distribute buttons for `shapes` shapes, `movable` of them unlocked. */
