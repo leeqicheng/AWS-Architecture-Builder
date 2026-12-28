@@ -418,7 +418,8 @@ function boxStyle(doc: Doc, shape: Shape, kind: string, filled: boolean, lined: 
     stroke: lineShown ? color(doc, cellOf(doc, shape, 'LineStyle', 'LineColor'), DEFAULT_LINE) : 'none',
     dash: lineShown ? dashOf(linePattern) : '',
     fontColor: color(doc, rowCell(doc, shape, 'Character', 'Color'), DEFAULT_TEXT),
-    fontSize: size >= 4 && size <= 200 ? Math.round(size * 100) / 100 : 12,
+    // Small lettering stays small (3 pt is 3.99999 px, under the app's smallest size of 4).
+    fontSize: size > 0 ? Math.min(200, Math.max(4, Math.round(size * 100) / 100)) : 12,
     ...(Number(rowCell(doc, shape, 'Character', 'Style') ?? 0) & 1 ? { bold: true } : {}),
     align: horz === '0' ? 'left' : horz === '2' ? 'right' : 'center',
     valign: vert === '0' ? 'top' : vert === '2' ? 'bottom' : 'middle',
@@ -493,8 +494,8 @@ function fileShape(name: string, parts: Part[], box: Box): FileShape | null {
   for (const part of parts) {
     const d = formatPath(part.segments.map((s) => ({ c: s.c, p: s.p.map(norm) }) as Segment));
     const last = paths[paths.length - 1];
-    // Sections drawn alike share one path; filled ones stay apart so that they do not cut each other out.
-    if (last && !part.fill && !last.fill && last.stroke === part.stroke) last.d += d;
+    // Sections drawn alike share one path: as in Visio, where filled ones overlap they cut a hole.
+    if (last && last.fill === part.fill && last.stroke === part.stroke) last.d += d;
     else paths.push({ d, fill: part.fill, stroke: part.stroke });
   }
   return sanitizeFileShape({ name: name || 'Shape', w: box.w, h: box.h, paths });
@@ -548,9 +549,16 @@ function placeText(doc: Doc, page: Page, shape: Shape, label: string): void {
   const over = shape.group && shape.children.some((c) => page.nodeOf.has(c.id));
   const outside = !!block && !!own && (block.x + block.w / 2 < own.x || block.x + block.w / 2 > own.x + own.w || block.y + block.h / 2 < own.y || block.y + block.h / 2 > own.y + own.h);
   const bare = own?.box?.shape === 'text';
-  if (!over && !outside && !(bare && block)) return;
   const style = boxStyle(doc, shape, 'text', false, false);
-  const at = fitText(block ?? tidy(bounds(corners(shape))), label, style.fontSize);
+  // Blank lines around the words are how a caption is often pushed under (or over) its picture.
+  const raw = (shape.sheet.text ?? '').replace(/\r\n?|\u2028/g, '\n');
+  const lead = /^\n*/.exec(raw)![0].length;
+  const trail = /[\s\n]*$/.exec(raw)![0].split('\n').length - 1;
+  const down = Math.abs(lead - trail) >= 2 ? ((lead - trail) * style.fontSize * 1.2) / 2 : 0;
+  const pushed = !!own && Math.abs(down) > own.h / 4;
+  if (!over && !outside && !pushed && !(bare && block)) return;
+  const fitted = fitText(block ?? tidy(bounds(corners(shape))), label, style.fontSize);
+  const at = down ? tidy({ ...fitted, y: fitted.y + down }) : fitted;
   if (bare) {
     d.nodes.splice(d.nodes.indexOf(own!), 1);
     d.nodes.push(Object.assign(own!, at));
@@ -582,6 +590,10 @@ interface Page {
   containers: DiagramNode[];
   /** Drawing order of each box, to tell which boxes a line was drawn on top of. */
   order: Map<string, number>;
+  /** Filled boxes that the file draws lines over. */
+  under: Set<DiagramNode>;
+  /** Saved by this app, which routes its lines afresh. */
+  own: boolean;
   /** Step badges pointing at shape ids, and boundary header icons, settled when everything is read. */
   later: Array<() => void>;
 }
@@ -663,7 +675,8 @@ async function place(pkg: Package, doc: Doc, page: Page, shape: Shape, top: bool
     }
     if (!ref) {
       doc.notes.add(`A picture${label ? ` "${label.slice(0, 40)}"` : ''} of a kind that cannot be shown (such as EMF or WMF) is a labelled box`);
-      add({ type: 'box', ...at, label: label || shape.name || 'Picture', box: { ...boxStyle(doc, shape, 'rect', false, true), stroke: DEFAULT_LINE, dash: '6 4' } });
+      // A small one gets no made-up name: it would be written over the shapes around it.
+      add({ type: 'box', ...at, label: label || (at.w >= 96 ? shape.name || 'Picture' : ''), box: { ...boxStyle(doc, shape, 'rect', false, true), stroke: DEFAULT_LINE, dash: '6 4' } });
     } else if (marker !== 'Picture' && (marker === 'Icon' || label || page.targets.has(shape.id) || (at.w <= 128 && at.h <= 128))) {
       // Small or labelled pictures behave as icons: they keep their label, and lines meet them.
       add({ type: 'icon', ...at, iconRef: ref });
@@ -719,10 +732,11 @@ async function place(pkg: Package, doc: Doc, page: Page, shape: Shape, top: bool
   // A group that draws more than its own outline is not a mere container.
   if (candidate && shape.children.every((c) => !page.nodeOf.has(c.id))) page.containers.push(candidate);
   if (label && !marker && !shape.foreign) placeText(doc, page, shape, label);
-  // Lines glued to a group that draws nothing itself go to its first part.
-  if (!own) {
-    const first = shape.children.map((c) => page.nodeOf.get(c.id)).find(Boolean);
-    if (first) page.nodeOf.set(shape.id, first);
+  // Lines glued to a group that draws only its caption, or nothing, go to its largest part.
+  if (!own || (shape.group && byId(d, own)?.box?.shape === 'text')) {
+    const parts = shape.children.map((c) => byId(d, page.nodeOf.get(c.id))).filter((n): n is DiagramNode => !!n && n.box?.shape !== 'text');
+    const largest = parts.sort((a, b) => b.w * b.h - a.w * a.h)[0];
+    if (largest) page.nodeOf.set(shape.id, largest.id);
   }
 }
 
@@ -736,28 +750,54 @@ function count(doc: Doc, s: Shape): void {
   add('shadows', Number(value(s.sheet, 'ShdwPattern') ?? 0) > 0);
 }
 
+/** The corners of a connector drawn with straight pieces only, from its beginning to its end; else null. */
+function turns(parts: Part[], begin: Pt, finish: Pt): Pt[] | null {
+  if (parts.length !== 1) return null;
+  const segments = parts[0].segments;
+  if (segments.some((s, i) => s.c !== (i ? 'L' : 'M'))) return null;
+  const path = segments.map((s) => s.p[0] as Pt);
+  const far = (p: Pt, q: Pt) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  if (far(path[0], finish) < far(path[0], begin)) path.reverse();
+  // Points that do not turn the line are not corners.
+  for (let i = path.length - 2; i > 0; i--) {
+    const [[ax, ay], [x, y], [bx, by]] = [path[i - 1], path[i], path[i + 1]];
+    if (Math.abs((x - ax) * (by - ay) - (y - ay) * (bx - ax)) <= 2 * Math.hypot(bx - ax, by - ay)) path.splice(i, 1);
+  }
+  return path;
+}
+
 function connect(doc: Doc, page: Page, s: Shape, connects: Map<string, { from?: Connect; to?: Connect }>): void {
   const d = page.diagram;
   const at = (x: string, y: string) => apply(s.parent, [num(s.sheet, x, 0), num(s.sheet, y, 0)]);
-  const a = at('BeginX', 'BeginY');
-  const b = at('EndX', 'EndY');
+  const parts = geometry(doc, s);
+  // Without a pin the outline cannot be placed, and only the ends are known.
+  const placed = s.sheet.cells.has('PinX') && s.sheet.cells.has('PinY');
+  const path = placed ? turns(parts, at('BeginX', 'BeginY'), at('EndX', 'EndY')) : null;
+  // What is drawn is what counts: some tools write ends that their own outline does not have.
+  const drawnEnd = (cell: Pt, p: Pt | undefined) => (p && Math.hypot(p[0] - cell[0], p[1] - cell[1]) > 2 ? p : cell);
+  const a = drawnEnd(at('BeginX', 'BeginY'), path?.[0]);
+  const b = drawnEnd(at('EndX', 'EndY'), path?.[path.length - 1]);
   const c = connects.get(s.id);
-  const end = (link: Connect | undefined, p: Pt): { id: string; side?: Side; point?: { x: number; y: number } } => {
-    const id = link ? page.nodeOf.get(link.sheet) : undefined;
-    const n = byId(d, id);
-    if (n && n.type !== 'step' && n.type !== 'legend') {
-      // Glued to a connection point: that side. Glued to the shape itself: the app chooses.
-      return { id: n.id, ...(link!.cell.startsWith('Connections') ? { side: nearestSide(n, p[0], p[1]) } : {}) };
-    }
-    return { id: '', point: { x: Math.round(p[0] * 100) / 100, y: Math.round(p[1] * 100) / 100 } };
+  const round = ([x, y]: Pt) => ({ x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 });
+  const linked = (link: Connect | undefined) => {
+    const n = byId(d, link ? page.nodeOf.get(link.sheet) : undefined);
+    return n && n.type !== 'step' && n.type !== 'legend' ? n : undefined;
   };
-  const from = end(c?.from, a);
-  const to = end(c?.to, b);
+  const inside = (n: DiagramNode | undefined, [x, y]: Pt) => !!n && x > n.x - 2 && x < n.x + n.w + 2 && y > n.y - 2 && y < n.y + n.h + 2;
+  const ends = [linked(c?.from), linked(c?.to)];
+  const bends = page.own || !path ? [] : path.slice(1, -1).filter((p) => !inside(ends[0], p) && !inside(ends[1], p)).slice(0, 20);
+  const end = (link: Connect | undefined, n: DiagramNode | undefined, p: Pt): { id: string; side?: Side; point?: { x: number; y: number } } => {
+    // Glued to a connection point, or met by a line that keeps its corners: that side. Else the app chooses.
+    if (n) return { id: n.id, ...(link!.cell.startsWith('Connections') || bends.length ? { side: nearestSide(n, p[0], p[1]) } : {}) };
+    return { id: '', point: round(p) };
+  };
+  const from = end(c?.from, ends[0], a);
+  const to = end(c?.to, ends[1], b);
   const begin = Number(cellOf(doc, s, 'LineStyle', 'BeginArrow') ?? 0) > 0;
   const finish = Number(cellOf(doc, s, 'LineStyle', 'EndArrow') ?? 0) > 0;
   const arrowheads: Arrowheads = begin ? (finish ? 'both' : 'start') : finish ? 'end' : 'none';
-  const parts = geometry(doc, s);
-  const straight = parts.length === 1 && parts[0].segments.length === 2 && parts[0].segments[1].c === 'L' && Math.abs(a[0] - b[0]) > 1 && Math.abs(a[1] - b[1]) > 1;
+  const single = parts.length === 1 && parts[0].segments.length === 2 && parts[0].segments[1].c === 'L';
+  const straight = (path ? path.length === 2 : single) && Math.abs(a[0] - b[0]) > 1 && Math.abs(a[1] - b[1]) > 1;
   const label = textOf(s).slice(0, 200);
   const edge: DiagramEdge = {
     id: newId('e'),
@@ -771,28 +811,59 @@ function connect(doc: Doc, page: Page, s: Shape, connects: Map<string, { from?: 
     ...(Number(cellOf(doc, s, 'LineStyle', 'LinePattern') ?? 1) > 1 ? { dashed: true } : {}),
     ...(arrowheads !== 'end' ? { arrowheads } : {}),
     ...(straight ? { route: 'straight' as const } : {}),
+    ...(bends.length ? { points: bends.map(round) } : {}),
   };
   d.edges.push(edge);
   page.nodeOf.delete(s.id);
-  uncover(doc, page, s, a, b, [from.id, to.id]);
+  const drawn = placed ? pointsOf(parts) : [];
+  uncover(page, s, drawn.length > 1 ? drawn : [a, b], [from.id, to.id]);
 }
 
+const isWhite = (colour: string) => /^#f{6}$/i.test(colour);
+
 /**
- * The app draws lines under boxes, Visio in the file's order. A white box that a later line runs across is
- * left unfilled: it looks the same on the white canvas and the line stays visible.
+ * The app draws lines under boxes, Visio in the file's order. A box that a later line runs across is noted:
+ * a white one is left unfilled (it looks the same on the white canvas), others are put behind the lines.
  */
-function uncover(doc: Doc, page: Page, s: Shape, a: Pt, b: Pt, ends: string[]): void {
-  const along = Array.from({ length: 19 }, (_, i) => [a[0] + ((b[0] - a[0]) * (i + 1)) / 20, a[1] + ((b[1] - a[1]) * (i + 1)) / 20]);
+function uncover(page: Page, s: Shape, path: Pt[], ends: string[]): void {
+  const along = path.slice(1).flatMap(([x, y], i) => Array.from({ length: 19 }, (_, k) => [path[i][0] + ((x - path[i][0]) * (k + 1)) / 20, path[i][1] + ((y - path[i][1]) * (k + 1)) / 20]));
   for (const n of page.diagram.nodes) {
     if (n.type !== 'box' || !n.box || n.box.fill === 'none' || n.box.shape === 'text' || ends.includes(n.id)) continue;
     if ((page.order.get(n.id) ?? Infinity) > s.order) continue;
     if (!along.some(([x, y]) => x > n.x + 2 && x < n.x + n.w - 2 && y > n.y + 2 && y < n.y + n.h - 2)) continue;
-    if (/^#f{6}$/i.test(n.box.fill)) n.box.fill = 'none';
-    else doc.notes.add('A line drawn across a filled shape is hidden behind it');
+    if (isWhite(n.box.fill)) n.box.fill = 'none';
+    else page.under.add(n);
   }
 }
 
-async function convertPage(pkg: Package, doc: Doc, part: string, height: number, name: string): Promise<Diagram> {
+/**
+ * Puts filled shapes that lines cross, or that hold other things, behind the lines, with every filled shape
+ * lying under one of them. A picture on such a fill becomes an icon, which is drawn over it.
+ */
+function layer(page: Page): void {
+  const nodes = page.diagram.nodes;
+  const order = (n: DiagramNode) => page.order.get(n.id) ?? Infinity;
+  const overlaps = (a: DiagramNode, b: DiagramNode) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const holds = (a: DiagramNode, b: DiagramNode) => {
+    const [x, y] = [b.x + b.w / 2, b.y + b.h / 2];
+    return a !== b && b.w * b.h < 0.8 * a.w * a.h && order(b) > order(a) && x > a.x && x < a.x + a.w && y > a.y && y < a.y + a.h;
+  };
+  const filled = nodes.filter((n) => n.type === 'box' && n.box!.shape !== 'text' && n.box!.fill !== 'none');
+  const behind = nodes.filter((n) => n.type === 'group' && n.style!.fill !== 'none');
+  for (const n of [...filled].sort((a, b) => order(b) - order(a))) {
+    const lined = page.under.has(n) || (!isWhite(n.box!.fill) && nodes.some((m) => holds(n, m)));
+    if (!lined && !behind.some((m) => order(m) > order(n) && overlaps(m, n))) continue;
+    n.box!.behind = true;
+    behind.push(n);
+  }
+  for (const n of nodes) {
+    if (n.type !== 'image' || !behind.some((m) => order(m) < order(n) && overlaps(m, n))) continue;
+    n.type = 'icon';
+    n.label = '';
+  }
+}
+
+async function convertPage(pkg: Package, doc: Doc, part: string, height: number, name: string, own: boolean): Promise<Diagram> {
   const root = await pkg.xml(part);
   if (!root) throw new Error('A page of the drawing is missing from the file');
   const rels = await pkg.rels(part);
@@ -809,7 +880,7 @@ async function convertPage(pkg: Package, doc: Doc, part: string, height: number,
     glued.add(FromSheet);
     targets.add(ToSheet);
   }
-  const page: Page = { diagram: emptyDiagram(name), nodeOf: new Map(), pictures: new Map(), connectors: [], glued, targets, containers: [], order: new Map(), later: [] };
+  const page: Page = { diagram: emptyDiagram(name), nodeOf: new Map(), pictures: new Map(), connectors: [], glued, targets, containers: [], order: new Map(), under: new Set(), own, later: [] };
   const matrix: Matrix = [PX, 0, 0, -PX, 0, height * PX];
   for (const el of childrenOf(child(root, 'Shapes'), 'Shape')) {
     const shape = resolve(el, { doc, rels, matrix, depth: 0 });
@@ -830,6 +901,7 @@ async function convertPage(pkg: Package, doc: Doc, part: string, height: number,
     node.style = { stroke: b.stroke, fill: b.fill, dash: b.dash, labelColor: b.fontColor, strokeWidth: b.strokeWidth ?? 2 };
     delete node.box;
   }
+  layer(page);
   if (d.nodes.some((n) => n.type === 'group')) reparentAll(d);
   return validateDiagram(d);
 }
@@ -912,6 +984,9 @@ export async function readVsdx(bytes: Uint8Array, file = 'drawing.vsdx'): Promis
     }
   }
 
+  const app = await pkg.bytes('docProps/app.xml', LIMITS.xml);
+  const own = !!app && new TextDecoder().decode(app.subarray(0, 4096)).includes('AWS Architecture Builder');
+
   const pages: VisioResult['pages'] = [];
   const pagesPart = partOf('/pages');
   if (pagesPart && !stencil) {
@@ -926,7 +1001,7 @@ export async function readVsdx(bytes: Uint8Array, file = 'drawing.vsdx'): Promis
       const sheet = child(p, 'PageSheet');
       const height = Number(childrenOf(sheet, 'Cell').find((c) => c.attrs.N === 'PageHeight')?.attrs.V ?? 11);
       if (childrenOf(sheet, 'Section').some((s) => s.attrs.N === 'Layer')) doc.notes.add('Layers are not kept: every shape is shown');
-      const diagram = await convertPage(pkg, doc, part, Number.isFinite(height) && height > 0 && height < 10_000 ? height : 11, name);
+      const diagram = await convertPage(pkg, doc, part, Number.isFinite(height) && height > 0 && height < 10_000 ? height : 11, name, own);
       if (diagram.nodes.length || diagram.edges.length) pages.push({ name, diagram });
       else if (all.length > 1) doc.notes.add(`Page "${name}" is empty`);
     }

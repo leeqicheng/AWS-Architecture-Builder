@@ -7,7 +7,7 @@ import type { IconLibrary } from '../icon-library/library.ts';
 import { bytesToBase64, pngSize } from '../icon-library/core/svg.ts';
 import { AddonError } from './addons.ts';
 import { recogniseText } from './ocr.ts';
-import { backgroundColour, commonColour, flatten, hex, isDark, type Rect } from './image-raster.ts';
+import { backgroundColour, commonColour, flatten, glyphError, hex, isDark, tileGlyph, type Rect } from './image-raster.ts';
 import { buildDiagram, readStructure, type FoundIcon } from './image-build.ts';
 import { assignText, textBlocksFromOcr } from './image-text.ts';
 import { newId, randomKey, type Diagram } from './model.ts';
@@ -18,6 +18,8 @@ interface IconTemplate {
   pixels: Uint8ClampedArray;
   /** A sharper sample, for telling close candidates apart. */
   fine: Uint8ClampedArray;
+  /** The white drawing of a tile icon, for matching it in other colours. */
+  glyph: Float32Array | null;
   /** Bounds of the coloured artwork, as fractions of the full image. */
   ink: Rect;
 }
@@ -25,6 +27,8 @@ interface IconTemplate {
 const SAMPLE = 24;
 const FINE = 48;
 const TEMPLATE_SIZE = 72;
+const GLYPH_ERROR = 0.085;
+const GLYPH_MARGIN = 0.01;
 const MAX_SCAN_SIDE = 2000;
 /** The longest side text recognition is given. */
 const MAX_TEXT_SIDE = 3200;
@@ -97,7 +101,8 @@ async function buildTemplates(lib: IconLibrary): Promise<IconTemplate[]> {
       ctx.drawImage(image, 0, 0, w, h);
       const box = colourBounds(ctx.getImageData(0, 0, w, h));
       if (!box || box.w < 10 || box.h < 10) continue;
-      result.push({ id: item.id, name: item.name, pixels: sample(thumb, ctx.canvas, box), fine: sample(sharp, ctx.canvas, box),
+      const fine = sample(sharp, ctx.canvas, box);
+      result.push({ id: item.id, name: item.name, pixels: sample(thumb, ctx.canvas, box), fine, glyph: tileGlyph(fine),
         ink: { x: box.x / w, y: box.y / h, w: box.w / w, h: box.h / h } });
     }
   }
@@ -138,6 +143,17 @@ function candidates({ width, height, data }: ImageData): Rect[] {
     result.push({ x: x0, y: y0, w, h });
   }
   return result.sort((a, b) => b.w * b.h - a.w * a.h).slice(0, 150);
+}
+
+/** A tile whose colour matches no icon, told by its white drawing alone: closer and clearer than others. */
+function identifyGlyph(sharp: Uint8ClampedArray, catalogue: IconTemplate[]): IconTemplate | undefined {
+  const glyph = tileGlyph(sharp);
+  if (!glyph) return undefined;
+  const scores = catalogue.flatMap((icon) => (icon.glyph ? [{ icon, error: glyphError(glyph, icon.glyph) }] : [])).sort((a, b) => a.error - b.error);
+  const best = scores[0];
+  if (!best || best.error > GLYPH_ERROR) return undefined;
+  const second = scores.find(({ icon }) => icon.name !== best.icon.name);
+  return !second || second.error - best.error >= GLYPH_MARGIN ? best.icon : undefined;
 }
 
 /** Mean difference of two samples, 0 to 1. */
@@ -213,7 +229,9 @@ export async function convertFlatImage(file: File, lib: IconLibrary, options: Co
     await step('Looking for AWS icons…');
     const found: FoundIcon[] = [];
     const boxes = candidates(data);
-    if (boxes.length) {
+    /** Looks each place up among the icons and adds the ones recognised to `found`. */
+    const match = async (places: Rect[]) => {
+      if (!places.length) return;
       let pending = templates.get(lib);
       if (!pending) {
         pending = buildTemplates(lib);
@@ -225,17 +243,24 @@ export async function convertFlatImage(file: File, lib: IconLibrary, options: Co
       thumb.imageSmoothingQuality = 'high';
       const detail = canvas(FINE, FINE);
       detail.imageSmoothingQuality = 'high';
-      for (const [i, box] of boxes.entries()) {
+      for (const [i, box] of places.entries()) {
         if (i % 10 === 9) await pause(signal);
-        const icon = identify(sample(thumb, source.canvas, box), () => sample(detail, source.canvas, box), catalogue);
+        let icon = identify(sample(thumb, source.canvas, box), () => sample(detail, source.canvas, box), catalogue);
+        // A square tile in an earlier AWS colour.
+        if (!icon && Math.abs(box.w - box.h) <= 0.1 * box.w) icon = identifyGlyph(sample(detail, source.canvas, box), catalogue);
         if (!icon) continue;
         const w = box.w / icon.ink.w, h = box.h / icon.ink.h;
         found.push({ id: icon.id, name: icon.name, rect: { x: box.x - icon.ink.x * w, y: box.y - icon.ink.y * h, w, h } });
       }
-    }
+    };
+    await match(boxes);
 
     await step('Reading shapes and lines…');
-    const structure = readStructure(raster, bg, found);
+    let structure = readStructure(raster, bg, found);
+    // A tile on a coloured fill runs into it above; as a filled square among the shapes it stands apart.
+    const before = found.length;
+    await match(structure.shapes.filter((s) => s.fill && !s.boundary && s.w >= 16 && s.w <= 160 && Math.abs(s.w - s.h) <= 0.1 * s.w));
+    if (found.length > before) structure = readStructure(raster, bg, found);
     const stem = file.name.replace(/\.[^.]+$/, '');
     const { diagram, paths } = buildDiagram(structure, scale, stem);
 

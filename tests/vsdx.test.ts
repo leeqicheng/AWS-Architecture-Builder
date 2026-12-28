@@ -7,7 +7,7 @@ import { flatten } from '../src/app/outline.ts';
 import { SHAPES } from '../src/app/shapes.ts';
 import { renderNodes, exportSvg, exportJson } from '../src/app/render.ts';
 import { routeAll } from '../src/app/routing.ts';
-import { emptyDiagram, validateDiagram, type Diagram, type DiagramNode } from '../src/app/model.ts';
+import { emptyDiagram, layerOf, validateDiagram, type Diagram, type DiagramNode } from '../src/app/model.ts';
 import { Artwork, restoreSnapshot, snapshot } from '../src/app/history.ts';
 import { insertFragment, selectedFragment } from '../src/app/clipboard.ts';
 import { protect, unlock } from '../src/app/protect.ts';
@@ -397,5 +397,70 @@ describe('inherited styles, groups and free lines', () => {
     expect(d.edges[0].dashed).toBeUndefined();
     // The app draws boxes over lines, so the white box underneath is left unfilled.
     expect(d.nodes[0].box!.fill).toBe('none');
+  });
+});
+
+describe('faults found with real drawings', () => {
+  const line = (id: number, from: [number, number], to: [number, number], extra = '') => {
+    const [w, h] = [to[0] - from[0], to[1] - from[1]];
+    return `<Shape ID="${id}">${c('BeginX', from[0])}${c('BeginY', from[1])}${c('EndX', to[0])}${c('EndY', to[1])}${c('PinX', from[0] + w / 2)}${c('PinY', from[1] + h / 2)}${c('Width', w)}${c('Height', h)}${c('LocPinX', w / 2)}${c('LocPinY', h / 2)}${extra || geo(poly([0, 0], [w, h]), 0, { NoFill: 1 })}</Shape>`;
+  };
+  const read = async (shapes: string, extra: { connects?: string; rels?: [string, string][] } = {}) =>
+    (await readVsdx(makeVsdx({ pages: [{ name: 'P', shapes, ...extra }], media: { 'image1.png': PNG } }), 'x.vsdx')).pages[0].diagram;
+
+  it('puts a filled shape that lines cross behind them, with what lies under it', async () => {
+    const d = await read(
+      shape(1, 4, 4, 6, 4, rectGeo(6, 4) + c('FillForegnd', '#e4ffff') + text('Cloud')) +
+        shape(2, 3, 4, 2, 2, rectGeo(2, 2) + c('FillForegnd', '#f7cbac') + text('VPC')) +
+        shape(3, 3, 4, 0.5, 0.5, rectGeo(0.5, 0.5) + c('FillForegnd', '#d86613') + text('Server')) +
+        shape(4, 9, 4, 1, 1, rectGeo(1, 1) + c('FillForegnd', '#d86613') + text('Apart')) +
+        `<Shape ID="5" Type="Foreign">${c('PinX', 5.5)}${c('PinY', 4)}${c('Width', 0.5)}${c('Height', 0.5)}<ForeignData ForeignType="Bitmap" CompressionType="PNG"><Rel r:id="rId1"/></ForeignData></Shape>` +
+        line(6, [3.25, 4], [8.5, 4]),
+      { rels: [['image', '../media/image1.png']] },
+    );
+    const by = (label: string) => d.nodes.find((n) => n.label === label)!;
+    expect(['Cloud', 'VPC', 'Server', 'Apart'].map((l) => !!by(l).box!.behind)).toEqual([true, true, false, false]);
+    expect(by('Cloud').box!.fill).toBe('#e4ffff');
+    // Behind the lines means under the icon layer, outermost first; the picture on the fill stays in sight.
+    expect([by('Cloud'), by('VPC'), by('Server')].map(layerOf)).toEqual(['group', 'group', 'icon']);
+    expect(renderNodes(lib, d, 'icon')).not.toContain('Cloud');
+    expect(renderNodes(lib, d, 'group').indexOf('Cloud')).toBeLessThan(renderNodes(lib, d, 'group').indexOf('VPC'));
+    expect(d.nodes.find((n) => n.iconRef)!.type).toBe('icon');
+    expect(validateDiagram(JSON.parse(JSON.stringify(d)))).toEqual(d);
+  });
+
+  it('cuts holes where filled parts of one shape overlap', async () => {
+    const d = await read(shape(1, 2, 2, 1, 1, rectGeo(1, 1) + geo(poly([0.25, 0.25], [0.75, 0.25], [0.5, 0.75], [0.25, 0.25]), 1) + c('FillForegnd', '#3b48cc')));
+    expect(fileShape(d, d.nodes[0]).paths).toHaveLength(1);
+    expect(fileShape(d, d.nodes[0]).paths[0].d.match(/M/g)).toHaveLength(2);
+  });
+
+  it('keeps small lettering small', async () => {
+    const tiny = (size: number) => `<Section N="Character"><Row IX="0">${c('Size', size)}</Row></Section>`;
+    const d = await read(shape(1, 2, 2, 1, 1, rectGeo(1, 1) + tiny(3 / 72) + text('three')) + shape(2, 4, 2, 1, 1, rectGeo(1, 1) + tiny(1 / 72) + text('one')));
+    expect(d.nodes.map((n) => n.box!.fontSize)).toEqual([4, 4]);
+  });
+
+  it('runs a connector where it is drawn, keeping its corners', async () => {
+    // The ends say (1,1) to (5,5); the outline, which is what Visio shows, goes right and then up to (3,3).
+    const bent = `<Shape ID="1">${c('BeginX', 1)}${c('BeginY', 1)}${c('EndX', 5)}${c('EndY', 5)}${c('PinX', 2)}${c('PinY', 2)}${c('Width', 2)}${c('Height', 2)}${c('LocPinX', 1)}${c('LocPinY', 1)}${geo(poly([0, 0], [1, 0], [2, 0], [2, 2]), 0, { NoFill: 1 })}</Shape>`;
+    const d = await read(bent);
+    expect(d.edges[0]).toMatchObject({ fromPoint: { x: 96, y: 672 }, toPoint: { x: 288, y: 480 }, points: [{ x: 288, y: 672 }] });
+    expect(d.edges[0].route).toBeUndefined();
+  });
+
+  it('glues a line meeting a captioned group to its drawing, not to the caption', async () => {
+    const d = await read(
+      `<Shape ID="1" Type="Group">${c('PinX', 2)}${c('PinY', 2)}${c('Width', 1)}${c('Height', 1)}${c('LocPinX', 0.5)}${c('LocPinY', 0.5)}${text('Server')}<Shapes>${shape(2, 0.5, 0.5, 1, 1, rectGeo(1, 1))}</Shapes></Shape>` + line(3, [2.5, 2], [5, 2]),
+      { connects: '<Connect FromSheet="3" FromCell="BeginX" ToSheet="1" ToCell="PinX"/>' },
+    );
+    const drawing = d.nodes.find((n) => n.box!.shape !== 'text')!;
+    expect(d.edges[0].from).toBe(drawing.id);
+  });
+
+  it('puts a caption pushed down by blank lines under its drawing', async () => {
+    const d = await read(`<Shape ID="1" Type="Group">${c('PinX', 2)}${c('PinY', 2)}${c('Width', 1)}${c('Height', 1)}${c('LocPinX', 0.5)}${c('LocPinY', 0.5)}${text('\n\n\n\n\n\nDrivers')}<Shapes>${shape(2, 0.5, 0.5, 1, 1, rectGeo(1, 1))}</Shapes></Shape>`);
+    const [drawing, caption] = [d.nodes.find((n) => n.box!.shape !== 'text')!, d.nodes.find((n) => n.label === 'Drivers')!];
+    expect(caption.y + caption.h / 2).toBeGreaterThan(drawing.y + drawing.h * 0.8);
   });
 });
