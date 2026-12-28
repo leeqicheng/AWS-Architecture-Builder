@@ -19,6 +19,8 @@ import { showShortcuts } from './shortcuts.ts';
 import { inlineEdit, type InlineEdit } from './inline-edit.ts';
 import { dropIndex, followOrder, moveItem } from './tab-order.ts';
 import { SHAPE_GROUPS, SHAPES, searchShapes, shapeById, type ShapeDef } from './shapes.ts';
+import { addFileShape, FILE_PREFIX, fileShapeOf, scalePath, type FileShape, type FileShapes } from './file-shapes.ts';
+import { exportVsdx } from './vsdx-export.ts';
 
 /** One open diagram (a tab): its content, history, selection and view. */
 interface Doc {
@@ -86,6 +88,11 @@ export class App {
   private savingDraft = false;
   private draftFailed = false;
   private lastPaste?: { text: string; count: number };
+  /** A passing message in the status bar. */
+  private notice = '';
+  private noticeTimer = 0;
+  /** What the Shapes tab last listed under "From this file". */
+  private paletteShown = '';
   tab: TabId | 'shapes' = 'all';
   query = '';
   category = '';
@@ -160,13 +167,14 @@ export class App {
   <input id="diagram-name" class="name" aria-label="Diagram name" maxlength="200">
   <div class="tb-group">
     <button data-act="new" title="New diagram in a new tab">New</button>
-    <button data-act="open" title="Open a diagram (.json), a draw.io file (.drawio, .xml, or PNG/SVG exported from draw.io) or a picture to trace">Open / Import</button>
+    <button data-act="open" title="Open a diagram (.json), a Visio drawing or stencil (.vsdx, .vssx), a draw.io file (.drawio, .xml, or PNG/SVG exported from draw.io) or a picture to trace">Open / Import</button>
     <button data-act="save" title="Save self-contained diagram (.json) (Ctrl+S)">Save</button>
     <div class="menu"><button data-act="export-menu" aria-haspopup="true">Export ▾</button>
       <div class="menu-list" hidden>
         <button data-act="export-svg">SVG (self-contained)</button>
         <button data-act="export-png">PNG</button>
         <button data-act="export-html">HTML page</button>
+        <button data-act="export-vsdx">Visio (.vsdx)</button>
         <button data-act="save">Diagram JSON (with icons)</button>
       </div></div>
   </div>
@@ -770,12 +778,49 @@ export class App {
     return node.id;
   }
 
+  /**
+   * Adds the shapes of a stencil file to the showing diagram's own, as one undo step, and shows them.
+   * Returns how many are new and how many did not fit.
+   */
+  addFileShapes(shapes: FileShapes, from: string, notes: string[] = []): { added: number; cut: number } {
+    this.finishEditing();
+    if (this.readOnly) throw new Error('This diagram is view-only. Unlock it first, or open the stencil in another tab.');
+    const own = { ...this.diagram.fileShapes };
+    const before = Object.keys(own).length;
+    let cut = 0;
+    for (const [key, shape] of Object.entries(shapes)) if (!addFileShape(own, shape, key)) cut++;
+    const added = Object.keys(own).length - before;
+    if (Object.keys(own).length) this.diagram.fileShapes = own;
+    this.tab = 'shapes';
+    this.query = (this.el.search as HTMLInputElement).value = '';
+    this.commit();
+    this.renderLibrary();
+    this.el.grid.scrollTop = 0;
+    const plural = (n: number) => `${n} shape${n === 1 ? '' : 's'}`;
+    this.say([`Added ${plural(added)} from ${from}`, ...(cut ? [`${plural(cut)} did not fit (limit reached)`] : []), ...notes].join('; '));
+    return { added, cut };
+  }
+
+  /** Shows a message in the status bar for a while. */
+  say(message: string): void {
+    this.notice = message;
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = window.setTimeout(() => ((this.notice = ''), this.updateStatus()), 10_000);
+    this.updateStatus();
+  }
+
+  /** The id of the showing tab. */
+  get tabId(): string {
+    return this.doc.id;
+  }
+
   /** Adds a drawing shape centred at world (x, y). Returns the node id. */
   addShape(shapeId: string, x: number, y: number): string | undefined {
-    const shape = shapeById(shapeId);
-    if (this.readOnly || !shape) return undefined;
-    const { w, h } = shape.defaultSize;
-    const text = shape.id === 'text';
+    const file = fileShapeOf(shapeId, this.diagram.fileShapes);
+    const shape = file ? undefined : shapeById(shapeId);
+    if (this.readOnly || (!shape && !file)) return undefined;
+    const { w, h } = file ? { w: Math.max(8, Math.round(file.w)), h: Math.max(8, Math.round(file.h)) } : shape!.defaultSize;
+    const text = shapeId === 'text';
     const node: DiagramNode = {
       id: newId('n'),
       type: 'box',
@@ -785,7 +830,7 @@ export class App {
       h,
       label: text ? 'Text' : '',
       parentId: null,
-      box: { shape: shape.id, fill: text ? 'none' : '#FFFFFF', stroke: text ? 'none' : '#545B64', dash: '', fontColor: '#232F3E', fontSize: 12, align: 'center', valign: 'middle' },
+      box: { shape: shapeId, fill: text ? 'none' : '#FFFFFF', stroke: text ? 'none' : '#545B64', dash: '', fontColor: '#232F3E', fontSize: 12, align: 'center', valign: 'middle' },
     };
     this.diagram.nodes.push(node);
     reparentAll(this.diagram);
@@ -887,6 +932,9 @@ export class App {
         case 'export-png':
           void this.exportPng();
           break;
+        case 'export-vsdx':
+          void this.exportVisio();
+          break;
         case 'undo':
           this.undo();
           break;
@@ -975,6 +1023,16 @@ export class App {
       await openFile(this, f);
     } catch (err) {
       alert(`Could not open ${f.name}: ${(err as Error).message}`);
+    }
+  }
+
+  async exportVisio(): Promise<void> {
+    const name = `${this.exportStem()}.vsdx`;
+    try {
+      const bytes = await exportVsdx(this.lib, this.diagram);
+      downloadBlob(name, new Blob([bytes as BlobPart], { type: 'application/vnd.ms-visio.drawing' }));
+    } catch (err) {
+      alert(`Could not export to Visio: ${(err as Error).message}`);
     }
   }
 
@@ -1101,13 +1159,23 @@ export class App {
 
   private renderShapeLibrary(): void {
     const found = searchShapes(this.query);
+    const words = this.query.toLowerCase().split(/\s+/).filter(Boolean);
+    // Not offered in a locked diagram: nothing can be added to it.
+    const own = this.readOnly ? [] : Object.entries(this.diagram.fileShapes ?? {}).filter(([, s]) => words.every((w) => s.name.toLowerCase().includes(w)));
+    this.paletteShown = this.paletteKey();
     this.observer?.disconnect();
-    this.el.count.textContent = `${found.length} shape${found.length === 1 ? '' : 's'}`;
+    const count = found.length + own.length;
+    this.el.count.textContent = `${count} shape${count === 1 ? '' : 's'}`;
     this.el.grid.innerHTML =
-      SHAPE_GROUPS.map((group) => {
-        const list = found.filter((s) => s.group === group);
-        return list.length ? `<h4>${group}</h4>${list.map(shapeTileHtml).join('')}` : '';
-      }).join('') || '<p class="empty">No shapes match your search.</p>';
+      (own.length ? `<h4>From this file</h4>${own.map(([key, s]) => fileTileHtml(key, s)).join('')}` : '') +
+        SHAPE_GROUPS.map((group) => {
+          const list = found.filter((s) => s.group === group);
+          return list.length ? `<h4>${group}</h4>${list.map(shapeTileHtml).join('')}` : '';
+        }).join('') || '<p class="empty">No shapes match your search.</p>';
+  }
+
+  private paletteKey(): string {
+    return this.readOnly ? '' : Object.keys(this.diagram.fileShapes ?? {}).join();
   }
 
   private emptyText(): string {
@@ -1307,7 +1375,7 @@ export class App {
       <label class="chk"><input type="checkbox" id="p-lock" ${n.locked ? 'checked' : ''}> Locked</label>
       ${item?.assets.dark && n.type === 'icon' ? `<label>Variant<select id="p-theme"><option value="light">Light</option><option value="dark" ${n.theme === 'dark' ? 'selected' : ''}>Dark</option></select></label>` : ''}
       ${n.type === 'group' ? groupStyleHtml(n) : ''}
-      ${n.type === 'box' ? boxStyleHtml(n) : ''}
+      ${n.type === 'box' ? boxStyleHtml(n, d.fileShapes) : ''}
       ${n.type === 'image' ? '<p class="hint">Pictures are drawn behind everything. Lock it while you trace over it; unlock it to move, resize or delete it.</p>' : ''}
       <p class="muted">Parent: ${parent ? esc(parent.label) : 'canvas'}</p>
       ${ORDER_HTML}
@@ -1585,13 +1653,16 @@ export class App {
   }
 
   updateStatus(): void {
+    // Another tab, an undo or an import changes what "From this file" holds.
+    if (this.tab === 'shapes' && this.paletteShown !== this.paletteKey()) this.renderLibrary();
     this.el.zoom.textContent = `${Math.round(this.editor.view.zoom * 100)}%`;
     const missing = this.diagram.nodes.filter((n) => n.iconRef && !this.lib.resolve(n.iconRef) && !this.diagram.embeddedIcons?.[n.iconRef]).length;
     this.el.status.textContent =
       `${this.diagram.nodes.length} nodes · ${this.diagram.edges.length} connections · AWS icons ${this.lib.installed.manifest.package.version} (offline)` +
       (missing ? ` · ⚠ ${missing} missing icon reference(s)` : '') +
       (this.savingDraft ? ' · Autosaving…' : this.draftFailed ? ' · Autosave failed. Use Save to keep this diagram.' : '') +
-      (this.owner === false ? ' · Open in another window too: changes here are not autosaved. Use Save.' : '');
+      (this.owner === false ? ' · Open in another window too: changes here are not autosaved. Use Save.' : '') +
+      (this.notice ? ` · ${this.notice}` : '');
     const waiting = this.savingDraft || (this.owner === undefined && this.pendingWorkspace);
     this.el.status.dataset.autosave = waiting ? 'pending' : this.draftFailed ? 'failed' : 'ready';
     if (this.owner !== undefined) this.el.status.dataset.owner = String(this.owner);
@@ -1806,12 +1877,15 @@ function groupStyleHtml(n: DiagramNode): string {
   </fieldset>`;
 }
 
-function boxStyleHtml(n: DiagramNode): string {
+function boxStyleHtml(n: DiagramNode, fileShapes: FileShapes = {}): string {
   const b = n.box!;
   const hex = (c: string, dflt: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : dflt);
   const shapeOnly = b.shape !== 'text';
   const options = (list: Array<[string, string]>, value: string) => list.map(([v, t]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(t)}</option>`).join('');
-  const shapes = SHAPE_GROUPS.map((g) => `<optgroup label="${g}">${options(SHAPES.filter((s) => s.group === g).map((s) => [s.id, s.name]), b.shape)}</optgroup>`).join('');
+  const own = Object.entries(fileShapes).map(([k, s]): [string, string] => [FILE_PREFIX + k, s.name]);
+  const shapes =
+    (own.length ? `<optgroup label="From this file">${options(own, b.shape)}</optgroup>` : '') +
+    SHAPE_GROUPS.map((g) => `<optgroup label="${g}">${options(SHAPES.filter((s) => s.group === g).map((s) => [s.id, s.name]), b.shape)}</optgroup>`).join('');
   // An imported dash pattern stays selectable as it is.
   const dashes = DASHES.some(([v]) => v === b.dash) ? DASHES : [...DASHES, [b.dash, 'Custom'] as [string, string]];
   return `<fieldset><legend>Style</legend>
@@ -1826,6 +1900,20 @@ function boxStyleHtml(n: DiagramNode): string {
     <div class="grid4"><label>Align<select id="p-balign">${options([['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], b.align ?? 'center')}</select></label>
     <label>Position<select id="p-bvalign">${options([['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']], b.valign ?? 'middle')}</select></label></div>
   </fieldset>`;
+}
+
+/** A tile for a shape of the diagram's own, drawn from its saved outline. */
+function fileTileHtml(key: string, s: FileShape): string {
+  const k = Math.min(48 / s.w, 36 / s.h);
+  const [w, h] = [Math.max(1, s.w * k), Math.max(1, s.h * k)];
+  const preview = s.paths
+    .map((p) => `<path d="${scalePath(p.d, w, h)}" fill="${p.fill ? '#FFFFFF' : 'none'}" fill-rule="evenodd" stroke="${p.stroke ? '#545B64' : 'none'}" stroke-width="1.4" stroke-linejoin="round"/>`)
+    .join('');
+  return (
+    `<div class="tile" draggable="true" tabindex="0" role="option" data-item="${SHAPE_ITEM}${FILE_PREFIX}${esc(key)}" title="${esc(s.name)} (from this file)">` +
+    `<svg width="52" height="40" viewBox="${(w - 52) / 2} ${(h - 40) / 2} 52 40" aria-hidden="true">${preview}</svg>` +
+    `<span class="t-name">${esc(s.name)}</span></div>`
+  );
 }
 
 /** A library tile with a small drawing of the shape, made by the same function as the canvas. */

@@ -5,6 +5,7 @@
  */
 import type { DiagramNode } from './model.ts';
 import { shapeById, type ShapeDef } from './shapes.ts';
+import { fileShapeOf, scalePath, type FileShape, type FileShapes } from './file-shapes.ts';
 
 type Pt = [number, number];
 
@@ -48,9 +49,33 @@ function outlineOf(shape: ShapeDef, w: number, h: number): Pt[][] {
   return got;
 }
 
-/** The catalogue shape of a node whose outline differs from its box, if it has one. */
-export function outlinedShape(n: DiagramNode | undefined): ShapeDef | undefined {
-  const s = n?.type === 'box' && n.box ? shapeById(n.box.shape) : undefined;
+/** File shapes as catalogue-like shapes, by object: two diagrams may use one key for different outlines. */
+const fileDefs = new WeakMap<FileShape, ShapeDef>();
+let fileCount = 0;
+
+function fileDef(shape: FileShape): ShapeDef | undefined {
+  let def = fileDefs.get(shape);
+  if (!def) {
+    // Lines end on the filled parts; a mere line drawing has no inside to end on.
+    const solid = shape.paths.filter((p) => p.fill);
+    def = {
+      id: `file#${++fileCount}`,
+      name: shape.name,
+      group: 'Basic',
+      defaultSize: { w: shape.w, h: shape.h },
+      open: !solid.length,
+      path: (w, h) => solid.map((p) => scalePath(p.d, w, h)).join(''),
+    };
+    fileDefs.set(shape, def);
+  }
+  return def;
+}
+
+/** The shape of a node whose outline differs from its box, if it has one. */
+export function outlinedShape(n: DiagramNode | undefined, files?: FileShapes): ShapeDef | undefined {
+  if (n?.type !== 'box' || !n.box) return undefined;
+  const file = fileShapeOf(n.box.shape, files);
+  const s = file ? fileDef(file) : shapeById(n.box.shape);
   return s && !s.rectangular && !s.open ? s : undefined;
 }
 
@@ -58,8 +83,8 @@ export function outlinedShape(n: DiagramNode | undefined): ShapeDef | undefined 
  * Where a ray from `from` through `towards` first meets the node's outline. Null when it misses, when
  * the node is a plain box, or when `from` is inside the box (there is no outside to come from).
  */
-export function outlineHit(from: Pt, towards: Pt, n: DiagramNode | undefined): Pt | null {
-  const shape = outlinedShape(n);
+export function outlineHit(from: Pt, towards: Pt, n: DiagramNode | undefined, files?: FileShapes): Pt | null {
+  const shape = outlinedShape(n, files);
   if (!shape || !n) return null;
   if (from[0] > n.x && from[0] < n.x + n.w && from[1] > n.y && from[1] < n.y + n.h) return null;
   const ox = from[0] - n.x;
@@ -86,13 +111,13 @@ export function outlineHit(from: Pt, towards: Pt, n: DiagramNode | undefined): P
  * The line with its first and last segment ending on the outlines of the shapes they are attached to.
  * An end that is also a manual bend point stays in the line: it is run on from there instead.
  */
-export function clipEnds(pts: Pt[], a: DiagramNode | undefined, b: DiagramNode | undefined, bends: ReadonlyArray<{ x: number; y: number }> = []): Pt[] {
-  if (pts.length < 2 || (!outlinedShape(a) && !outlinedShape(b))) return pts;
+export function clipEnds(pts: Pt[], a: DiagramNode | undefined, b: DiagramNode | undefined, bends: ReadonlyArray<{ x: number; y: number }> = [], files?: FileShapes): Pt[] {
+  if (pts.length < 2 || (!outlinedShape(a, files) && !outlinedShape(b, files))) return pts;
   const last = pts.length - 1;
   const moved = (hit: Pt | null, p: Pt): hit is Pt => !!hit && Math.hypot(hit[0] - p[0], hit[1] - p[1]) > 0.01;
   const bend = ([x, y]: Pt) => bends.some((q) => q.x === x && q.y === y);
-  const start = outlineHit(pts[1], pts[0], a);
-  const end = outlineHit(pts[last - 1], pts[last], b);
+  const start = outlineHit(pts[1], pts[0], a, files);
+  const end = outlineHit(pts[last - 1], pts[last], b, files);
   const out = pts.slice();
   if (moved(end, pts[last])) out.splice(bend(pts[last]) ? last + 1 : last, bend(pts[last]) ? 0 : 1, end);
   if (moved(start, pts[0])) out.splice(0, bend(pts[0]) ? 0 : 1, start);

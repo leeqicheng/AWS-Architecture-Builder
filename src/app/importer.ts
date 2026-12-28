@@ -1,5 +1,5 @@
 /**
- * Opening files: native diagrams (.json), draw.io diagrams (.drawio / .xml and
+ * Opening files: native diagrams (.json), Visio drawings and stencils, draw.io diagrams (.drawio / .xml and
  * draw.io PNG/SVG exports with an embedded diagram) and plain pictures, which
  * are placed as a locked background to trace over. Shows what was imported.
  */
@@ -7,17 +7,24 @@ import type { App } from './app.ts';
 import { convertFlatImage } from './image-convert.ts';
 import { esc } from './render.ts';
 import { validateDiagram, type Diagram } from './model.ts';
+import { isOldVisio, OLD_VISIO, readVsdx, type VisioReport } from './vsdx-import.ts';
+import { stripExtension } from './filenames.ts';
+import { readZip } from '../icon-library/core/zip.ts';
 import { bytesToBase64, inspectSvg, pngSize, sanitizeSvg, svgSize } from '../icon-library/core/svg.ts';
 import { AwsIconMatcher } from './drawio-match.ts';
 import { convertPage, imageDiagram, jpegSize, readDrawioPages, type ImportReport } from './drawio.ts';
 
-export const OPEN_ACCEPT = '.json,.awsarch.json,.drawio,.xml,.dio,.png,.svg,.jpg,.jpeg,application/json,image/png,image/svg+xml,image/jpeg';
+export const OPEN_ACCEPT = '.vsdx,.vsdm,.vssx,.vssm,.vstx,.vstm,.vsd,.vss,.vst,.json,.awsarch.json,.drawio,.xml,.dio,.png,.svg,.jpg,.jpeg,application/json,image/png,image/svg+xml,image/jpeg';
 const MAX_BYTES = 64 * 1024 * 1024;
 
 export async function openFile(app: App, file: File): Promise<ImportReport | null> {
   if (file.size > MAX_BYTES) throw new Error('File too large (over 64 MB)');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const name = file.name;
+  if (/\.(vs[dst][xm]?)$/i.test(name) || isOldVisio(bytes) || isVisioPackage(bytes)) {
+    await openVisio(app, name, bytes);
+    return null;
+  }
   const head = new TextDecoder().decode(bytes.subarray(0, 512)).trimStart();
   if (/\.json$/i.test(name) || head.startsWith('{')) {
     app.setDiagram(validateDiagram(JSON.parse(new TextDecoder().decode(bytes))), name);
@@ -51,6 +58,58 @@ export async function openFile(app: App, file: File): Promise<ImportReport | nul
   // Waits for the report to be read, so that another file's questions do not cover it.
   await showReport(result.report);
   return result.report;
+}
+
+/** A Visio package under another name. */
+function isVisioPackage(bytes: Uint8Array): boolean {
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return false;
+  try {
+    return readZip(bytes).some((e) => e.path.toLowerCase() === 'visio/document.xml');
+  } catch {
+    return false;
+  }
+}
+
+/** A drawing opens one tab per page; a stencil adds its shapes to the showing diagram. */
+async function openVisio(app: App, name: string, bytes: Uint8Array): Promise<void> {
+  if (isOldVisio(bytes)) throw new Error(OLD_VISIO);
+  const { pages, stencil, report } = await readVsdx(bytes, name);
+  if (stencil) {
+    if (!Object.keys(stencil).length) throw new Error('No shapes with an outline that can be drawn were found in this stencil');
+    app.addFileShapes(stencil, name, report.notes);
+    return;
+  }
+  const stem = stripExtension(name);
+  let first = '';
+  for (const page of pages) {
+    const title = pages.length > 1 ? `${stem} - ${page.name.replace(/[\\/]/g, '-')}` : stem;
+    page.diagram.name = title.slice(0, 200);
+    app.setDiagram(page.diagram, `${title}.vsdx`);
+    first ||= app.tabId;
+  }
+  app.switchTab(first);
+  await showVisioReport(report);
+}
+
+function showVisioReport(r: VisioReport): Promise<void> {
+  const count = (n: number, what: string) => `<span class="pill">${n} ${what}${n === 1 ? '' : 's'}</span>`;
+  return showDialog(`<p>Opened <strong>${esc(r.file)}</strong>${r.pages.length > 1 ? `: each of its ${r.pages.length} pages is in its own tab` : ''}.</p>
+    <div class="summary">${count(r.pages.length, 'page')}${count(r.shapes, 'shape')}${count(r.connectors, 'line')}${r.pictures ? count(r.pictures, 'picture') : ''}</div>
+    <p class="hint">Shapes are drawn from the outlines stored in your file; rotated shapes keep their angle in the outline. Lines are routed by this app, so their path may differ from Visio's. Themes, gradients and shadows are not reproduced.
+    More of a shape can be added from <em>Shapes › From this file</em>.</p>
+    ${r.notes.length ? `<h3>Not imported or simplified</h3><ul class="report-list">${r.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`);
+}
+
+/** The import report window; resolves when it is closed. */
+function showDialog(body: string): Promise<void> {
+  const dlg = dialog('import-report');
+  dlg.innerHTML = `<div class="admin-head"><h2>Import complete</h2><button class="close" data-x>×</button></div>${body}
+    <div class="btns"><button data-x class="primary">OK</button></div>`;
+  dlg.onclick = (e) => {
+    if ((e.target as Element).closest('[data-x]')) dlg.close();
+  };
+  dlg.showModal();
+  return new Promise((resolve) => dlg.addEventListener('close', () => resolve(), { once: true }));
 }
 
 function pictureDiagram(name: string, bytes: Uint8Array): { diagram: Diagram; report: ImportReport } {
@@ -160,7 +219,6 @@ function choosePage(names: string[]): Promise<number> {
 }
 
 export function showReport(r: ImportReport): Promise<void> {
-  const dlg = dialog('import-report');
   const li = (items: string[]) => (items.length ? `<ul class="report-list">${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
   const body =
     r.source === 'image'
@@ -181,11 +239,5 @@ export function showReport(r: ImportReport): Promise<void> {
          ${r.approximate.length ? `<h3>Closest official icon used</h3>${li(r.approximate.map((a) => `${a.label || a.drawio} → ${a.icon}`))}` : ''}
          ${r.unmapped.length ? `<h3>No official icon found (kept as labelled grey shapes)</h3>${li(r.unmapped.map((u) => `${u.label || u.drawio} (draw.io: ${u.drawio})`))}` : ''}
          ${r.skipped.length ? `<h3>Not imported or simplified</h3>${li(r.skipped)}` : ''}`;
-  dlg.innerHTML = `<div class="admin-head"><h2>Import complete</h2><button class="close" data-x>×</button></div>${body}
-    <div class="btns"><button data-x class="primary">OK</button></div>`;
-  dlg.onclick = (e) => {
-    if ((e.target as Element).closest('[data-x]')) dlg.close();
-  };
-  dlg.showModal();
-  return new Promise((resolve) => dlg.addEventListener('close', () => resolve(), { once: true }));
+  return showDialog(body);
 }

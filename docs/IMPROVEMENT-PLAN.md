@@ -96,6 +96,20 @@ libraries that are too big for the single file.
 The owner confirmed the folder is in the same place as the page (`.../TAD.aspx` and `.../asset/TAD/`),
 and that any later improvement may put the libraries it needs there.
 
+## Package 9 — acceptance test with real samples (after packages 5-8)
+
+Asked for by the owner: once everything is built, test importing on real material and fix what fails.
+
+| Sample | Source | What is checked |
+|---|---|---|
+| Visio drawings (`.vsdx`) and a stencil (`.vssx`) | Public test collections with open licences, and any file the owner's colleagues can share | Shapes, text, lines, groups, pages; compared with an independent render of the same file |
+| AWS architecture pictures (PNG) | Published AWS reference architecture diagrams | Icons recognised, boundaries, lines, text read with the `asset/TAD/` add-on |
+| Pictures exported from Visio (PNG) | Renders of the sample drawings, and real Visio exports from the owner if available | Shapes, lines and text recovered; what stays in the background |
+
+Samples are used for testing only and are not committed unless their licence allows it. The result is a
+short report in `docs/` listing, per sample, what came across and what did not, and every fault found
+gets a fix and a test built from a hand-made fixture.
+
 ## Later (not scheduled)
 
 - Split `src/app/app.ts` (about 1,460 lines) into modules: tabs/documents, properties panels, password

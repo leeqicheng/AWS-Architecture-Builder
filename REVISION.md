@@ -3,6 +3,18 @@
 This file lets the next developer or AI agent continue the work without re-reading the whole history.
 Read it first. Add a new entry at the top of the revision log whenever you change something.
 
+## Revision 29 — Visio export and import (version 1.29.0)
+
+Packages 5 and 6 of `docs/IMPROVEMENT-PLAN.md`, built together because the import tests read back what the export writes.
+
+- `src/icon-library/core/zip.ts` gained `writeZip` and `crc32`; the reader stops inflating past an entry's declared size.
+- **File shapes** (`src/app/file-shapes.ts`): `Diagram.fileShapes[key] = { name, w, h, paths: [{ d, fill, stroke }] }`, `d` in a 0-1 box using `M L C Q Z` only, key = hash of the geometry, `box.shape = 'file:<key>'`. Strictly sanitised in `validateDiagram` (the path ends up in SVG). Caps: 500 shapes, 4 million characters. Handled by render, outline clipping, history (kept once), clipboard and the password signature (old signatures still match).
+- **Import** (`vsdx-import.ts`, `vsdx-geometry.ts`): shape -> master -> style-sheet chain for cells; `Themed` means unset (solid line, default colours); NURBS evaluated; rotation baked into the outline; groups flattened with their text drawn after their children; connectors become edges routed by this app; a white box crossed by a later line is left unfilled so the line shows. Caps: 5000 shapes, 50 pages, depth 20, 32 MB per part, 8 MB per picture. `.vsd`/`.vss` get a save-as message.
+- **Export** (`vsdx-export.ts`): one page, no masters, `Rel*` geometry so shapes resize, icons rasterised to PNG, `AWSAB` user cells so boundaries, steps and the legend reopen here as themselves. Pinned sides and the around/through choice are not exported.
+- Shapes tab: **From this file**; `App.addFileShapes` (stencils, one undo step, refused when view-only).
+- **Checked against** four real Visio-made files from public test collections (not committed) and LibreOffice renders of them; that found and fixed dashed outlines, dropped group text and hidden lines. **Never opened in real Microsoft Visio**, in either direction. Written from memory of the format, not from Microsoft's reference.
+- Known gap that will show on most real drawings: theme colours are not read, so themed fills come in white.
+
 ## Revision 28 — general drawing shapes (version 1.28.0)
 
 Package 4 of `docs/IMPROVEMENT-PLAN.md`, asked for by the owner for colleagues who use Visio. The plan now also holds packages 5-8 (Visio export, Visio import with shapes read from the user's own file, picture reading, `TAD.aspx` with an `asset/TAD/` library folder); read it before starting any of them.
@@ -140,7 +152,7 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - Diagrams retain custom icon artwork when it is removed from the library. New and Open clear redo history, and duplicated connections copy and offset manual bends.
 - draw.io import preserves self-loops and lines with saved free endpoints. Both survive native save and reload.
 
-## Current state (revision 28)
+## Current state (revision 29)
 
 - **Portable app:** `app/AWS Architecture Builder.html` is committed. Copy the folder anywhere and
   double-click the file to open it. **Rebuild it with `npm run release` after any code or icon change**,
@@ -156,9 +168,9 @@ First package of `docs/IMPROVEMENT-PLAN.md` (a review of the whole app; read it 
 - **Catalogue:** 809 unique icons: 303 service, 419 resource, 48 general, 26 category and 13 group icons.
   There are 28 categories and 859 bundled asset files, with 50 dark variants.
 - **Status:** all checks passed at the last run.
-  - `npm test`: 305 unit tests, including the routing stress tests
+  - `npm test`: 326 unit tests, including the routing stress tests
   - `npm run audit:icons`: 28 of 28 checks; 100% coverage
-  - `npm run test:e2e`: 57 end-to-end checks
+  - `npm run test:e2e`: 59 end-to-end checks
 - **draw.io import:** `.drawio` and `.xml` files, and draw.io PNG and SVG exports, become editable
   diagrams. Other pictures become a locked background to trace over. See the draw.io import section below.
 
