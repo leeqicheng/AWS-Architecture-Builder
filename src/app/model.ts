@@ -329,7 +329,12 @@ export function validateDiagram(x: unknown): Diagram {
       ...(typeof n.iconRef === 'string' ? { iconRef: n.iconRef } : {}),
       ...(n.theme === 'dark' ? { theme: 'dark' as const } : {}),
       ...(typeof n.preset === 'string' ? { preset: n.preset } : {}),
-      ...(n.style && typeof n.style === 'object' ? { style: sanitizeStyle(n.style) } : {}),
+      // A boundary always has a style: the properties panel edits it in place.
+      ...(n.style && typeof n.style === 'object'
+        ? { style: sanitizeStyle(n.style) }
+        : n.type === 'group'
+          ? { style: sanitizeStyle({ stroke: '#7D8998', fill: 'none', dash: '6 4', labelColor: '#232F3E', strokeWidth: 2 }) }
+          : {}),
       ...(n.type === 'box' ? { box: sanitizeBox(n.box) } : {}),
       ...(n.type === 'step' ? { step: sanitizeStep(n.step) } : {}),
     });

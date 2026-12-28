@@ -22,6 +22,7 @@ const SECTIONS: Array<[string, Array<[string, string]>]> = [
   ]],
   ['Canvas', [
     ['Click', 'Select a shape or line'],
+    ['Double-click a shape or line', 'Type its label (Enter keeps, Shift+Enter starts a new line in shapes that can have several, Esc cancels)'],
     ['Shift+click or Ctrl+click', 'Add a shape to the selection, or remove it'],
     ['Drag a shape', 'Move it (snaps to the grid; hold Alt to move freely)'],
     ['Drag empty canvas', 'Pan'],
@@ -44,6 +45,8 @@ const SECTIONS: Array<[string, Array<[string, string]>]> = [
     ['Click or drag an icon', 'Add it to the canvas'],
     ['Enter on an icon', 'Add the focused icon'],
     ['Drop files on the canvas', 'Open or import them'],
+    ['Double-click a tab', 'Rename the diagram (Enter keeps, Esc cancels)'],
+    ['Drag a tab sideways', 'Move it among the others'],
     ['Middle-click a tab', 'Close it'],
   ]],
 ];

@@ -1549,6 +1549,185 @@ async function main() {
     assert(JSON.stringify(await geometry()) === before && `${await drawn()}` === 'under,over,far', 'a locked diagram changed');
   });
 
+  // ---------------------------------------------------------------- rename and tabs in place
+  const field = p3.locator('#canvas-host .label-edit');
+  const model = () => p3.evaluate(() => {
+    const a = (window as any).__awsab;
+    return { name: a.diagram.name, nodes: a.diagram.nodes, edges: a.diagram.edges, undo: a.undoStack.length, zoom: a.editor.view.zoom };
+  });
+  const tabNames = () => p3.locator('#doc-tabs .doc-name').allTextContents();
+  const fieldState = () => field.evaluate((el: any) => ({ tag: el.tagName, value: el.value, focused: document.activeElement === el, selected: el.selectionEnd - el.selectionStart }));
+  const picture = (id: string) => p3.locator(`#canvas .node[data-id="${id}"] image`);
+
+  await step('a locked diagram opens no label field on the canvas or in its tab', async () => {
+    await picture('under').dblclick({ position: { x: 5, y: 5 } });
+    assert(await field.count() === 0, 'label field opened on a locked diagram');
+    await p3.locator('#doc-tabs .doc-tab.active .doc-name').dblclick();
+    assert(await p3.locator('#doc-tabs .doc-rename').count() === 0, 'tab rename opened on a locked diagram');
+  });
+
+  await step('rename on the canvas: double-click a shape, Enter keeps in one undo step, Esc cancels', async () => {
+    await openShapes('Rename', [icon('a', 0, 0), icon('b', 300, 0),
+      { id: 'g', type: 'group', x: -40, y: 160, w: 300, h: 160, label: 'Zone', style: { stroke: '#7D8998', fill: 'none', dash: '6 4', labelColor: '#232F3E', strokeWidth: 2 } },
+      { id: 't', type: 'box', x: 320, y: 180, w: 160, h: 80, label: 'Note', box: { shape: 'rect', fill: 'none', stroke: '#545B64', dash: '', fontColor: '#232F3E', fontSize: 12 } }]);
+    const drawnLabel = () => p3.locator('#canvas .node[data-id="a"] text').allTextContents();
+    await picture('a').dblclick();
+    let f = await fieldState();
+    assert(f.focused && f.value === 'a' && f.selected === 1, `field: ${JSON.stringify(f)}`);
+    // The field is over the label, under the icon.
+    const [ib, fb] = [(await picture('a').boundingBox())!, (await field.boundingBox())!];
+    assert(Math.abs(fb.x + fb.width / 2 - ib.x - ib.width / 2) < 2 && fb.y >= ib.y + ib.height - 1 && fb.y < ib.y + ib.height + 10, `placed ${JSON.stringify({ ib, fb })}`);
+    // Delete and Ctrl+A belong to the field, not to the diagram.
+    await p3.keyboard.press('Delete');
+    await p3.keyboard.press('Control+a');
+    await p3.keyboard.press('Backspace');
+    assert((await model()).nodes.length === 4, 'a shape was deleted while typing');
+    await p3.keyboard.type('Orders API');
+    await p3.keyboard.press('Enter');
+    let m = await model();
+    assert(await field.count() === 0 && m.nodes[0].label === 'Orders API' && m.undo === 1, `after Enter: ${m.nodes[0].label}, ${m.undo} steps`);
+    assert((await drawnLabel()).join(' ') === 'Orders API', `drawn: ${await drawnLabel()}`);
+    await p3.keyboard.press('Control+z');
+    assert((await model()).nodes[0].label === 'a', 'one undo did not restore the label');
+    // Esc leaves no undo step; leaving the field keeps the text.
+    await picture('a').dblclick();
+    await p3.keyboard.type('thrown away');
+    await p3.keyboard.press('Escape');
+    m = await model();
+    assert(await field.count() === 0 && m.nodes[0].label === 'a' && m.undo === 0, `after Esc: ${m.nodes[0].label}, ${m.undo} steps`);
+    await picture('a').dblclick();
+    await p3.keyboard.type('two');
+    await p3.keyboard.press('Shift+Enter');
+    await p3.keyboard.type('lines');
+    await p3.click('#canvas', { position: { x: 700, y: 600 } });
+    m = await model();
+    assert(await field.count() === 0 && m.nodes[0].label === 'two\nlines' && m.undo === 1, `after clicking away: ${JSON.stringify(m.nodes[0].label)}`);
+    // A boundary (single line) and a text shape.
+    await p3.locator('#canvas .node[data-id="g"] > rect').first().dblclick({ position: { x: 20, y: 60 } });
+    f = await fieldState();
+    assert(f.tag === 'INPUT' && f.value === 'Zone' && f.focused, `boundary: ${JSON.stringify(f)}`);
+    await p3.keyboard.type('VPC A');
+    await p3.keyboard.press('Enter');
+    await p3.locator('#canvas .node[data-id="t"]').dblclick();
+    f = await fieldState();
+    assert(f.tag === 'TEXTAREA' && f.value === 'Note' && f.focused, `box: ${JSON.stringify(f)}`);
+    await p3.keyboard.press('Escape');
+    m = await model();
+    assert(m.nodes[2].label === 'VPC A' && m.nodes[3].label === 'Note', 'labels wrong');
+    // Ctrl+S keeps the typed text first.
+    await picture('b').dblclick();
+    await p3.keyboard.type('saved name');
+    const [dl] = await Promise.all([p3.waitForEvent('download'), p3.keyboard.press('Control+s')]);
+    const saved = JSON.parse(readFileSync(await dl.path(), 'utf8'));
+    assert(saved.nodes.find((n: any) => n.id === 'b').label === 'saved name' && await field.count() === 0, 'Ctrl+S lost the typed text');
+  });
+
+  await step('rename on the canvas: double-click a line to label it, at another zoom too', async () => {
+    await p3.setInputFiles('#open-file', nativeFile('Line label', { nodes: [icon('a', 0, 0), icon('b', 300, 0)], edges: [{ id: 'e1', from: 'a', to: 'b' }] }));
+    await p3.locator('#doc-tabs .doc-tab.active', { hasText: 'Line label' }).waitFor();
+    await p3.keyboard.press('Control+-');
+    await p3.keyboard.press('Control+-');
+    const zoom = (await model()).zoom;
+    assert(Math.abs(zoom - 1) > 0.05, `zoom ${zoom}`);
+    // The middle of a straight line, which is also where the square that adds a bend appears.
+    const middle = async () => {
+      const [a, b] = [(await picture('a').boundingBox())!, (await picture('b').boundingBox())!];
+      return { x: (a.x + a.width + b.x) / 2, y: a.y + a.height / 2 };
+    };
+    const at = await middle();
+    await p3.mouse.dblclick(at.x, at.y);
+    const f = await fieldState();
+    assert(f.focused && f.value === '', `field: ${JSON.stringify(f)}`);
+    const fb = (await field.boundingBox())!;
+    assert(Math.abs(fb.x + fb.width / 2 - at.x) < 2 && Math.abs(fb.y + fb.height / 2 - at.y) < 2, `placed ${JSON.stringify({ at, fb })}`);
+    const size = await field.evaluate((el: Element) => parseFloat((el as HTMLElement).style.fontSize));
+    assert(Math.abs(size - 11 * zoom) < 0.01, `font ${size} at zoom ${zoom}`);
+    await p3.keyboard.type('HTTPS');
+    await p3.keyboard.press('Enter');
+    const m = await model();
+    assert(m.edges[0].label === 'HTTPS' && !m.edges[0].points && m.undo === 1, `edge ${JSON.stringify(m.edges[0])}, ${m.undo} steps`);
+    assert(await p3.locator('#canvas .edge text').textContent() === 'HTTPS', 'label not drawn on the line');
+    // A change of view closes the field and keeps the text; a shape's field follows the zoom too.
+    await picture('a').dblclick();
+    const fontSize = await field.evaluate((el: Element) => parseFloat((el as HTMLElement).style.fontSize));
+    assert(Math.abs(fontSize - 12 * zoom) < 0.01, `font ${fontSize} at zoom ${zoom}`);
+    await p3.keyboard.type('kept on zoom');
+    await p3.keyboard.press('Control+=');
+    assert(await field.count() === 0 && (await model()).nodes[0].label === 'kept on zoom', 'zooming lost the text');
+    // Dragging the square still adds a bend; a click on it does not.
+    await p3.keyboard.press('Control+0');
+    const now = await middle();
+    await p3.mouse.click(now.x, now.y);
+    await p3.waitForTimeout(600);
+    await p3.mouse.click(now.x, now.y);
+    assert(!(await model()).edges[0].points, 'a click added a bend');
+    await p3.mouse.move(now.x, now.y);
+    await p3.mouse.down();
+    await p3.mouse.move(now.x, now.y + 80, { steps: 5 });
+    await p3.mouse.up();
+    assert((await model()).edges[0].points?.length === 1, 'dragging the square did not bend the line');
+    // Double-click on the bend removes it, and opens no field.
+    await p3.dblclick('#canvas .bend');
+    assert(!(await model()).edges[0].points && await field.count() === 0, 'bend not removed, or a field opened');
+    return `zoom ${Math.round(zoom * 100)}%`;
+  });
+
+  await step('rename a tab by double-clicking it: tab, name box and diagram agree, one undo step', async () => {
+    const tab = p3.locator('#doc-tabs .doc-tab', { hasText: 'Line label' });
+    await p3.locator('#doc-tabs .doc-tab', { hasText: 'Rename' }).first().click();
+    const undo = await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      return a.docs.find((d: any) => d.diagram.name === 'Line label').undoStack.length;
+    });
+    const input = p3.locator('#doc-tabs .doc-rename');
+    await tab.locator('.doc-name').dblclick();
+    assert(await input.evaluate((el: any) => document.activeElement === el && el.value === 'Line label' && el.selectionEnd === el.value.length), 'no focused name field');
+    await p3.keyboard.type('Renamed in tab');
+    await p3.keyboard.press('Enter');
+    let m = await model();
+    assert(m.name === 'Renamed in tab' && m.undo === undo + 1, `model ${m.name}, ${m.undo} steps`);
+    assert(await p3.inputValue('#diagram-name') === 'Renamed in tab', 'name box not updated');
+    assert(await p3.locator('#doc-tabs .doc-tab.active .doc-name').textContent() === 'Renamed in tab', 'tab not updated');
+    await p3.locator('#doc-tabs .doc-tab.active .doc-name').dblclick();
+    await p3.keyboard.type('not this');
+    await p3.keyboard.press('Escape');
+    m = await model();
+    assert(m.name === 'Renamed in tab' && m.undo === undo + 1 && await input.count() === 0, `after Esc ${m.name}`);
+    // Clicking another tab keeps the text and switches at once.
+    await p3.locator('#doc-tabs .doc-tab.active .doc-name').dblclick();
+    await p3.keyboard.type('Kept on leaving');
+    await p3.locator('#doc-tabs .doc-tab', { hasText: 'Rename' }).first().click();
+    assert((await model()).name === 'Rename' && (await tabNames()).includes('Kept on leaving'), `tabs ${await tabNames()}`);
+  });
+
+  await step('tabs are reordered by moveTab and by dragging, and the order survives a reload', async () => {
+    const active = (await model()).name;
+    const before = await tabNames();
+    await p3.evaluate(() => {
+      const a = (window as any).__awsab;
+      a.moveTab(a.docs[a.docs.length - 1].id, 0);
+    });
+    const moved = [before[before.length - 1], ...before.slice(0, -1)];
+    assert(`${await tabNames()}` === `${moved}`, `moveTab: ${await tabNames()}`);
+    // Drag the first tab past the middle of the third.
+    const tabs = p3.locator('#doc-tabs .doc-tab');
+    await p3.evaluate(() => (document.querySelector('#doc-tabs')!.scrollLeft = 0));
+    const [from, to] = [(await tabs.nth(0).boundingBox())!, (await tabs.nth(2).boundingBox())!];
+    await p3.mouse.move(from.x + 20, from.y + from.height / 2);
+    await p3.mouse.down();
+    await p3.mouse.move(to.x + to.width * 0.75, from.y + from.height / 2, { steps: 8 });
+    assert(await p3.locator('#doc-tabs .drop-before, #doc-tabs .drop-after').count() === 1, 'no mark where it will land');
+    await p3.mouse.up();
+    const dragged = [moved[1], moved[2], moved[0], ...moved.slice(3)];
+    assert(`${await tabNames()}` === `${dragged}`, `drag: ${await tabNames()} not ${dragged}`);
+    assert((await model()).name === active, 'dragging switched tabs');
+    await p3.waitForSelector('#status[data-autosave="ready"]');
+    await p3.reload();
+    await p3.waitForSelector('.tile');
+    assert(`${await tabNames()}` === `${dragged}`, `after reload: ${await tabNames()}`);
+    return `${dragged.length} tabs`;
+  });
+
   await p3ctx.close();
 
   await step('SharePoint-style hosting: an .aspx page over plain http with a Windows-1252 header', async () => {

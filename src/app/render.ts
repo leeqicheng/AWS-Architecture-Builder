@@ -71,6 +71,20 @@ function renderIcon(lib: IconLibrary, d: Diagram, n: DiagramNode): string {
   return s + '</g>';
 }
 
+/** How a box's text is laid out: its wrapped lines and where the first one starts. */
+export function boxTextLayout(n: DiagramNode): { lines: string[]; lineHeight: number; top: number; fontSize: number } {
+  const fs = n.box?.fontSize ?? 12;
+  const lines = n.label
+    .split('\n')
+    .flatMap((l) => (l.trim() ? wrapLabel(l, Math.max(4, Math.floor(n.w / (fs * 0.55)))) : ['']))
+    .slice(0, 60);
+  const lineHeight = fs * 1.25;
+  const total = lines.length * lineHeight;
+  const valign = n.box?.valign;
+  const top = valign === 'top' ? n.y + 4 : valign === 'bottom' ? n.y + n.h - total - 4 : n.y + (n.h - total) / 2;
+  return { lines, lineHeight, top, fontSize: fs };
+}
+
 function renderBox(n: DiagramNode): string {
   const b = n.box ?? { shape: 'rect', fill: 'none', stroke: '#545B64', dash: '', fontColor: '#232F3E', fontSize: 12 };
   let s = `<g class="node box" data-id="${esc(n.id)}">`;
@@ -80,14 +94,7 @@ function renderBox(n: DiagramNode): string {
   const stroke = b.shape === 'text' ? 'none' : esc(b.stroke);
   if (b.shape === 'ellipse') s += `<ellipse cx="${n.x + n.w / 2}" cy="${n.y + n.h / 2}" rx="${n.w / 2}" ry="${n.h / 2}" fill="${fill}" stroke="${stroke}"${dash}/>`;
   else s += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}"${b.shape === 'rounded' ? ' rx="8"' : ''} fill="${fill}" stroke="${stroke}"${dash}/>`;
-  const fs = b.fontSize;
-  const lines = n.label
-    .split('\n')
-    .flatMap((l) => (l.trim() ? wrapLabel(l, Math.max(4, Math.floor(n.w / (fs * 0.55)))) : ['']))
-    .slice(0, 60);
-  const lh = fs * 1.25;
-  const total = lines.length * lh;
-  const top = b.valign === 'top' ? n.y + 4 : b.valign === 'bottom' ? n.y + n.h - total - 4 : n.y + (n.h - total) / 2;
+  const { lines, lineHeight: lh, top, fontSize: fs } = boxTextLayout(n);
   const anchor = b.align === 'left' ? 'start' : b.align === 'right' ? 'end' : 'middle';
   const tx = b.align === 'left' ? n.x + 4 : b.align === 'right' ? n.x + n.w - 4 : n.x + n.w / 2;
   lines.forEach((line, i) => {

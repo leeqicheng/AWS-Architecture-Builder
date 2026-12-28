@@ -16,6 +16,8 @@ import { Artwork, restoreSnapshot, snapshot } from './history.ts';
 import { claimAutosave } from './window-lock.ts';
 import { align, arrangeable, bringToFront, distribute, sendToBack, type Alignment } from './arrange.ts';
 import { showShortcuts } from './shortcuts.ts';
+import { inlineEdit, type InlineEdit } from './inline-edit.ts';
+import { dropIndex, followOrder, moveItem } from './tab-order.ts';
 
 /** One open diagram (a tab): its content, history, selection and view. */
 interface Doc {
@@ -70,6 +72,10 @@ export class App {
   /** The empty tab made because there was nothing to restore. */
   private placeholder?: Doc;
   private pendingWorkspace = false;
+  /** The name field open in a tab. */
+  private renameEdit: InlineEdit | null = null;
+  /** Whether tabs were moved in this window, so its order wins over another window's. */
+  private reordered = false;
   private savingDraft = false;
   private draftFailed = false;
   private lastPaste?: { text: string; count: number };
@@ -219,6 +225,7 @@ export class App {
     this.renderTabs();
     requestAnimationFrame(() => this.editor.fit());
     window.addEventListener('beforeunload', (e) => {
+      this.finishEditing();
       if (!this.hasUnsavedTabs()) return;
       e.preventDefault();
       e.returnValue = '';
@@ -241,7 +248,12 @@ export class App {
   private async takeOver(turn: number): Promise<void> {
     const stored = await loadWorkspace().catch(() => null);
     if (turn !== this.turn) return;
-    if (stored) this.adopt(stored.tabs);
+    this.finishEditing();
+    if (stored) {
+      this.adopt(stored.tabs);
+      // The other window's order is newer unless tabs were moved here.
+      if (!this.reordered) this.docs = followOrder(this.docs, stored.tabs.map((t) => t.id));
+    }
     this.owner = true;
     for (const d of this.docs) this.pendingDrafts.add(d.id);
     this.pendingWorkspace = true;
@@ -289,19 +301,126 @@ export class App {
 
   private bindTabs(): void {
     const bar = this.el['doc-tabs'];
+    // The tab under each of the last two presses, for double-clicks.
+    let presses: [string | null, string | null] = [null, null];
+    let dragged = false;
     bar.addEventListener('click', (e) => {
       const t = e.target as Element;
+      if (dragged) return;
       const close = t.closest('[data-close]')?.getAttribute('data-close');
       if (close) return this.closeTab(close);
       if (t.closest('[data-act="new-tab"]')) return this.newTab();
       const id = t.closest('[data-doc]')?.getAttribute('data-doc');
       if (id) this.switchTab(id);
     });
+    bar.addEventListener('dblclick', () => {
+      const [first, second] = presses;
+      if (second && first === second) this.renameTab(second);
+    });
+    bar.addEventListener('pointerdown', (e) => {
+      const t = e.target as Element;
+      if (e.button !== 0 || t.closest('input')) return;
+      dragged = false;
+      const button = t.closest('[data-close], [data-act="new-tab"]');
+      const id = t.closest('[data-doc]')?.getAttribute('data-doc') ?? null;
+      presses = [presses[1], button ? null : id];
+      const hit = button ?? t.closest('[data-doc]');
+      if (!hit) return;
+      let to: number | null = null;
+      const move = (ev: PointerEvent) => {
+        if (ev.pointerId !== e.pointerId || button || !id) return;
+        // A small threshold, so that a shaky click still switches tabs.
+        if (!dragged && Math.abs(ev.clientX - e.clientX) < 6) return;
+        dragged = true;
+        presses = [null, null];
+        // A strip too full to show every tab scrolls at its ends.
+        const r = bar.getBoundingClientRect();
+        if (ev.clientX < r.left + 24) bar.scrollLeft -= 12;
+        else if (ev.clientX > r.right - 24) bar.scrollLeft += 12;
+        to = this.showDrop(id, ev.clientX);
+      };
+      const up = (ev: PointerEvent) => {
+        if (ev.pointerId !== e.pointerId) return;
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        if (dragged) {
+          this.showDrop(null);
+          if (ev.type === 'pointerup' && id && to !== null) this.moveTab(id, to);
+          return;
+        }
+        // The press closed a name field, which redrew the strip: the browser then sends no click.
+        if (ev.type !== 'pointerup' || hit.isConnected) return;
+        const at = document.elementFromPoint(ev.clientX, ev.clientY);
+        const close = hit.getAttribute('data-close');
+        if (close) {
+          if (at?.closest('[data-close]')?.getAttribute('data-close') === close) this.closeTab(close);
+        } else if (button) {
+          if (at?.closest('[data-act="new-tab"]')) this.newTab();
+        } else if (id && at?.closest('[data-doc]')?.getAttribute('data-doc') === id) this.switchTab(id);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
+    });
     // Middle-click closes a tab, as in a browser.
     bar.addEventListener('auxclick', (e) => {
       const id = (e.target as Element).closest('[data-doc]')?.getAttribute('data-doc');
       if (id && e.button === 1) this.closeTab(id);
     });
+  }
+
+  /** Marks where the dragged tab would land, and returns that position. With no tab, clears the marks. */
+  private showDrop(id: string | null, x = 0): number | null {
+    const tabs = [...this.el['doc-tabs'].querySelectorAll<HTMLElement>('.doc-tab')];
+    for (const t of tabs) t.classList.remove('dragging', 'drop-before', 'drop-after');
+    const source = tabs.find((t) => t.dataset.doc === id);
+    if (!source) return null;
+    source.classList.add('dragging');
+    const others = tabs.filter((t) => t !== source);
+    const to = dropIndex(others.map((t) => t.getBoundingClientRect().left + t.offsetWidth / 2), x);
+    if (others[to]) others[to].classList.add('drop-before');
+    else others[others.length - 1]?.classList.add('drop-after');
+    return to;
+  }
+
+  /** Moves a tab to a position in the strip. Allowed for view-only diagrams: none of them changes. */
+  moveTab(id: string, toIndex: number): void {
+    this.finishEditing();
+    const from = this.docs.findIndex((d) => d.id === id);
+    const next = moveItem(this.docs, from, toIndex);
+    if (next.every((d, i) => d === this.docs[i])) return;
+    this.docs = next;
+    this.reordered = true;
+    void this.autosave(true, false);
+  }
+
+  /** Types a new name for the showing diagram in its tab. */
+  private renameTab(id: string): void {
+    if (this.renameEdit || this.readOnly || id !== this.doc.id) return;
+    const name = [...this.el['doc-tabs'].querySelectorAll<HTMLElement>('.doc-tab')].find((t) => t.dataset.doc === id)?.querySelector('.doc-name');
+    if (!name) return;
+    const edit = inlineEdit(this.diagram.name, {
+      multiline: false,
+      maxLength: 200,
+      label: 'Diagram name',
+      done: (text) => {
+        this.renameEdit = null;
+        if (text !== null) this.renameDiagram(text);
+        this.renderTabs();
+      },
+    });
+    edit.el.className = 'doc-rename';
+    this.renameEdit = edit;
+    name.replaceWith(edit.el);
+    edit.el.focus();
+    edit.el.select();
+  }
+
+  /** Keeps whatever is being typed in place, before the tab or its diagram changes under it. */
+  private finishEditing(): void {
+    this.editor?.finishLabel();
+    this.renameEdit?.finish(true);
   }
 
   /* ------------------------------------------------------------------ state */
@@ -342,6 +461,23 @@ export class App {
     this.updateStatus();
   }
 
+  /** Renames the showing diagram: from the name box in the toolbar, or from its tab. */
+  renameDiagram(value: string): void {
+    if (this.readOnly) return;
+    this.diagram.name = value.trim() || 'Untitled architecture';
+    (this.el['diagram-name'] as HTMLInputElement).value = this.diagram.name;
+    this.commit();
+  }
+
+  /** Sets the label of a shape or line, as one undo step. */
+  setLabel(id: string, label: string): void {
+    if (this.readOnly) return;
+    const item = byId(this.diagram, id) ?? this.diagram.edges.find((e) => e.id === id);
+    if (!item || (item.label ?? '') === label) return;
+    item.label = label;
+    this.commit();
+  }
+
   private restore(json: string): void {
     this.diagram = restoreSnapshot(json, this.doc.artwork);
     this.last = json;
@@ -355,6 +491,7 @@ export class App {
 
   undo(): void {
     if (this.readOnly) return;
+    this.finishEditing();
     const prev = this.undoStack.pop();
     if (prev === undefined) return;
     this.redoStack.push(this.last);
@@ -363,6 +500,7 @@ export class App {
 
   redo(): void {
     if (this.readOnly) return;
+    this.finishEditing();
     const next = this.redoStack.pop();
     if (next === undefined) return;
     this.undoStack.push(this.last);
@@ -371,6 +509,7 @@ export class App {
 
   /** Shows an opened or imported diagram in a new tab (or in the current tab if it is blank and untouched). */
   setDiagram(d: Diagram, fileName?: string): void {
+    this.finishEditing();
     this.embedCustomIcons(d);
     const doc = newDoc(d);
     if (fileName) doc.fileName = fileName;
@@ -390,6 +529,7 @@ export class App {
 
   /** A new, empty diagram in a new tab. */
   newTab(): void {
+    this.finishEditing();
     this.saveView();
     const doc = newDoc(emptyDiagram());
     this.docs.splice(this.docs.indexOf(this.doc) + 1, 0, doc);
@@ -402,6 +542,7 @@ export class App {
   switchTab(id: string): void {
     const doc = this.docs.find((x) => x.id === id);
     if (!doc || doc === this.doc) return;
+    this.finishEditing();
     this.saveView();
     this.doc = doc;
     this.showDoc(!doc.view);
@@ -410,6 +551,7 @@ export class App {
 
   /** Closes a tab, asking first if it has unsaved changes. The last tab is replaced by an empty one. */
   closeTab(id: string): void {
+    this.finishEditing();
     const doc = this.docs.find((x) => x.id === id);
     if (!doc) return;
     if (this.isDirty(doc) && !confirm(`Close “${doc.diagram.name}”? Changes since it was last saved will be lost.`)) return;
@@ -461,7 +603,8 @@ export class App {
   /** The tab strip above the canvas. */
   renderTabs(): void {
     const bar = this.el['doc-tabs'];
-    if (!bar) return;
+    // Not while a name is being typed in a tab: closing the field redraws the strip.
+    if (!bar || this.renameEdit) return;
     bar.innerHTML =
       this.docs
         .map((d) => {
@@ -751,10 +894,7 @@ export class App {
       if (!(e.target as Element).closest('.menu')) menu.hidden = true;
     });
     const name = this.el['diagram-name'] as HTMLInputElement;
-    name.addEventListener('change', () => {
-      this.diagram.name = name.value.trim() || 'Untitled architecture';
-      this.commit();
-    });
+    name.addEventListener('change', () => this.renameDiagram(name.value));
     const file = this.el['open-file'] as HTMLInputElement;
     file.addEventListener('change', async () => {
       const files = [...(file.files ?? [])];
@@ -1067,10 +1207,7 @@ export class App {
         delete edge.points;
         this.commit();
       });
-      p.querySelector('#p-elabel')!.addEventListener('change', (e) => {
-        edge.label = (e.target as HTMLInputElement).value;
-        this.commit();
-      });
+      p.querySelector('#p-elabel')!.addEventListener('change', (e) => this.setLabel(edge.id, (e.target as HTMLInputElement).value));
       p.querySelector('#p-dashed')!.addEventListener('change', (e) => {
         edge.dashed = (e.target as HTMLInputElement).checked;
         this.commit();
