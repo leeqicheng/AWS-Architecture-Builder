@@ -120,6 +120,9 @@ security group, EKS and ECS clusters, DMZ and more. They nest, resize, lock and 
     Boundaries include their contents, and connections between copied items travel with them.
     You can paste into another builder tab. Use **Ctrl+D / ⌘D** for a quick duplicate.
   - Undo and redo, and pan and zoom.
+  - **Your work is guarded:** Ctrl+S saves, the browser asks before you leave with unsaved changes, and if
+    the app is open in two windows only the first autosaves (the second tells you) so they can't overwrite
+    each other.
   - **Tabs:** open several diagrams in one window. *New* or **+** starts a new diagram in its own tab, and
     *Open / Import* opens files in new tabs. Each tab keeps its own undo history; all tabs come back next time.
   - Autosaves in the browser.
