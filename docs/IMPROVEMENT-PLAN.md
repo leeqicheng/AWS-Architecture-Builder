@@ -33,6 +33,29 @@ package at a time; the result is reviewed and must pass `npm run verify` before 
 | 3.2 | Renaming a diagram needs the toolbar box. | Double-click a tab to rename it. | e2e. |
 | 3.3 | Tabs cannot be reordered. | Drag a tab to move it; the order is kept after a reload. | e2e. |
 
+## Package 4 — general drawing shapes (version 1.28.0)
+
+Requested for colleagues who are used to Visio. All shapes are drawn by this project as plain geometry;
+nothing is copied from Microsoft's stencils.
+
+| # | Change | How it is checked |
+|---|---|---|
+| 4.1 | A **Shapes** tab in the library with basic shapes (rectangle, rounded rectangle, ellipse, diamond, triangle, right triangle, parallelogram, trapezoid, pentagon, hexagon, octagon, star, cross, cylinder, cube, cloud, callout, note, block arrows in four directions and two-way, chevron, brackets) and flowchart shapes (process, decision, terminator, data, document, multi-document, predefined process, manual input, manual operation, preparation, stored data, database, display, delay, connector, off-page connector, merge, summing junction, or). | Unit test: every shape has geometry that validates and renders; e2e: add several from the tab, resize, label, connect, save and reopen. |
+| 4.2 | Fill, outline, dashed outline and text colour for these shapes in the properties panel (as boxes have today). | e2e. |
+| 4.3 | Shapes export in PNG / SVG and survive save, undo and copy/paste. Lines attach to the shape's outline, not only its bounding box, for diamonds and ellipses. | Unit + e2e. |
+
+## Package 5 — export to Visio (version 1.29.0)
+
+| # | Change | How it is checked |
+|---|---|---|
+| 5.1 | **Export > Visio (.vsdx)**: shapes, boundaries, text, lines with arrowheads and labels, steps, and AWS icons as embedded pictures. Written in the browser with the project's own zip code; no upload. | Unit test: the package has the required parts and valid XML, and reading it back with package 6 gives the same shapes and lines. Manual check in Visio is still needed (none is available in the build environment). |
+
+## Package 6 — open Visio files (version 1.30.0)
+
+| # | Change | How it is checked |
+|---|---|---|
+| 6.1 | **Open / Import** accepts `.vsdx`: shapes with size, position, text, fill and outline; connectors with their ends, arrowheads and labels; groups; embedded pictures; one tab per page. Master (stencil) shapes are matched to the shapes of package 4 by name where possible, otherwise drawn as a rectangle with the master's name and listed in the import report. | Unit tests on hand-built `.vsdx` fixtures; round trip with package 5. Old binary `.vsd` files are not supported (the report says to save as `.vsdx`). |
+
 ## Later (not scheduled)
 
 - Split `src/app/app.ts` (about 1,460 lines) into modules: tabs/documents, properties panels, password

@@ -2,7 +2,8 @@
 import type { App } from './app.ts';
 import { ARROW_DEFS, esc, renderEdges, renderNodes, syncLegends } from './render.ts';
 import { byId, descendants, isAnnotation, moveNodes, nearestSide, reparentAll, resizeNode, newId, SIDES, type Side, type DiagramNode } from './model.ts';
-import { endpointRect, routeAll, setQuickRouting, sideMid } from './routing.ts';
+import { endpointRect, midpoint, routeAll, setQuickRouting, sideMid } from './routing.ts';
+import { edgeLabelBox, inlineEdit, LABEL_PAD, nodeLabelBox, toScreen, type InlineEdit } from './inline-edit.ts';
 
 type Drag =
   | { mode: 'move'; ids: string[]; lastX: number; lastY: number; moved: boolean }
@@ -10,7 +11,8 @@ type Drag =
   | { mode: 'pan'; sx: number; sy: number; vx: number; vy: number; moved: boolean }
   | { mode: 'marquee'; x0: number; y0: number; base: Set<string>; moved: boolean }
   | { mode: 'connect'; from: string; side?: Side }
-  | { mode: 'bend'; edge: string; index: number; moved: boolean }
+  /** `add`: where the press was, until a drag from a blue square really adds the bend. */
+  | { mode: 'bend'; edge: string; index: number; moved: boolean; add?: { x: number; y: number } }
   | { mode: 'end'; edge: string; end: 'from' | 'to'; moved: boolean };
 
 export const DRAG_MIME = 'application/x-awsab-item';
@@ -34,9 +36,15 @@ export class Editor {
   private lastBend: { key: string; at: number } | null = null;
   private raf = 0;
   readonly app: App;
+  private readonly host: HTMLElement;
+  /** The last press on a shape or line, and the one a second press there asks to rename. */
+  private lastPress: { id: string; x: number; y: number; at: number } | null = null;
+  private renaming: string | null = null;
+  private labelEdit: InlineEdit | null = null;
 
   constructor(app: App, host: HTMLElement) {
     this.app = app;
+    this.host = host;
     host.innerHTML =
       `<svg id="canvas" class="canvas" tabindex="0" aria-label="Architecture canvas" xmlns="http://www.w3.org/2000/svg">` +
       `${ARROW_DEFS}<defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#E9EBED" stroke-width="1"/></pattern></defs>` +
@@ -149,7 +157,75 @@ export class Editor {
     return s;
   }
 
+  /**
+   * Opens a text field over the label of a shape or line. The canvas is left alone until the text is
+   * kept, so cancelling leaves no trace and keeping it is one undo step.
+   */
+  editLabel(id: string): void {
+    this.finishLabel();
+    const app = this.app;
+    if (app.readOnly) return;
+    const d = app.diagram;
+    const node = byId(d, id);
+    const edge = node ? undefined : d.edges.find((x) => x.id === id);
+    const path = edge && routeAll(d).get(edge.id);
+    const value = node ? node.label : (edge?.label ?? '');
+    const place = node ? nodeLabelBox(node) : path ? edgeLabelBox(value, midpoint(path)) : null;
+    if (!place) return;
+    app.selection = new Set([id]);
+    app.selectionChanged();
+    // Line breaks and length limits as in the properties panel; icon labels are drawn with line breaks too.
+    const long = node?.type === 'box' || node?.type === 'step';
+    const edit = inlineEdit(value, {
+      multiline: long || node?.type === 'icon' || value.includes('\n'),
+      maxLength: long ? 2000 : node && node.type !== 'legend' ? 500 : 200,
+      label: 'Label',
+      done: (text, byKey) => {
+        this.labelEdit = null;
+        edit.el.remove();
+        if (text !== null) app.setLabel(id, text);
+        if (byKey) this.svg.focus({ preventScroll: true });
+      },
+    });
+    const at = toScreen(place, this.view);
+    edit.el.className = 'label-edit';
+    Object.assign(edit.el.style, {
+      left: `${at.left}px`,
+      top: `${at.top}px`,
+      width: `${at.width}px`,
+      height: `${at.height}px`,
+      padding: `${LABEL_PAD * this.view.zoom}px 0`,
+      fontSize: `${at.fontSize}px`,
+      lineHeight: `${at.lineHeight}px`,
+      textAlign: place.align,
+      fontWeight: place.bold ? '600' : '400',
+    });
+    // The field may wrap differently from the drawing, or gain lines: grow to show them all.
+    const grow = () => {
+      if (edit.el.tagName === 'TEXTAREA' && edit.el.scrollHeight > edit.el.clientHeight) edit.el.style.height = `${edit.el.scrollHeight}px`;
+    };
+    edit.el.addEventListener('input', grow);
+    // Over the field the wheel must still not zoom the whole browser page.
+    edit.el.addEventListener('wheel', (event) => {
+      const e = event as WheelEvent;
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      this.zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX, e.clientY);
+    }, { passive: false });
+    this.labelEdit = edit;
+    this.host.appendChild(edit.el);
+    grow();
+    edit.el.focus({ preventScroll: true });
+    edit.el.select();
+  }
+
+  /** Closes the label field, if open, keeping what was typed. */
+  finishLabel(): void {
+    this.labelEdit?.finish(true);
+  }
+
   fit(): void {
+    this.finishLabel();
     const { diagram } = this.app;
     const r = this.svg.getBoundingClientRect();
     if ((!diagram.nodes.length && !diagram.edges.length) || !r.width) {
@@ -185,6 +261,7 @@ export class Editor {
     const sx = n.x * z + this.view.x;
     const sy = n.y * z + this.view.y;
     if (sx >= 20 && sy >= 20 && sx + n.w * z <= r.width - 20 && sy + n.h * z <= r.height - 20) return;
+    this.finishLabel();
     this.view.x = Math.round(r.width / 2 - (n.x + n.w / 2) * z);
     this.view.y = Math.round(r.height / 2 - (n.y + n.h / 2) * z);
     this.render();
@@ -192,6 +269,8 @@ export class Editor {
   }
 
   zoomBy(factor: number, cx?: number, cy?: number): void {
+    // The field belongs to the old view.
+    this.finishLabel();
     const r = this.svg.getBoundingClientRect();
     const px = cx ?? r.left + r.width / 2;
     const py = cy ?? r.top + r.height / 2;
@@ -214,14 +293,11 @@ export class Editor {
       e.preventDefault();
       if (e.ctrlKey || e.metaKey || !e.shiftKey) this.zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX, e.clientY);
       else {
+        this.finishLabel();
         this.view.x -= e.deltaX || e.deltaY;
         this.render();
       }
     }, { passive: false });
-    svg.addEventListener('dblclick', (e) => {
-      const id = (e.target as Element).closest('[data-id]')?.getAttribute('data-id');
-      if (id) this.app.focusLabel();
-    });
     svg.addEventListener('dragover', (e) => {
       if (e.dataTransfer?.types.includes(DRAG_MIME) || e.dataTransfer?.types.includes('Files')) {
         e.preventDefault();
@@ -249,6 +325,15 @@ export class Editor {
     if (e.button !== 0) return;
     const t = e.target as Element;
     const app = this.app;
+    // Keep typed text before the press does anything else.
+    this.finishLabel();
+    // No dblclick events here: a press redraws the shapes, so the browser sends no click for it,
+    // and the captured pointer would only name the canvas. Double-clicks are timed instead.
+    const id = this.pressed(e);
+    const last = this.lastPress;
+    const now = performance.now();
+    this.renaming = id && last?.id === id && now - last.at < 500 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 6 ? id : null;
+    this.lastPress = id && !this.renaming ? { id, x: e.clientX, y: e.clientY, at: now } : null;
     const handle = t.closest('[data-handle]')?.getAttribute('data-handle');
     const p = this.toWorld(e.clientX, e.clientY);
     this.svg.setPointerCapture(e.pointerId);
@@ -304,12 +389,10 @@ export class Editor {
         app.commit();
         return;
       }
-      if (move !== null) this.drag = { mode: 'bend', edge: selEdge.id, index: Number(move), moved: false };
-      else {
-        const index = Number(bendEl.getAttribute('data-addbend'));
-        (selEdge.points ??= []).splice(index, 0, { x: snapTo(p.x), y: snapTo(p.y) });
-        this.drag = { mode: 'bend', edge: selEdge.id, index, moved: true };
-      }
+      // A blue square adds its bend only once dragged: a click or double-click there is on the line.
+      this.drag = move !== null
+        ? { mode: 'bend', edge: selEdge.id, index: Number(move), moved: false }
+        : { mode: 'bend', edge: selEdge.id, index: Number(bendEl.getAttribute('data-addbend')), moved: false, add: { x: e.clientX, y: e.clientY } };
       return;
     }
     if (handle && app.selection.size === 1) {
@@ -346,6 +429,15 @@ export class Editor {
     } else {
       this.drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, vx: this.view.x, vy: this.view.y, moved: false };
     }
+  }
+
+  /** The shape or line a plain press is on. Handles with their own double-click or drag count as neither. */
+  private pressed(e: PointerEvent): string | null {
+    const t = e.target as Element;
+    if (e.shiftKey || e.metaKey || e.ctrlKey || t.closest('[data-handle], [data-bend], [data-end]')) return null;
+    // The blue square sits on the middle of a segment, often right where the label is.
+    if (t.closest('[data-addbend]')) return [...this.app.selection][0] ?? null;
+    return t.closest('[data-id]')?.getAttribute('data-id') ?? t.closest('[data-edge]')?.getAttribute('data-edge') ?? null;
   }
 
   /** Items lying wholly inside a rectangle. */
@@ -423,6 +515,14 @@ export class Editor {
       this.scheduleRender();
     } else if (d.mode === 'bend') {
       const edge = app.diagram.edges.find((x) => x.id === d.edge);
+      if (d.add && edge) {
+        if (Math.hypot(e.clientX - d.add.x, e.clientY - d.add.y) < 3) return;
+        const start = this.toWorld(d.add.x, d.add.y);
+        (edge.points ??= []).splice(d.index, 0, { x: snapTo(start.x), y: snapTo(start.y) });
+        delete d.add;
+        d.moved = true;
+        this.scheduleRender();
+      }
       const pt = edge?.points?.[d.index];
       if (!pt) return;
       const x = e.altKey ? p.x : snapTo(p.x);
@@ -456,7 +556,16 @@ export class Editor {
     // The drop is routed exactly.
     setQuickRouting(false);
     // A press that dragged something is not the first half of a double-click.
-    if (d && 'moved' in d && d.moved) this.lastBend = null;
+    const rename = this.renaming;
+    this.renaming = null;
+    if (d && 'moved' in d && d.moved) {
+      this.lastBend = null;
+      this.lastPress = null;
+    } else if (rename && e.type === 'pointerup') {
+      // Opened on release: the press has already given the canvas the focus.
+      if (this.svg.hasPointerCapture(e.pointerId)) this.svg.releasePointerCapture(e.pointerId);
+      return this.editLabel(rename);
+    }
     if (this.svg.hasPointerCapture(e.pointerId)) this.svg.releasePointerCapture(e.pointerId);
     if (!d) return;
     const app = this.app;

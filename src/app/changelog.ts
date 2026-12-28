@@ -19,6 +19,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.27.0',
+    date: '2026-12-28',
+    title: 'Rename in place, and tabs you can rearrange',
+    added: [
+      'Double-click a shape or a line to type its label right on the canvas. Enter keeps it, Esc cancels.',
+      'Double-click a tab to rename the diagram.',
+      'Drag a tab sideways to reorder the tabs; the order is kept after a reload.',
+    ],
+    improved: ['The blue square in the middle of a line adds a bend only when dragged, so a click on it no longer bends the line.'],
+    fixed: ['Selecting a boundary from a file that gave it no style no longer breaks the properties panel.'],
+  },
+  {
     version: '1.26.0',
     date: '2026-12-28',
     title: 'Arrange faster',
